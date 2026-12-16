@@ -17,7 +17,7 @@ The original design doc's five "racks" became **servers**. **Racks** are a new i
 | Rack | Tier | Cost ($) | Slots | Tiles | Collider (studs, W × H × D) |
 | --- | --- | --- | --- | --- | --- |
 | Open Frame Rack | 1 | 10 | 4 | 1 × 1 | 5 × 9 × 3 |
-| Small Rack | 2 | 100 | 8 | 1 × 1 | 5 × 9 × 3 |
+| Small Rack | 2 | 100 | 8 | 1 × 1 | 5.25 × 9 × 3 |
 | Standard Rack | 3 | 1,000 | 12 | 1 × 2 | 5 × 10 × 15 |
 | High-Density Rack | 4 | 12,000 | 16 | 1 × 2 | 5.83 × 10 × 15.83 |
 | Quantum Rack | 5 | 150,000 | 20 | 2 × 2 | 15 × 12 × 15 |
@@ -36,7 +36,7 @@ Every rack has **4 bays** side by side (`Config.RackBays`). Each bay is one slot
 - Slots are numbered down bay 1 (slot 1 at the top), then bay 2, and so on (`Config.SlotBay`). A Quantum Rack's slot 7 is bay 2, shelf 2.
 - Saves keep each server by its start slot (`"1"`–`"20"`). Saves from before bays only used slots 1 to tier, which is bay 1, so they still load unchanged.
 
-On the 3D rack models, each shelf (`Slot<n>` attachment, one per tier) is split into 4 bays along its longer side, and a server is drawn on its shelf in its bay. Its height depends on the rack; see each template's `ServerSize` attribute in `ServerStorage.RackModels`.
+On the 3D rack models, each shelf (`Slot<n>` attachment, one per tier) is split into a grid of 4 bays: 4 × 1, 2 × 2 or 1 × 4, whichever makes each bay closest to square (`Config.BayCell`). Bays fill the front row first. The Open Frame, Small and Quantum racks use 2 × 2; the long Standard and High-Density racks run 1 × 4, front to back. A server is drawn on its shelf in its bay. Its height depends on the rack; see each template's `ServerSize` attribute in `ServerStorage.RackModels`.
 
 ## Servers
 

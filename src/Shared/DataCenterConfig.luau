@@ -231,6 +231,25 @@ function Config.SlotBay(rack: Item, slot: number): (number, number)
 	return (slot - 1) // tier + 1, (slot - 1) % tier + 1
 end
 
+-- Where a bay sits on a shelf of width x depth (front at -depth/2): the shelf is split into a grid of
+-- RackBays cells, as columns × rows, whichever grid makes cells closest to square. Bays fill the front
+-- row left to right, then the next row back. Returns the cell's width, depth and centre offset.
+function Config.BayCell(shelfWidth: number, shelfDepth: number, bay: number): (number, number, number, number)
+	local columns, best = 1, math.huge
+	for c = 1, Config.RackBays do
+		if Config.RackBays % c == 0 then
+			local w, d = shelfWidth / c, shelfDepth / (Config.RackBays / c)
+			local ratio = math.max(w / d, d / w)
+			if ratio < best then
+				columns, best = c, ratio
+			end
+		end
+	end
+	local w, d = shelfWidth / columns, shelfDepth / (Config.RackBays / columns)
+	local column, row = (bay - 1) % columns, (bay - 1) // columns
+	return w, d, -shelfWidth / 2 + w * (column + 0.5), -shelfDepth / 2 + d * (row + 0.5)
+end
+
 -- True if the server can start at startSlot: a whole number, the server ends inside the rack and
 -- inside one bay, and no server already in the rack covers any of its slots.
 function Config.ServerFits(contents: RackPlacement, serverId: string, startSlot: number): boolean
@@ -261,7 +280,7 @@ end
 
 -- The rack model's centre (relative to the plot centre; y measured up from the floor top) and size.
 local RACK_SIZES = { ["1x1"] = Vector3.new(5, 9, 3), ["1x2"] = Vector3.new(5, 10, 15), ["2x2"] = Vector3.new(15, 12, 15) }
-local RACK_SIZE_BY_ID = { rack_dense = Vector3.new(5.83, 10, 15.83) } -- racks whose mesh doesn't match their footprint's size
+local RACK_SIZE_BY_ID = { rack_small = Vector3.new(5.25, 9, 3), rack_dense = Vector3.new(5.83, 10, 15.83) } -- racks whose mesh doesn't match their footprint's size
 function Config.RackModel(rackId: string, anchorKey: string, turned: boolean): (Vector3?, Vector3?)
 	local tiles = Config.RackTiles(rackId, anchorKey, turned)
 	if not tiles then
