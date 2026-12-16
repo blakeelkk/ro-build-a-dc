@@ -1,0 +1,534 @@
+{
+	"nodes": [
+		{
+			"id": "879f5cef8b4828b4",
+			"type": "file",
+			"file": "Build a Data Center/Build a Data Center.md",
+			"x": 760,
+			"y": 520,
+			"width": 320,
+			"height": 90,
+			"color": "6"
+		},
+		{
+			"id": "2f07f83169a8dd9e",
+			"type": "group",
+			"label": "Versions (rollout)",
+			"x": 20,
+			"y": -40,
+			"width": 1800,
+			"height": 170,
+			"color": "5"
+		},
+		{
+			"id": "d580b22893273214",
+			"type": "file",
+			"file": "Build a Data Center/Versions/v0.0 Foundations.md",
+			"x": 60,
+			"y": 20,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "8dcb8e11dc1a95dd",
+			"type": "file",
+			"file": "Build a Data Center/Versions/v0.1 Core Loop.md",
+			"x": 410,
+			"y": 20,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "8a04ca8f5bae4e43",
+			"type": "file",
+			"file": "Build a Data Center/Versions/v0.2 Power and Heat.md",
+			"x": 760,
+			"y": 20,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "0cc718620e6576b1",
+			"type": "file",
+			"file": "Build a Data Center/Versions/v0.3 Forest.md",
+			"x": 1110,
+			"y": 20,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "2ecf9451300ec918",
+			"type": "file",
+			"file": "Build a Data Center/Versions/v0.4 Tutorial and Shared Zone.md",
+			"x": 1460,
+			"y": 20,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "fe2c6ce4c992ecf6",
+			"type": "group",
+			"label": "Systems",
+			"x": 20,
+			"y": 250,
+			"width": 1800,
+			"height": 230,
+			"color": "4"
+		},
+		{
+			"id": "6f0af98790f6ce17",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Save System.md",
+			"x": 60,
+			"y": 290,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "32d1e5d7ac0efbbb",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Server Inventory.md",
+			"x": 410,
+			"y": 290,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "03b95e33349256f0",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Racks and Servers.md",
+			"x": 760,
+			"y": 290,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "3e3303c31f966f24",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Economy.md",
+			"x": 1110,
+			"y": 290,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "42b384aebcc9abf0",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Offline Earnings.md",
+			"x": 1460,
+			"y": 290,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "02bea7569d5315e0",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Forest and Wood.md",
+			"x": 60,
+			"y": 380,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "97d313650c4d2c66",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Plots and Slots.md",
+			"x": 410,
+			"y": 380,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "0ccfa69dd392d22d",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Tutorial.md",
+			"x": 760,
+			"y": 380,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "96075ec5b943795c",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Remotes and Security.md",
+			"x": 1110,
+			"y": 380,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "78df2da0cc85c797",
+			"type": "file",
+			"file": "Build a Data Center/Systems/Logging and Self-checks.md",
+			"x": 1460,
+			"y": 380,
+			"width": 300,
+			"height": 70
+		},
+		{
+			"id": "6296d06248b06bc7",
+			"type": "group",
+			"label": "Decisions",
+			"x": 20,
+			"y": 680,
+			"width": 1100,
+			"height": 520,
+			"color": "3"
+		},
+		{
+			"id": "fc811779a1e74148",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Repo is the source of truth.md",
+			"x": 60,
+			"y": 720,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "4425aed896a1a070",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Use ProfileStore.md",
+			"x": 410,
+			"y": 720,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "87ed07678cee5cfa",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Scope v0.0 to v0.4.md",
+			"x": 760,
+			"y": 720,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "28aa8ba22e05244e",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Accept the eight open-decision defaults.md",
+			"x": 60,
+			"y": 810,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "a9bcc5b496c03f92",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Wipe tester saves at v0.4.md",
+			"x": 410,
+			"y": 810,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "95a6b04fe6b4cfad",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Lifetime earnings leaderboard.md",
+			"x": 760,
+			"y": 810,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "33e791335fdacbd2",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Offline earnings 20 percent for 8 hours.md",
+			"x": 60,
+			"y": 900,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "ecd6499abbe3f34d",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Sell wood at a stand.md",
+			"x": 410,
+			"y": 900,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "93ed18ed4c84ce12",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Separate tiered racks and servers.md",
+			"x": 760,
+			"y": 900,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "71ec47b19cd543a0",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - $0 start and tiny clearing.md",
+			"x": 60,
+			"y": 990,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "2404399695c7a31b",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Tutorial follows the gameplay loop.md",
+			"x": 410,
+			"y": 990,
+			"width": 330,
+			"height": 70
+		},
+		{
+			"id": "0fc91234c51c6a94",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Keep items and placements.md",
+			"x": 760,
+			"y": 990,
+			"width": 330,
+			"height": 70,
+			"color": "2"
+		},
+		{
+			"id": "905c3d0af89005f6",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Server inventory and manual placing.md",
+			"x": 60,
+			"y": 1080,
+			"width": 330,
+			"height": 70,
+			"color": "2"
+		},
+		{
+			"id": "f948ee41789285c6",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Tier match bonus.md",
+			"x": 410,
+			"y": 1080,
+			"width": 330,
+			"height": 70,
+			"color": "2"
+		},
+		{
+			"id": "6ebd609e2f34f1c8",
+			"type": "file",
+			"file": "Build a Data Center/Decisions/Decision - Fifth rack tier.md",
+			"x": 760,
+			"y": 1080,
+			"width": 330,
+			"height": 70,
+			"color": "2"
+		},
+		{
+			"id": "9df598fe109ef708",
+			"type": "group",
+			"label": "Review",
+			"x": 1180,
+			"y": 680,
+			"width": 640,
+			"height": 220,
+			"color": "1"
+		},
+		{
+			"id": "6e720813fddaa49a",
+			"type": "file",
+			"file": "Build a Data Center/Review/Design Review.md",
+			"x": 1220,
+			"y": 720,
+			"width": 280,
+			"height": 70,
+			"color": "1"
+		},
+		{
+			"id": "57a74e4e159d7b71",
+			"type": "file",
+			"file": "Build a Data Center/Review/Open Questions.md",
+			"x": 1520,
+			"y": 720,
+			"width": 260,
+			"height": 70,
+			"color": "1"
+		},
+		{
+			"id": "95d04e9e1ed651a8",
+			"type": "text",
+			"x": 1220,
+			"y": 810,
+			"width": 560,
+			"height": 70,
+			"text": "**3 blockers** (C1–C3) · next decision: **C5**",
+			"color": "1"
+		},
+		{
+			"id": "5b6bafa303806969",
+			"type": "group",
+			"label": "How we got here",
+			"x": 1180,
+			"y": 960,
+			"width": 640,
+			"height": 140,
+			"color": "6"
+		},
+		{
+			"id": "3b9099b9de90c8fe",
+			"type": "file",
+			"file": "Build a Data Center/Workflow/EGM Workflow.md",
+			"x": 1220,
+			"y": 1000,
+			"width": 260,
+			"height": 70
+		},
+		{
+			"id": "96097ec06dcc5cec",
+			"type": "file",
+			"file": "Build a Data Center/Workflow/Repo and Tooling.md",
+			"x": 1520,
+			"y": 1000,
+			"width": 260,
+			"height": 70
+		}
+	],
+	"edges": [
+		{
+			"id": "5963faabd2226e55",
+			"fromNode": "d580b22893273214",
+			"toNode": "8dcb8e11dc1a95dd",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "d28b99bf3ada9f15",
+			"fromNode": "8dcb8e11dc1a95dd",
+			"toNode": "8a04ca8f5bae4e43",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "4c713fa7568ba850",
+			"fromNode": "8a04ca8f5bae4e43",
+			"toNode": "0cc718620e6576b1",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "340f0cab8eee2d39",
+			"fromNode": "0cc718620e6576b1",
+			"toNode": "2ecf9451300ec918",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "9c1dfbdc138e5b71",
+			"fromNode": "879f5cef8b4828b4",
+			"toNode": "d580b22893273214",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "0e2e806f05fba328",
+			"fromNode": "879f5cef8b4828b4",
+			"toNode": "6e720813fddaa49a",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "b5c9732a0ac22884",
+			"fromNode": "879f5cef8b4828b4",
+			"toNode": "3b9099b9de90c8fe",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "b5ef2fe032773520",
+			"fromNode": "3b9099b9de90c8fe",
+			"toNode": "6e720813fddaa49a",
+			"toEnd": "arrow",
+			"label": "produced"
+		},
+		{
+			"id": "c460226dfc8aa404",
+			"fromNode": "03b95e33349256f0",
+			"toNode": "32d1e5d7ac0efbbb",
+			"toEnd": "arrow",
+			"label": "bought servers"
+		},
+		{
+			"id": "5905e15dfee26ea9",
+			"fromNode": "6f0af98790f6ce17",
+			"toNode": "32d1e5d7ac0efbbb",
+			"toEnd": "arrow",
+			"label": "items − placements"
+		},
+		{
+			"id": "87bd49df81c952c3",
+			"fromNode": "3e3303c31f966f24",
+			"toNode": "42b384aebcc9abf0",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "7694ace3b747457c",
+			"fromNode": "02bea7569d5315e0",
+			"toNode": "97d313650c4d2c66",
+			"toEnd": "arrow",
+			"label": "cleared tile = rack slot"
+		},
+		{
+			"id": "bdde9a71d1a9ea25",
+			"fromNode": "03b95e33349256f0",
+			"toNode": "3e3303c31f966f24",
+			"toEnd": "arrow",
+			"label": "income × match bonus"
+		},
+		{
+			"id": "8e938df8e66f5ab4",
+			"fromNode": "4425aed896a1a070",
+			"toNode": "6f0af98790f6ce17",
+			"toEnd": "arrow",
+			"color": "3"
+		},
+		{
+			"id": "b55875a8863764c5",
+			"fromNode": "0fc91234c51c6a94",
+			"toNode": "6f0af98790f6ce17",
+			"toEnd": "arrow",
+			"color": "3"
+		},
+		{
+			"id": "3eef2cf677731f09",
+			"fromNode": "905c3d0af89005f6",
+			"toNode": "32d1e5d7ac0efbbb",
+			"toEnd": "arrow",
+			"color": "3"
+		},
+		{
+			"id": "43df0ea31d75713d",
+			"fromNode": "f948ee41789285c6",
+			"toNode": "03b95e33349256f0",
+			"toEnd": "arrow",
+			"color": "3"
+		},
+		{
+			"id": "2fd0ea56c4113cdf",
+			"fromNode": "6ebd609e2f34f1c8",
+			"toNode": "03b95e33349256f0",
+			"toEnd": "arrow",
+			"color": "3"
+		},
+		{
+			"id": "33483d782e457a73",
+			"fromNode": "93ed18ed4c84ce12",
+			"toNode": "03b95e33349256f0",
+			"toEnd": "arrow",
+			"color": "3"
+		},
+		{
+			"id": "53e5f911e8c71188",
+			"fromNode": "2404399695c7a31b",
+			"toNode": "0ccfa69dd392d22d",
+			"toEnd": "arrow",
+			"color": "3"
+		},
+		{
+			"id": "87b7ed708b9202c8",
+			"fromNode": "ecd6499abbe3f34d",
+			"toNode": "02bea7569d5315e0",
+			"toEnd": "arrow",
+			"color": "3"
+		},
+		{
+			"id": "309d0f386ad88097",
+			"fromNode": "33e791335fdacbd2",
+			"toNode": "42b384aebcc9abf0",
+			"toEnd": "arrow",
+			"color": "3"
+		}
+	]
+}

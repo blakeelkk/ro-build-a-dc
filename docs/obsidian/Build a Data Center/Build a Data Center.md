@@ -1,0 +1,70 @@
+---
+type: hub
+status: in design
+updated: 2026-12-16
+tags:
+  - build-a-data-center
+aliases:
+  - BADC
+---
+
+# Build a Data Center
+
+A Roblox tycoon. You spawn in a forest plot, chop trees and sell the wood, buy racks and fill them with servers that earn money every second, then spend that money on generators and cooling so you can add more. Chopping also clears floor space for more racks.
+
+> [!info] Source of truth
+> The repo is the source of truth; this vault is a map of it, written on 2026-12-16. If the two disagree, the repo wins.
+> - Design doc: [build-a-data-center-v0.4.md](file:///C:/Users/Dee/BuildADataCentre/docs/designs/build-a-data-center-v0.4.md) (Status: Proposed)
+> - Original game design doc: [Build a Data Center Game Design Doc.pdf](file:///C:/Users/Dee/BuildADataCentre/docs/Build%20a%20Data%20Center%20Game%20Design%20Doc.pdf)
+> - Review: [consolidated_review_report.md](file:///C:/Users/Dee/BuildADataCentre/consolidated_review_report.md)
+
+Visual map: [[Build a Data Center Map.canvas|Build a Data Center Map]] · Tables: ![[BuildADataCentre.base#Everything]]
+
+## The gameplay loop
+
+```mermaid
+graph LR
+    A[Chop trees] --> B[Sell wood at stand]
+    B --> C[Buy rack]
+    C --> D[Buy server]
+    D --> E[Place server from inventory]
+    E --> F[Earn $/s]
+    F --> C
+    F --> G[Power runs out: buy generators]
+    F --> H[Heat rises: buy cooling]
+    A --> I[Cleared tile = room for another rack]
+```
+
+## Versions (rollout)
+
+| Version | Adds | Players |
+| --- | --- | --- |
+| [[v0.0 Foundations]] | Setup, saving, plots, request checks, logging, self-checks | Nobody |
+| [[v0.1 Core Loop]] | Racks + servers, $/s, inventory, offline earnings | Private testers |
+| [[v0.2 Power and Heat]] | Generators, cooling, overheat slowdown, selling | Private testers |
+| [[v0.3 Forest]] | Tiles, trees, chopping, axes, wood stand, $0 start | Private testers |
+| [[v0.4 Tutorial and Shared Zone]] | Tutorial, 6-player server, leaderboard | **Public** |
+
+v0.5–v1.0 (leaks, prestige, skill tree, polish) are out of scope for now.
+
+## Systems
+
+- [[Save System]]
+- [[Racks and Servers]] and [[Server Inventory]]
+- [[Economy]] and [[Offline Earnings]]
+- [[Forest and Wood]]
+- [[Plots and Slots]]
+- [[Tutorial]]
+- [[Remotes and Security]]
+- [[Logging and Self-checks]]
+
+## Decisions and review
+
+- All decisions: ![[BuildADataCentre.base#Decisions]]
+- [[Design Review]]: 3 blockers, 26 majors, 9 nits; what's fixed and what's open
+- [[Open Questions]]
+
+## How we got here
+
+- [[EGM Workflow]]: brainstorm → draft → review
+- [[Repo and Tooling]]: Argon, Wally, ProfileStore, branches, PDF reader
