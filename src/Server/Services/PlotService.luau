@@ -113,11 +113,13 @@ local function buildMeshRack(template: Model, model: Model, contents: any, cfram
 	mesh.Parent = model
 	local serverSize = template:GetAttribute("ServerSize") :: Vector3
 	for key, serverId in contents.servers do
-		local server = Config.ItemsById[serverId]
-		local slot = mesh:FindFirstChild(`Slot{key}`, true) :: Attachment?
-		if server and slot then
-			local size = Vector3.new(serverSize.X, serverSize.Y * (server.slots :: number), serverSize.Z)
-			local box = makePart(`Slot{key}`, size, slot.WorldCFrame * CFrame.new(0, size.Y / 2, 0), server.color, model)
+		local start, server = tonumber(key), Config.ItemsById[serverId]
+		-- slot 1 is the top: a server filling N slots sits on its lowest slot's shelf and reaches its top one
+		local top = start and mesh:FindFirstChild(`Slot{start}`, true) :: Attachment?
+		local bottom = start and server and mesh:FindFirstChild(`Slot{start + (server.slots :: number) - 1}`, true) :: Attachment?
+		if top and bottom then
+			local size = Vector3.new(serverSize.X, serverSize.Y + top.WorldPosition.Y - bottom.WorldPosition.Y, serverSize.Z)
+			local box = makePart(`Slot{key}`, size, bottom.WorldCFrame * CFrame.new(0, size.Y / 2, 0), server.color, model)
 			box.CanCollide = false
 			local light = makePart( -- lit front strip, red while overheated
 				"Light",
