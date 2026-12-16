@@ -225,29 +225,40 @@ function Config.TakenTiles(placements: { [string]: Placement }): { [string]: str
 	return taken
 end
 
--- A rack slot's bay (1..RackBays, left to right) and shelf (1 = top). Slots run down bay 1, then bay 2, ...
+-- A rack slot's bay (1..RackBays; Config.BayCell says where each sits) and shelf (1 = top). Slots run down bay 1, then bay 2, ...
 function Config.SlotBay(rack: Item, slot: number): (number, number)
 	local tier = rack.tier :: number
 	return (slot - 1) // tier + 1, (slot - 1) % tier + 1
 end
 
--- Where a bay sits on a shelf of width x depth (front at -depth/2): the shelf is split into a grid of
--- RackBays cells, as columns × rows, whichever grid makes cells closest to square. Bays fill the front
--- row left to right, then the next row back. Returns the cell's width, depth and centre offset.
-function Config.BayCell(shelfWidth: number, shelfDepth: number, bay: number): (number, number, number, number)
-	local columns, best = 1, math.huge
-	for c = 1, Config.RackBays do
-		if Config.RackBays % c == 0 then
-			local w, d = shelfWidth / c, shelfDepth / (Config.RackBays / c)
-			local ratio = math.max(w / d, d / w)
-			if ratio < best then
-				columns, best = c, ratio
+-- Where a bay sits in a shelf's opening (width, height, depth; front at -Z): the opening is split into
+-- RackBays cells as columns × layers × rows, whichever split makes cells closest to a flat rack unit, twice
+-- as wide and deep as tall, the shape the server models are built in. So shallow shelves split side by side
+-- and tall ones stack in layers. Ties go to the squarer footprint. Bays fill the bottom layer's front row left
+-- to right, then the rows behind, then the layer above, so servers stack up from the shelf. Returns the cell's size and its centre's offset
+-- from the opening's centre.
+local UNIT_SHAPE = Vector3.new(2, 1, 2)
+function Config.BayCell(opening: Vector3, bay: number): (Vector3, Vector3)
+	local grid, best = Vector3.one, math.huge
+	for columns = 1, Config.RackBays do
+		for layers = 1, Config.RackBays do
+			local rows = Config.RackBays / (columns * layers)
+			if rows % 1 == 0 then
+				local cell = opening / Vector3.new(columns, layers, rows)
+				local shape = cell / cell.Y / UNIT_SHAPE -- (1, 1, 1) for a perfect rack unit
+				-- squared, so one badly stretched side outweighs two slightly stretched ones
+			local miss = math.log(shape.X) ^ 2 + math.log(shape.Z) ^ 2 + 1e-3 * math.abs(math.log(cell.X / cell.Z))
+				if miss < best then
+					grid, best = Vector3.new(columns, layers, rows), miss
+				end
 			end
 		end
 	end
-	local w, d = shelfWidth / columns, shelfDepth / (Config.RackBays / columns)
-	local column, row = (bay - 1) % columns, (bay - 1) // columns
-	return w, d, -shelfWidth / 2 + w * (column + 0.5), -shelfDepth / 2 + d * (row + 0.5)
+	local cell = opening / grid
+	local i = bay - 1
+	local column, row, layer = i % grid.X, (i // grid.X) % grid.Z, i // (grid.X * grid.Z)
+	return cell,
+		Vector3.new(-opening.X / 2 + cell.X * (column + 0.5), -opening.Y / 2 + cell.Y * (layer + 0.5), -opening.Z / 2 + cell.Z * (row + 0.5))
 end
 
 -- True if the server can start at startSlot: a whole number, the server ends inside the rack and
