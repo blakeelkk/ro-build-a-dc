@@ -39,6 +39,14 @@ function Net.setup()
 	end)
 end
 
+-- Creates a server-to-client RemoteEvent.
+function Net.event(name: string): RemoteEvent
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = name
+	remote.Parent = folder
+	return remote
+end
+
 -- Creates a client-to-server RemoteFunction. The handler returns (ok, message).
 function Net.handle(name: string, limitPerSecond: number, handler: (Player, ...any) -> (boolean, string?))
 	local remote = Instance.new("RemoteFunction")

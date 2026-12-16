@@ -20,6 +20,7 @@ export type SaveData = {
 	lastSeen: number, -- os.time() when last seen; 0 = never loaded before (a new player)
 	items: { [string]: number },
 	placements: { [string]: Config.Placement },
+	expansions: number, -- bought floor space, v0.1 to v0.2 only
 }
 
 local function newSave(): SaveData
@@ -30,6 +31,7 @@ local function newSave(): SaveData
 		lastSeen = 0,
 		items = {},
 		placements = {},
+		expansions = 0,
 	}
 end
 

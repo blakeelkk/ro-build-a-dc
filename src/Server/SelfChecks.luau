@@ -99,6 +99,90 @@ function SelfChecks.run()
 		assert(Net.allow(fakePlayer, "Test", 10, 6.0), "next second")
 	end)
 
+	check("shop: buying, refusals and forged arguments", function()
+		local data = { cash = 40, items = {}, placements = {}, expansions = 0 }
+		local ok, message = Inventory.buy(data, "srv_quantum")
+		assert(not ok and message == "Not enough cash", "not enough cash")
+		ok, message = Inventory.buy(data, "not_an_item")
+		assert(message == "Unknown item", "unknown id")
+		ok, message = Inventory.buy(data, 5 :: any)
+		assert(message == "Unknown item", "wrong argument type")
+		ok, message = Inventory.buy(data, "gen_diesel")
+		assert(message == "Unknown item", "power isn't sold until v0.2")
+		ok, message = Inventory.sell(data, "srv_basic")
+		assert(message == "None owned", "sell at count 0")
+		assert(Inventory.buy(data, "srv_basic"), "buy a server")
+		assert(data.cash == 15 and data.items.srv_basic == 1, "server cost and count")
+		assert(next(data.placements) == nil, "a bought server goes to the inventory, placed nowhere")
+
+		local rich = { cash = 1e6, items = {}, placements = {}, expansions = 0 }
+		for _ = 1, Config.BaseRackSlots do
+			assert(Inventory.buy(rich, "rack_frame"), "fill rack slots")
+		end
+		ok, message = Inventory.buy(rich, "rack_frame")
+		assert(message == "No free slot", "no free slot")
+		assert(Inventory.buyExpansion(rich), "buy floor space")
+		assert(rich.cash == 1e6 - 8 * 10 - Config.ExpansionBaseCost, "floor space cost")
+		assert(Inventory.buy(rich, "rack_frame") and rich.placements.r9, "floor space opens more rack slots")
+		rich.expansions = Config.MaxExpansions
+		ok, message = Inventory.buyExpansion(rich)
+		assert(message == "Limit reached", "floor space limit")
+	end)
+
+	check("servers: placing, the match bonus, taking out and selling", function()
+		local data = { cash = 1000, items = {}, placements = {}, expansions = 0 }
+		assert(Inventory.buy(data, "rack_frame"), "buy rack") -- r1: tier 1, 2 spaces
+		for _ = 1, 3 do
+			assert(Inventory.buy(data, "srv_basic"), "buy server")
+		end
+		local _, message = Inventory.placeServer(data, "srv_blade", "r1")
+		assert(message == "None in inventory", "none in inventory")
+		_, message = Inventory.placeServer(data, "rack_frame", "r1")
+		assert(message == "Unknown item", "only servers go in racks")
+		_, message = Inventory.placeServer(data, "srv_basic", {} :: any)
+		assert(message == "No rack there", "forged slot")
+		assert(Inventory.placeServer(data, "srv_basic", "r1") and Inventory.placeServer(data, "srv_basic", "r1"), "place two")
+		_, message = Inventory.placeServer(data, "srv_basic", "r1")
+		assert(message == "Rack is full", "rack is full")
+		assert(near(Config.ComputeStats(data.placements).income, 3), "two matched Basic Servers earn 1.5 each")
+
+		assert(Inventory.buy(data, "rack_small") and Inventory.placeServer(data, "srv_basic", "r2"), "Small Rack")
+		assert(near(Config.ComputeStats(data.placements).income, 4), "a Basic Server in a Small Rack earns 1")
+
+		assert(Inventory.unplaceServer(data, "r2", 1), "take out")
+		assert(Inventory.unplaced(data).srv_basic == 1, "taken out goes to the inventory")
+		assert(not Inventory.unplaceServer(data, "r2", 1), "empty space")
+		assert(not Inventory.unplaceServer(data, "r1", 1.5), "forged index")
+
+		assert(Inventory.sell(data, "srv_basic"), "sell server")
+		assert(data.items.srv_basic == 2 and #data.placements.r1.servers == 2, "selling takes from the inventory first")
+		assert(Inventory.sell(data, "srv_basic"), "sell placed server")
+		assert(data.items.srv_basic == 1 and #data.placements.r1.servers == 1, "then from a rack")
+
+		local cash = data.cash
+		assert(Inventory.sell(data, "rack_frame"), "sell rack")
+		assert(data.cash == cash + 5, "refunds half the rack's price only")
+		assert(data.placements.r1 == nil and Inventory.unplaced(data).srv_basic == 1, "its server moves to the inventory")
+	end)
+
+	check("repair: racks and the servers in them", function()
+		local data = {
+			items = { rack_frame = 1, rack_small = 1, srv_basic = 1, srv_blade = 1 },
+			expansions = 0,
+			placements = {
+				r1 = { rack = "rack_frame", servers = { "srv_basic", "srv_basic", "srv_gpu", "junk" } },
+				r40 = { rack = "rack_frame", servers = {} }, -- a slot the player doesn't have
+				r3 = "gen_diesel", -- the wrong kind of slot
+			},
+		}
+		Inventory.repair(data)
+		local r1 = data.placements.r1
+		assert(#r1.servers == 1 and r1.servers[1] == "srv_basic", "extra, unknown and overflowing servers removed")
+		assert(data.placements.r40 == nil and data.placements.r3 == nil, "bad slots cleared")
+		assert(data.placements.r2 and data.placements.r2.rack == "rack_small", "unplaced rack placed")
+		assert(Inventory.unplaced(data).srv_blade == 1, "servers are never placed by repair")
+	end)
+
 	Log.info("SelfChecks", "all passed")
 end
 

@@ -1,0 +1,171 @@
+--!strict
+-- EconomyService: the one-second income tick, shop requests, offline earnings,
+-- leaderstats, and the StateUpdate each player's UI is drawn from.
+-- The rules themselves live in Inventory; this service checks argument types,
+-- applies a change, then rebuilds the plot and sends fresh state.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.DataCenterConfig)
+local Inventory = require(script.Parent.Parent.Inventory)
+local Log = require(script.Parent.Parent.Log)
+local Net = require(script.Parent.Parent.Net)
+local PlotService = require(script.Parent.PlotService)
+
+local EconomyService = {}
+
+type State = {
+	data: any,
+	stats: Config.Stats?, -- cleared whenever placements change
+	cashValue: IntValue,
+	offlineEarned: number?, -- sent once, with the next StateUpdate
+	offlineSeconds: number?,
+}
+
+local states: { [Player]: State } = {}
+local stateUpdate: RemoteEvent
+
+local function statsFor(state: State): Config.Stats
+	if not state.stats then
+		state.stats = Config.ComputeStats(state.data.placements)
+	end
+	return state.stats :: Config.Stats
+end
+
+-- v0.1 has no power limit or overheating (review C11), so efficiency stays 1.
+local function efficiencyOf(stats: Config.Stats): number
+	return if Config.PowerAndHeat then stats.efficiency else 1
+end
+
+local function send(player: Player)
+	local state = states[player]
+	local data = state.data
+	local stats = statsFor(state)
+	local efficiency = efficiencyOf(stats)
+	local racks = {}
+	for _, slot in Inventory.rackSlots(data) do
+		local contents = data.placements[slot]
+		if type(contents) == "table" then
+			table.insert(racks, { slot = slot, id = contents.rack, servers = contents.servers })
+		end
+	end
+	local expansions = data.expansions or 0
+	stateUpdate:FireClient(player, {
+		cash = data.cash,
+		income = stats.income * efficiency,
+		efficiency = efficiency,
+		powerUsed = stats.powerUsed,
+		powerCap = stats.powerCap,
+		heat = stats.heat,
+		cooling = stats.cooling,
+		items = data.items,
+		inventory = Inventory.unplaced(data),
+		racks = racks,
+		rackSlots = #Inventory.rackSlots(data),
+		expansionCost = if expansions < Config.MaxExpansions then Config.GetExpansionCost(expansions) else nil,
+		offlineEarned = state.offlineEarned,
+		offlineSeconds = state.offlineSeconds,
+	})
+	state.offlineEarned, state.offlineSeconds = nil, nil
+	state.cashValue.Value = math.floor(data.cash)
+end
+
+local function earn(state: State, amount: number)
+	state.data.cash += amount
+	state.data.lifetimeEarned += amount
+end
+
+-- Call after anything changes what the player owns or where it sits.
+function EconomyService.changed(player: Player)
+	local state = states[player]
+	if state then
+		state.stats = nil
+		PlotService.build(player, state.data)
+		send(player)
+	end
+end
+
+-- The loaded save, for DebugService. Nil while loading.
+function EconomyService.dataFor(player: Player): any
+	local state = states[player]
+	return if state then state.data else nil
+end
+
+-- Pays earnings for secondsAway at the offline rate, and queues the popup.
+function EconomyService.payOffline(player: Player, secondsAway: number)
+	local state = states[player]
+	local stats = statsFor(state)
+	local amount, seconds = Config.OfflineEarnings(secondsAway, stats.income, efficiencyOf(stats))
+	if amount > 0 then
+		earn(state, amount)
+		if seconds >= 60 then -- a quick rejoin still pays, without a popup
+			state.offlineEarned, state.offlineSeconds = amount, seconds
+		end
+		Log.info("Economy", "offline earnings", { user = player.UserId, amount = math.floor(amount), seconds = seconds })
+	end
+	send(player)
+end
+
+local function refuse(action: string, message: string): (boolean, string)
+	Log.refuse(`shop.{action}.{(string.gsub(message, " ", ""))}`)
+	return false, message
+end
+
+local function onShopRequest(player: Player, action: any, itemId: any, slot: any, index: any): (boolean, string?)
+	local state = states[player]
+	if not state then
+		return false, "Still loading"
+	end
+	local data = state.data
+	local ok, message
+	if (action == "buy" or action == "sell") and type(itemId) == "string" then
+		ok, message = (if action == "buy" then Inventory.buy else Inventory.sell)(data, itemId)
+	elseif action == "place" and type(itemId) == "string" and type(slot) == "string" then
+		ok, message = Inventory.placeServer(data, itemId, slot)
+	elseif action == "unplace" and type(slot) == "string" and type(index) == "number" then
+		ok, message = Inventory.unplaceServer(data, slot, index)
+	elseif action == "buyExpansion" then
+		ok, message = Inventory.buyExpansion(data)
+	else
+		return refuse("bad", "Bad request")
+	end
+	if not ok then
+		return refuse(action, message)
+	end
+	EconomyService.changed(player)
+	return true, message
+end
+
+function EconomyService.start()
+	stateUpdate = Net.event("StateUpdate")
+	Net.handle("ShopRequest", 10, onShopRequest)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for player, state in states do
+				local stats = statsFor(state)
+				earn(state, stats.income * efficiencyOf(stats))
+				state.data.lastSeen = os.time() -- so a crash doesn't leave it stale
+				send(player)
+			end
+		end
+	end)
+end
+
+-- Adds leaderstats, pays offline earnings, and sends the first StateUpdate.
+function EconomyService.join(player: Player, data: any)
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	local cashValue = Instance.new("IntValue")
+	cashValue.Name = "Cash"
+	cashValue.Parent = leaderstats
+	leaderstats.Parent = player
+	states[player] = { data = data, cashValue = cashValue }
+	EconomyService.payOffline(player, os.time() - data.lastSeen)
+end
+
+function EconomyService.leave(player: Player)
+	states[player] = nil
+end
+
+return EconomyService
