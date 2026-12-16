@@ -243,7 +243,7 @@ local function rackOf(anchor: string?): any
 	return nil
 end
 
--- The rack panel: one row per slot, slot 1 at the top; a server's block spans its slots.
+-- The rack panel: a header per bay, then one row per slot, slot 1 at the top; a server's block spans its slots.
 local function renderRack()
 	clearList(rackList)
 	local rack = rackOf(openRack)
@@ -266,6 +266,10 @@ local function renderRack()
 		end
 	end
 	for slot = 1, rackItem.slots :: number do
+		local bay, shelf = Config.SlotBay(rackItem, slot)
+		if shelf == 1 then
+			label(`Bay {bay}`, UDim2.new(1, -8, 0, 28), rackList, MUTED).LayoutOrder = nextOrder()
+		end
 		local serverId = rack.servers[tostring(slot)]
 		local server = Config.ItemsById[serverId or ""]
 		if server then
