@@ -9,13 +9,15 @@ Written so a teammate (or their Claude) can pick up where the last session stopp
 | --- | --- |
 | `README.md` | Setup (Argon, Rokit, Wally), debug commands, save-layout rules, release checklist |
 | `docs/designs/build-a-data-center-v0.4.md` | The plan for v0.0 to v0.4, updated to match what was built |
-| `docs/superpowers/specs/2026-12-16-manual-placement-design.md` | **The next feature**, designed and reviewed, not yet built |
+| `docs/superpowers/specs/2026-12-16-manual-placement-design.md` | **The next feature**: the approved design |
+| `docs/superpowers/plans/2026-12-16-manual-placement.md` | **Start here**: the step-by-step build plan for it (7 tasks), not started |
 | `docs/CHANGELOG.md` | One line per version |
 | `docs/Build a Data Center Game Design Doc.pdf` | The original game design (rollout v0.1 to v1.0) |
 | `concepts_brief.md` | Brainstorm output; its "v0.5 to v1.0 (outlines)" table is the only plan for later versions |
 
 ## House rules
 
+* **Setup gotcha:** run `wally install` before `argon serve`. Without `ServerPackages`, Argon syncs an empty folder over ProfileStore in Studio. Restart Argon after installing.
 * **The `.luau` files in git are the only source.** Argon syncs `src/` into Studio one way. Never edit scripts inside Studio and never build parts by hand; the next sync overwrites them. Everything in the world (plots, trees, racks, the stand, the axe, the UI) is built by code.
 * **Don't both sync into the same Team Create place at once.** You'd overwrite each other's scripts.
 * **Branches and PRs:** work on a `feat/...` branch from `dev`, open a PR into `dev`. Each version so far was one PR (#5 to #9).
@@ -33,7 +35,7 @@ Written so a teammate (or their Claude) can pick up where the last session stopp
 | v0.1 | #6 | Racks and servers bought separately, servers placed in racks (1.5× when tiers match), income, offline earnings (20%, 8 h cap), HUD, shop, inventory |
 | v0.2 | #7 | Generators and cooling (12 each), placing needs spare power, overheat slows income (20% floor) |
 | v0.3 | #8 | $0 start, 7×7 tile forest, one rack per cleared tile, axes, wood stand, chop effects |
-| v0.4 | #9 | 8-step tutorial, `DataCenter_live` store, `Earned` leaderboard, AnalyticsService events, example save, `/loadsave`, `/skiptutorial` |
+| v0.4 | #9 | 8-step tutorial (9 with manual placement), `DataCenter_live` store, `Earned` leaderboard, AnalyticsService events, example save, `/loadsave`, `/skiptutorial` |
 
 ### Decisions worth knowing (and why)
 
@@ -47,14 +49,14 @@ Written so a teammate (or their Claude) can pick up where the last session stopp
 
 ## What's next, in order
 
-1. **Build manual placement** from `docs/superpowers/specs/2026-12-16-manual-placement-design.md`:
-   * Racks are bought into the inventory and placed by the player on cleared tiles through a see-through preview.
-   * Bigger racks cover more tiles: T1–T2 1×1, T3–T4 1×2, T5 2×2.
-   * A tier-N rack has N slots, and a tier-N server fills N of them.
-   * Servers are placed by walking to a rack and choosing the slot in a rack panel.
+1. **Manual placement: built** on branch `feat/manual-placement` (Tasks 1–7 of `docs/superpowers/plans/2026-12-16-manual-placement.md`), not merged yet. Racks are placed by hand on cleared tiles through a preview, sized by tier; servers are placed from a rack panel. Self-checks pass, the nine tutorial steps fire in order, and `/loadsave save_v1` shows power 36 of 45.
+   Deviations from the plan, all small:
+   * **Cancel is Q, not Escape.** Escape is reserved for the Roblox menu and can't be bound.
+   * **The placement click ignores clicks over UI**, so pressing the bar's buttons doesn't also place.
+   * **A filled slot shows "Take out" directly** in the rack panel, instead of behind a second tap.
+   * **One plan test was fixed.** "fill it" in the racks check put a GPU into a save with no power. It now adds a generator first.
 
-   The design was reviewed. The one open question, the lower late-game ceiling, was answered: build as written and tune after playtests.
-   **Status: waiting for the authors' final approval of the design doc.** Once approved, write a step-by-step plan, then build on branch `feat/manual-placement`, which already holds the design doc.
+   Not checked yet: the phone emulator (tap targets, `TouchTapInWorld` placement) and gamepad.
 2. **Run the v0.4 release checks** that haven't been done. Max Players must be set to 6 and API access turned on in Studio before publishing.
    * A Studio local server with 2 to 6 players.
    * A forced shutdown during play.

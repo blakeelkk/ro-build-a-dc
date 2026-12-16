@@ -24,7 +24,7 @@ local function near(a: number, b: number): boolean
 	return math.abs(a - b) < 1e-6
 end
 
--- Rack tiles are filled lowest first: "1,1", then "2,1".
+-- The first two tiles: "1,1", then "2,1".
 local T1, T2 = Config.TileKeys[1], Config.TileKeys[2]
 
 -- Cleared land for a fake save: the first count tiles.
@@ -39,8 +39,8 @@ end
 function SelfChecks.run()
 	check("stats count only placed items, with the match bonus", function()
 		local stats = Config.ComputeStats({
-			[T1] = { rack = "rack_frame", servers = { "srv_basic", "srv_basic" } }, -- tier 1 in tier 1: 1.5 each
-			[T2] = { rack = "rack_small", servers = { "srv_basic" } }, -- tier 1 in tier 2: 1
+			[T1] = { rack = "rack_frame", servers = { ["1"] = "srv_basic", ["2"] = "srv_basic" } }, -- tier 1 in tier 1: 1.5 each
+			[T2] = { rack = "rack_small", servers = { ["1"] = "srv_basic" } }, -- tier 1 in tier 2: 1
 			p1 = "gen_diesel",
 			c1 = "cool_fan",
 		})
@@ -49,11 +49,27 @@ function SelfChecks.run()
 		assert(stats.heat == 3 and stats.cooling == 5 and stats.efficiency == 1, "heat")
 	end)
 
+	check("rack footprints and server slots", function()
+		assert(table.concat(Config.RackTiles("rack_frame", "4,4", false) :: any, ";") == "4,4", "1x1")
+		assert(table.concat(Config.RackTiles("rack_standard", "4,4", false) :: any, ";") == "4,4;4,5", "1x2 runs along y")
+		assert(table.concat(Config.RackTiles("rack_standard", "4,4", true) :: any, ";") == "4,4;5,4", "turned runs along x")
+		assert(table.concat(Config.RackTiles("rack_quantum", "3,3", false) :: any, ";") == "3,3;4,3;3,4;4,4", "2x2")
+		assert(Config.RackTiles("rack_quantum", "7,7", false) == nil and Config.RackTiles("rack_dense", "7,1", true) == nil, "off the grid")
+		assert(Config.RackTiles("srv_basic", "4,4", false) == nil and Config.RackTiles("rack_frame", "r1", false) == nil, "bad ids")
+		local taken = Config.TakenTiles({ ["4,4"] = { rack = "rack_dense", turned = true, servers = {} }, p1 = "gen_diesel" })
+		assert(taken["4,4"] == "4,4" and taken["5,4"] == "4,4" and taken["4,5"] == nil, "taken tiles point at the anchor")
+		local dense = { rack = "rack_dense", servers = { ["1"] = "srv_basic", ["3"] = "srv_basic" } }
+		assert(Config.ServerFits(dense, "srv_basic", 2) and Config.ServerFits(dense, "srv_basic", 4), "single gaps")
+		assert(not Config.ServerFits(dense, "srv_blade", 1) and not Config.ServerFits(dense, "srv_blade", 4), "a T2 needs two free slots")
+		assert(not Config.ServerFits(dense, "srv_basic", 0) and not Config.ServerFits(dense, "srv_basic", 1.5) and not Config.ServerFits(dense, "srv_basic", 5), "forged slots")
+		assert(Config.ServerFits({ rack = "rack_dense", servers = {} }, "srv_ai", 1), "one T4 fills a T4 rack")
+	end)
+
 	check("efficiency and its 20% floor", function()
-		local six = { "srv_basic", "srv_basic", "srv_basic", "srv_basic", "srv_basic", "srv_basic" }
+		local six = { ["1"] = "srv_basic", ["2"] = "srv_basic", ["3"] = "srv_basic", ["4"] = "srv_basic", ["5"] = "srv_basic", ["6"] = "srv_basic" }
 		local warm = Config.ComputeStats({ [T1] = { rack = "rack_dense", servers = six }, c1 = "cool_fan" })
 		assert(near(warm.efficiency, 5 / 6), `6 heat vs 5 cooling gave {warm.efficiency}`)
-		local hot = Config.ComputeStats({ [T1] = { rack = "rack_standard", servers = { "srv_gpu" } }, c1 = "cool_fan" })
+		local hot = Config.ComputeStats({ [T1] = { rack = "rack_standard", servers = { ["1"] = "srv_gpu" } }, c1 = "cool_fan" })
 		assert(hot.efficiency == Config.MinEfficiency, `40 heat vs 5 cooling gave {hot.efficiency}`)
 	end)
 
@@ -129,90 +145,101 @@ function SelfChecks.run()
 		assert(next(data.placements) == nil, "a bought server goes to the inventory, placed nowhere")
 
 		local rich = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(8), tool = "axe_hand" }
-		for _ = 1, 8 do
-			assert(Inventory.buy(rich, "rack_frame"), "fill rack tiles")
-		end
-		ok, message = Inventory.buy(rich, "rack_frame")
-		assert(message == "No free slot", "one rack per cleared tile")
 		assert(Inventory.clearTile(rich, "7,7") and not Inventory.clearTile(rich, "7,7"), "clear a tile once")
 		assert(not Inventory.clearTile(rich, "8,1") and not Inventory.clearTile(rich, "1,1; x"), "only tiles on the grid")
-		assert(Inventory.buy(rich, "rack_frame") and rich.placements["7,7"], "a cleared tile opens a rack slot")
+		assert(Inventory.buy(rich, "rack_frame") and Inventory.placeRack(rich, "rack_frame", "7,7", false), "a cleared tile takes a rack")
 	end)
 
-	check("servers: placing, the match bonus, taking out and selling", function()
-		local data = { cash = 1000, items = { gen_gas = 1 }, placements = { p1 = "gen_gas" }, clearedTiles = land(8), tool = "axe_hand" } -- 400 power
-		assert(Inventory.buy(data, "rack_frame"), "buy rack") -- r1: tier 1, 2 spaces
-		for _ = 1, 3 do
-			assert(Inventory.buy(data, "srv_basic"), "buy server")
-		end
-		local _, message = Inventory.placeServer(data, "srv_blade", T1)
-		assert(message == "None in inventory", "none in inventory")
-		_, message = Inventory.placeServer(data, "rack_frame", T1)
-		assert(message == "Unknown item", "only servers go in racks")
-		_, message = Inventory.placeServer(data, "srv_basic", {} :: any)
-		assert(message == "No rack there", "forged slot")
-		assert(Inventory.placeServer(data, "srv_basic", T1) and Inventory.placeServer(data, "srv_basic", T1), "place two")
-		_, message = Inventory.placeServer(data, "srv_basic", T1)
-		assert(message == "Rack is full", "rack is full")
-		assert(near(Config.ComputeStats(data.placements).income, 3), "two matched Basic Servers earn 1.5 each")
-
-		assert(Inventory.buy(data, "rack_small") and Inventory.placeServer(data, "srv_basic", T2), "Small Rack")
-		assert(near(Config.ComputeStats(data.placements).income, 4), "a Basic Server in a Small Rack earns 1")
-
-		assert(Inventory.unplaceServer(data, T2, 1), "take out")
-		assert(Inventory.unplaced(data).srv_basic == 1, "taken out goes to the inventory")
-		assert(not Inventory.unplaceServer(data, T2, 1), "empty space")
-		assert(not Inventory.unplaceServer(data, T1, 1.5), "forged index")
-
-		assert(Inventory.sell(data, "srv_basic"), "sell server")
-		assert(data.items.srv_basic == 2 and #data.placements[T1].servers == 2, "selling takes from the inventory first")
-		assert(Inventory.sell(data, "srv_basic"), "sell placed server")
-		assert(data.items.srv_basic == 1 and #data.placements[T1].servers == 1, "then from a rack")
-
-		local cash = data.cash
-		assert(Inventory.sell(data, "rack_frame"), "sell rack")
-		assert(data.cash == cash + 5, "refunds half the rack's price only")
-		assert(data.placements[T1] == nil and Inventory.unplaced(data).srv_basic == 1, "its server moves to the inventory")
+	check("racks: placing on cleared land, picking up, selling", function()
+		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(8), tool = "axe_hand" } -- tiles 1,1..7,1 and 1,2
+		assert(Inventory.buy(data, "rack_frame") and next(data.placements) == nil, "a bought rack waits in the inventory")
+		local _, message = Inventory.placeRack(data, "rack_small", "1,1", false)
+		assert(message == "None in inventory", "none to place")
+		_, message = Inventory.placeRack(data, "rack_frame", "4,4", false)
+		assert(message == "Clear the trees first", "uncleared tile")
+		_, message = Inventory.placeRack(data, "rack_frame", "8,1", false)
+		assert(message == "Doesn't fit there", "off the grid")
+		assert(Inventory.placeRack(data, "rack_frame", "1,1", false), "place on cleared land")
+		assert(Inventory.buy(data, "rack_standard"), "buy a 1x2")
+		_, message = Inventory.placeRack(data, "rack_standard", "1,1", true)
+		assert(message == "Something's already there", "overlap")
+		_, message = Inventory.placeRack(data, "rack_standard", "2,1", false)
+		assert(message == "Clear the trees first", "2,2 isn't cleared")
+		assert(Inventory.placeRack(data, "rack_standard", "2,1", true), "turned fits 2,1 and 3,1")
+		data.items.gen_gas, data.placements.p1 = 1, "gen_gas" -- power for the GPU
+		assert(Inventory.buy(data, "srv_gpu") and Inventory.placeServer(data, "srv_gpu", "2,1", 1), "fill it")
+		assert(Inventory.pickUpRack(data, "2,1") and data.placements["2,1"] == nil, "pick up")
+		assert(Inventory.unplaced(data).rack_standard == 1 and Inventory.unplaced(data).srv_gpu == 1, "rack and server back in the inventory")
+		assert(not Inventory.pickUpRack(data, "2,1"), "nothing left to pick up")
+		assert(Inventory.buy(data, "rack_frame") and Inventory.sell(data, "rack_frame"), "sell")
+		assert(data.placements["1,1"] ~= nil, "selling takes the unplaced rack first")
+		assert(Inventory.sell(data, "rack_frame") and data.placements["1,1"] == nil, "then picks up a placed one")
 	end)
 
-	check("repair: racks and the servers in them", function()
+	check("servers: slots by tier, gaps, match bonus, selling", function()
+		local data = { cash = 1e6, items = { gen_gas = 1 }, placements = { p1 = "gen_gas" }, clearedTiles = land(8), tool = "axe_hand" }
+		assert(Inventory.buy(data, "rack_dense"), "buy a T4 rack")
+		-- land(8) clears 1,1..7,1 and 1,2, so a 1x2 at 1,1 (covers 1,1 and 1,2) fits:
+		assert(Inventory.placeRack(data, "rack_dense", "1,1", false), "T4 rack placed")
+		for _ = 1, 4 do assert(Inventory.buy(data, "srv_basic")) end
+		for slot = 1, 4 do assert(Inventory.placeServer(data, "srv_basic", "1,1", slot), `basic in slot {slot}`) end
+		assert(near(Config.ComputeStats(data.placements).income, 4), "four T1 in a T4 rack earn 1 each")
+		assert(Inventory.unplaceServer(data, "1,1", 2), "take one out")
+		assert(data.placements["1,1"].servers["3"] == "srv_basic", "a gap is kept")
+		assert(Inventory.buy(data, "srv_blade"))
+		local _, message = Inventory.placeServer(data, "srv_blade", "1,1", 2)
+		assert(message == "Doesn't fit there", "T2 refused where one slot is free")
+		_, message = Inventory.placeServer(data, "srv_basic", "1,1", 1.5)
+		assert(message == "Doesn't fit there", "forged slot")
+		_, message = Inventory.placeServer(data, "srv_basic", "9,9", 1)
+		assert(message == "No rack there", "no rack")
+		for slot = 1, 4 do Inventory.unplaceServer(data, "1,1", slot) end
+		assert(Inventory.buy(data, "srv_ai") and Inventory.placeServer(data, "srv_ai", "1,1", 1), "one T4 fills it")
+		assert(near(Config.ComputeStats(data.placements).income, 750), "T4 in T4: 500 × 1.5")
+		assert(Inventory.sell(data, "srv_basic") and data.items.srv_basic == 3, "selling a server takes from the inventory first")
+	end)
+
+	check("repair: racks on bad land, old array servers, power", function()
 		local data = {
-			items = { rack_frame = 1, rack_small = 1, srv_basic = 1, srv_blade = 1, gen_gas = 1 },
-			clearedTiles = land(2),
-			tool = "axe_hand",
+			items = { rack_frame = 2, rack_standard = 1, srv_basic = 3, gen_diesel = 1 },
+			clearedTiles = land(8), tool = "axe_hand",
 			placements = {
-				[T1] = { rack = "rack_frame", servers = { "srv_basic", "srv_basic", "srv_gpu", "junk" } },
-				r40 = { rack = "rack_frame", servers = {} }, -- a slot the player doesn't have
-				r3 = "gen_diesel", -- the wrong kind of slot
-				p1 = "gen_gas",
+				p1 = "gen_diesel",
+				["1,1"] = { rack = "rack_frame", servers = { "srv_basic" } }, -- an old array: the server goes to the inventory
+				["2,1"] = { rack = "rack_standard", turned = true, servers = { ["1"] = "srv_basic" } }, -- covers 2,1 and 3,1
+				["3,1"] = { rack = "rack_frame", servers = {} }, -- overlaps the rack above: back to the inventory
+				["5,5"] = { rack = "rack_frame", servers = {} }, -- uncleared
 			},
 		}
 		Inventory.repair(data)
-		local r1 = data.placements[T1]
-		assert(#r1.servers == 1 and r1.servers[1] == "srv_basic", "extra, unknown and overflowing servers removed")
-		assert(data.placements.r40 == nil and data.placements.r3 == nil, "bad slots cleared")
-		assert(data.placements[T2] and data.placements[T2].rack == "rack_small", "unplaced rack placed")
-		assert(Inventory.unplaced(data).srv_blade == 1, "servers are never placed by repair")
+		assert(data.placements["1,1"] and next(data.placements["1,1"].servers) == nil, "rack kept, array server taken out")
+		assert(data.placements["3,1"] == nil and data.placements["5,5"] == nil, "overlapping and uncleared racks unplaced")
+		assert(Inventory.unplaced(data).rack_frame == 1 and Inventory.unplaced(data).srv_basic == 2, "nothing deleted")
+		data.placements["2,1"].servers = { ["1"] = "srv_basic", ["2"] = "srv_basic", ["3"] = "srv_basic" }
+		data.items.srv_basic, data.placements.p1, data.items.gen_diesel = 3, nil, 0
+		Inventory.repair(data)
+		assert(next(data.placements["2,1"].servers) == nil, "no power: servers out, highest slot first")
 	end)
 
 	check("power: placing, the 12 limit, and selling a needed generator", function()
 		-- A new player: one Diesel Generator (5 power) and one Box Fan
-		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(8), tool = "axe_hand" }
+		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(49), tool = "axe_hand" }
 		Inventory.setupNewPlayer(data)
 		data.cash = 1e6
-		assert(Inventory.buy(data, "rack_dense"), "buy rack") -- r1: 6 spaces
+		assert(Inventory.buy(data, "rack_quantum") and Inventory.placeRack(data, "rack_quantum", "3,3", false), "a 5-slot rack")
 		for _ = 1, 6 do
 			assert(Inventory.buy(data, "srv_basic"), "buy server")
 		end
-		for _ = 1, 5 do
-			assert(Inventory.placeServer(data, "srv_basic", T1), "5 power runs 5 Basic Servers")
+		for slot = 1, 5 do
+			assert(Inventory.placeServer(data, "srv_basic", "3,3", slot), "5 power runs 5 Basic Servers")
 		end
-		local _, message = Inventory.placeServer(data, "srv_basic", T1)
+		assert(Inventory.buy(data, "rack_frame") and Inventory.placeRack(data, "rack_frame", "1,1", false), "a second rack")
+		local _, message = Inventory.placeServer(data, "srv_basic", "1,1", 1)
 		assert(message == "Not enough power", "not enough power")
 		_, message = Inventory.sell(data, "gen_diesel")
 		assert(message == "Servers need this power", "selling a needed generator")
 		assert(Inventory.buy(data, "gen_diesel") and data.placements.p2 == "gen_diesel", "second generator on the wall")
-		assert(Inventory.placeServer(data, "srv_basic", T1), "placing with the new power")
+		assert(Inventory.placeServer(data, "srv_basic", "1,1", 1), "placing with the new power")
 		assert(Inventory.sell(data, "cool_fan"), "cooling can always be sold")
 
 		for _ = 3, Config.MaxPerSupportCategory do
@@ -220,22 +247,6 @@ function SelfChecks.run()
 		end
 		_, message = Inventory.buy(data, "gen_solar")
 		assert(message == "Limit reached", "12 generators at most")
-	end)
-
-	check("repair: servers beyond the power are taken out", function()
-		local data = {
-			items = { gen_diesel = 1, rack_frame = 2, srv_basic = 2, srv_blade = 1 },
-			clearedTiles = land(2),
-			tool = "axe_hand",
-			placements = {
-				p1 = "gen_diesel", -- 5 power
-				[T1] = { rack = "rack_frame", servers = { "srv_basic", "srv_basic" } }, -- 2 draw
-				[T2] = { rack = "rack_frame", servers = { "srv_blade" } }, -- 5 draw: 7 in all
-			},
-		}
-		Inventory.repair(data)
-		assert(#data.placements[T2].servers == 0 and #data.placements[T1].servers == 2, "highest rack emptied first")
-		assert(Inventory.unplaced(data).srv_blade == 1, "taken out to the inventory")
 	end)
 
 	check("forest: tiles, trees, axes and wood", function()
@@ -248,7 +259,7 @@ function SelfChecks.run()
 		local data = { cash = 0, items = {}, placements = {}, clearedTiles = {}, wood = 0, tool = "not_a_tool" }
 		Inventory.setupNewPlayer(data)
 		Inventory.repair(data)
-		assert(data.clearedTiles["4,4"] and #Inventory.rackSlots(data) == 1, "a new player has room for one rack")
+		assert(data.clearedTiles["4,4"] and #Inventory.rackAnchors(data) == 0, "a new player has cleared land and no rack placed")
 		assert(data.tool == Config.StartingTool, "unknown tool replaced")
 
 		local ok, message = Inventory.sellWood(data)
@@ -293,7 +304,7 @@ function SelfChecks.run()
 	end)
 
 	check("tutorial: who counts as a new player", function()
-		assert(#TutorialService.STEPS == 8 and TutorialService.STEPS[1].id == "chop", "eight steps, chop first")
+		assert(#TutorialService.STEPS == 9 and TutorialService.STEPS[4].id == "placeRack", "nine steps, placeRack fourth")
 		local data = { wood = 0, items = { gen_diesel = 1, cool_fan = 1 } }
 		assert(TutorialService.isNewPlayer(data), "starting items only")
 		data.wood = 1

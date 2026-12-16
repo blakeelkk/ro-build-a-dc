@@ -11,13 +11,14 @@ local Net = require(script.Parent.Parent.Net)
 
 local TutorialService = {}
 
--- target tells the client what to point at: "tree", "stand", "shop" or "inventory".
+-- target tells the client what to point at: "tree", "stand", "shop", "inventory" or "rack".
 TutorialService.STEPS = {
 	{ id = "chop", target = "tree", text = "Chop these trees to earn wood. Click or tap with your axe near a tree." },
 	{ id = "sellWood", target = "stand", text = "Sell your wood at the stand." },
 	{ id = "buyRack", target = "shop", text = "Buy a rack to hold your servers." },
+	{ id = "placeRack", target = "inventory", text = "Place your rack on cleared ground. Open your Inventory and press Place." },
 	{ id = "buyServer", target = "shop", text = "Buy a server to start earning." },
-	{ id = "placeServer", target = "inventory", text = "Place your server in your rack. A server in a rack of its own tier earns more." },
+	{ id = "placeServer", target = "rack", text = "Walk to your rack and open it to place your server." },
 	{ id = "power", target = "shop", text = "Your servers need power. Buy a generator in the Power tab." },
 	{ id = "heat", target = "shop", text = "It's getting hot! Heat slows your servers. Buy cooling in the Cooling tab." },
 	{ id = "expand", target = "tree", text = "Clear more forest to make room for racks." },

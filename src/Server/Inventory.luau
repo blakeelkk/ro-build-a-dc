@@ -27,18 +27,18 @@ function Inventory.slotsFor(category: string): { string }
 	return slots
 end
 
--- The rack slot keys the player has, lowest first: one per cleared tile ("x,y").
-function Inventory.rackSlots(data: any): { string }
-	local slots = {}
+-- Anchors of placed racks, in Config.TileKeys order.
+function Inventory.rackAnchors(data: any): { string }
+	local anchors = {}
 	for _, key in Config.TileKeys do
-		if data.clearedTiles[key] then
-			table.insert(slots, key)
+		if type(data.placements[key]) == "table" then
+			table.insert(anchors, key)
 		end
 	end
-	return slots
+	return anchors
 end
 
--- Clears a tile, opening its rack slot. False if it isn't a tile or is already clear.
+-- Clears a tile, so a rack can stand on it. False if it isn't a tile or is already clear.
 function Inventory.clearTile(data: any, key: string): boolean
 	if not Config.TileXY(key) or data.clearedTiles[key] then
 		return false
@@ -47,13 +47,28 @@ function Inventory.clearTile(data: any, key: string): boolean
 	return true
 end
 
--- Every slot the player has, wall slots first, each list lowest first.
+-- Every filled slot, wall slots first, then rack anchors in grid order.
 local function allSlots(data: any): { string }
 	local slots = table.clone(Inventory.slotsFor("Power"))
 	table.move(Inventory.slotsFor("Cooling"), 1, Config.MaxPerSupportCategory, #slots + 1, slots)
-	local racks = Inventory.rackSlots(data)
+	local racks = Inventory.rackAnchors(data)
 	table.move(racks, 1, #racks, #slots + 1, slots)
 	return slots
+end
+
+-- A rack's start slots, highest first (only whole-number keys).
+local function startSlotsDescending(contents: any): { number }
+	local starts = {}
+	for key in contents.servers do
+		local n = tonumber(key)
+		if n then
+			table.insert(starts, n)
+		end
+	end
+	table.sort(starts, function(a, b)
+		return a > b
+	end)
+	return starts
 end
 
 -- How many of an item are placed, counting racks and the servers inside them.
@@ -90,20 +105,19 @@ function Inventory.unplaced(data: any): { [string]: number }
 	return result
 end
 
--- Puts one rack, generator or cooling unit in its lowest free slot. items is not changed.
+-- Puts one generator or cooling unit in its lowest free wall slot. items is not changed.
 local function placeFree(data: any, id: string): string?
 	local item = Config.ItemsById[id]
-	local isRack = item.category == "Rack"
-	for _, slot in if isRack then Inventory.rackSlots(data) else Inventory.slotsFor(item.category) do
+	for _, slot in Inventory.slotsFor(item.category) do
 		if data.placements[slot] == nil then
-			data.placements[slot] = if isRack then { rack = id, servers = {} } else id
+			data.placements[slot] = id
 			return slot
 		end
 	end
 	return nil
 end
 
--- Adds one rack, generator or cooling unit, placed in the lowest free slot. Nil if none is free.
+-- Adds one generator or cooling unit, placed in the lowest free wall slot. Nil if none is free.
 function Inventory.addItem(data: any, id: string): string?
 	local slot = placeFree(data, id)
 	if slot then
@@ -112,7 +126,7 @@ function Inventory.addItem(data: any, id: string): string?
 	return slot
 end
 
--- Removes one rack, generator or cooling unit from the highest slot holding it.
+-- Removes one placed rack, generator or cooling unit from the last slot holding it.
 -- A rack's servers stay counted in items, so they move to the inventory.
 function Inventory.removeItem(data: any, id: string): boolean
 	local slots = allSlots(data)
@@ -127,21 +141,58 @@ function Inventory.removeItem(data: any, id: string): boolean
 	return false
 end
 
--- Moves a server from the inventory into the rack at slot.
-function Inventory.placeServer(data: any, id: string, slot: string): (boolean, string)
-	local item = Config.ItemsById[id]
+-- Places a rack from the inventory with its anchor (lowest x, lowest y) on anchorKey.
+function Inventory.placeRack(data: any, rackId: string, anchorKey: string, turned: boolean): (boolean, string)
+	local item = if type(rackId) == "string" then Config.ItemsById[rackId] else nil
+	if not item or item.category ~= "Rack" then
+		return false, "Unknown item"
+	end
+	if (Inventory.unplaced(data)[rackId] or 0) < 1 then
+		return false, "None in inventory"
+	end
+	local tiles = Config.RackTiles(rackId, anchorKey, turned == true)
+	if not tiles then
+		return false, "Doesn't fit there"
+	end
+	for _, tile in tiles do
+		if not data.clearedTiles[tile] then
+			return false, "Clear the trees first"
+		end
+	end
+	local taken = Config.TakenTiles(data.placements)
+	for _, tile in tiles do
+		if taken[tile] or data.placements[tile] ~= nil then
+			return false, "Something's already there"
+		end
+	end
+	data.placements[anchorKey] = { rack = rackId, turned = turned == true, servers = {} }
+	return true, `Placed {item.name}`
+end
+
+-- Moves the rack anchored at anchorKey, and its servers, back to the inventory.
+function Inventory.pickUpRack(data: any, anchorKey: string): (boolean, string)
+	if type(anchorKey) ~= "string" or type(data.placements[anchorKey]) ~= "table" then
+		return false, "No rack there"
+	end
+	data.placements[anchorKey] = nil
+	return true, "Moved to inventory"
+end
+
+-- Moves a server from the inventory into the rack at anchorKey, filling slots from startSlot.
+function Inventory.placeServer(data: any, id: string, anchorKey: string, startSlot: number): (boolean, string)
+	local item = if type(id) == "string" then Config.ItemsById[id] else nil
 	if not item or item.category ~= "Server" then
 		return false, "Unknown item"
 	end
 	if (Inventory.unplaced(data)[id] or 0) < 1 then
 		return false, "None in inventory"
 	end
-	local contents = data.placements[slot]
+	local contents = if type(anchorKey) == "string" then data.placements[anchorKey] else nil
 	if type(contents) ~= "table" then
 		return false, "No rack there"
 	end
-	if #contents.servers >= Config.ItemsById[contents.rack].spaces then
-		return false, "Rack is full"
+	if not Config.ServerFits(contents, id, startSlot) then
+		return false, "Doesn't fit there"
 	end
 	if Config.PowerAndHeat then
 		local stats = Config.ComputeStats(data.placements)
@@ -149,40 +200,40 @@ function Inventory.placeServer(data: any, id: string, slot: string): (boolean, s
 			return false, "Not enough power"
 		end
 	end
-	table.insert(contents.servers, id)
-	return true, `Placed {Config.ItemsById[id].name}`
+	contents.servers[tostring(startSlot)] = id
+	return true, `Placed {item.name}`
 end
 
--- Moves the server at space index of the rack at slot back to the inventory.
-function Inventory.unplaceServer(data: any, slot: string, index: number): (boolean, string)
-	local contents = data.placements[slot]
-	if type(contents) ~= "table" or contents.servers[index] == nil then
+-- Moves the server starting at startSlot of the rack at anchorKey back to the inventory.
+function Inventory.unplaceServer(data: any, anchorKey: string, startSlot: number): (boolean, string)
+	local contents = if type(anchorKey) == "string" then data.placements[anchorKey] else nil
+	local key = if type(startSlot) == "number" then tostring(startSlot) else nil
+	if type(contents) ~= "table" or not key or contents.servers[key] == nil then
 		return false, "No server there"
 	end
-	table.remove(contents.servers, index)
+	contents.servers[key] = nil
 	return true, "Moved to inventory"
 end
 
--- Removes one owned server: from the inventory if there is one, otherwise the last
--- copy in the highest-numbered rack holding it.
+-- Removes one owned server: from the inventory if there is one, otherwise from the last
+-- rack in grid order holding it, at its highest start slot.
 function Inventory.removeServer(data: any, id: string): boolean
 	if (data.items[id] or 0) < 1 then
 		return false
 	end
 	if (Inventory.unplaced(data)[id] or 0) < 1 then
-		local racks = Inventory.rackSlots(data)
+		local racks = Inventory.rackAnchors(data)
 		local taken = false
 		for i = #racks, 1, -1 do
 			local contents = data.placements[racks[i]]
-			local index = if type(contents) == "table" then table.find(contents.servers, id) else nil
-			if index then
-				for j = #contents.servers, index, -1 do -- the last copy in this rack
-					if contents.servers[j] == id then
-						table.remove(contents.servers, j)
-						break
-					end
+			for _, start in startSlotsDescending(contents) do
+				if contents.servers[tostring(start)] == id then
+					contents.servers[tostring(start)] = nil
+					taken = true
+					break
 				end
-				taken = true
+			end
+			if taken then
 				break
 			end
 		end
@@ -206,7 +257,7 @@ function Inventory.categoryCount(data: any, category: string): number
 	return count
 end
 
--- Buys one item. Servers go to the inventory; everything else is placed in a free slot.
+-- Buys one item. Racks and servers go to the inventory; generators and cooling go on the wall.
 function Inventory.buy(data: any, id: string): (boolean, string)
 	local item = Config.ItemsById[id]
 	if not item or not Config.ShopCategories[item.category] then
@@ -223,16 +274,18 @@ function Inventory.buy(data: any, id: string): (boolean, string)
 	end
 	if item.category == "Tool" then
 		data.tool = id
-	elseif item.category == "Server" then
+	else
 		data.items[id] = (data.items[id] or 0) + 1
-	elseif not Inventory.addItem(data, id) then
-		return false, "No free slot"
+		if WALL_PREFIX[item.category] then
+			placeFree(data, id) -- the limit keeps a wall slot free; if not, it waits in the inventory
+		end
 	end
 	data.cash -= item.cost
 	return true, `Bought {item.name}`
 end
 
--- Sells one item for Config.SellRefund of its price. Selling a rack moves its servers to the inventory.
+-- Sells one item for Config.SellRefund of its price. An unplaced rack goes first; selling a placed
+-- one picks up the last in grid order and moves its servers to the inventory.
 function Inventory.sell(data: any, id: string): (boolean, string)
 	local item = Config.ItemsById[id]
 	if not item or not Config.ShopCategories[item.category] then
@@ -250,7 +303,15 @@ function Inventory.sell(data: any, id: string): (boolean, string)
 			return false, "Servers need this power"
 		end
 	end
-	local removed = if item.category == "Server" then Inventory.removeServer(data, id) else Inventory.removeItem(data, id)
+	local removed
+	if item.category == "Server" then
+		removed = Inventory.removeServer(data, id)
+	elseif item.category == "Rack" and Inventory.unplaced(data)[id] then
+		data.items[id] -= 1
+		removed = true
+	else
+		removed = Inventory.removeItem(data, id)
+	end
 	if not removed then
 		return false, "None owned"
 	end
@@ -284,7 +345,8 @@ local function describe(contents: any): string
 end
 
 -- Makes placements agree with item counts; counts win. Returns one line per fix, for logging.
--- Servers are never placed by repair: a server with no space stays in the inventory.
+-- Never deletes an owned item: anything it can't keep placed goes back to the inventory.
+-- Racks and servers are never placed by repair.
 function Inventory.repair(data: any): { string }
 	local fixes = {}
 	-- 0. Forest fields: the starting clearing is always open, and the axe must be a real tool
@@ -305,46 +367,78 @@ function Inventory.repair(data: any): { string }
 		table.insert(fixes, `replaced tool {tostring(data.tool)}`)
 		data.tool = Config.StartingTool
 	end
-	local slotCategory: { [string]: string } = {}
+	local wallCategory: { [string]: string } = {}
 	for category in WALL_PREFIX do
 		for _, slot in Inventory.slotsFor(category) do
-			slotCategory[slot] = category
+			wallCategory[slot] = category
 		end
 	end
-	for _, slot in Inventory.rackSlots(data) do
-		slotCategory[slot] = "Rack"
-	end
 
-	-- 1. Slots the player doesn't have, unknown ids, and items in the wrong kind of slot
+	-- 1. Wall slots keep their own kind of item; anything else that isn't a tile goes
 	for slot, contents in data.placements do
-		local category = slotCategory[slot]
-		local valid = false
-		if category == "Rack" and type(contents) == "table" and type(contents.servers) == "table" then
-			local rack = if type(contents.rack) == "string" then Config.ItemsById[contents.rack] else nil
-			valid = rack ~= nil and rack.category == "Rack"
-			if rack and valid then
-				local kept = {}
-				for _, serverId in contents.servers do
-					local server = if type(serverId) == "string" then Config.ItemsById[serverId] else nil
-					if server and server.category == "Server" and #kept < (rack.spaces :: number) then
-						table.insert(kept, serverId)
-					else
-						table.insert(fixes, `removed {tostring(serverId)} from rack {slot}`)
-					end
-				end
-				contents.servers = kept
-			end
-		elseif category and type(contents) == "string" then
-			local item = Config.ItemsById[contents]
+		local category = wallCategory[slot]
+		local valid
+		if category then
+			local item = if type(contents) == "string" then Config.ItemsById[contents] else nil
 			valid = item ~= nil and item.category == category
+		else
+			valid = type(slot) == "string" and Config.TileXY(slot) ~= nil and type(contents) == "table"
 		end
 		if not valid then
 			data.placements[slot] = nil
-			table.insert(fixes, `removed {describe(contents)} from {slot}`)
+			table.insert(fixes, `removed {describe(contents)} from {tostring(slot)}`)
 		end
 	end
+	-- 1. Racks, in grid order: on cleared tiles of the grid, not overlapping an earlier rack
+	local taken: { [string]: boolean } = {}
+	for _, anchor in Config.TileKeys do
+		local contents = data.placements[anchor]
+		if contents == nil then
+			continue
+		end
+		local rack = if type(contents.rack) == "string" then Config.ItemsById[contents.rack] else nil
+		if type(contents.turned) ~= "boolean" then
+			contents.turned = false
+		end
+		local tiles = if rack and rack.category == "Rack" then Config.RackTiles(contents.rack, anchor, contents.turned) else nil
+		local fits = tiles ~= nil
+		for _, tile in tiles or {} do
+			if not data.clearedTiles[tile] or taken[tile] then
+				fits = false
+			end
+		end
+		if not fits then
+			data.placements[anchor] = nil
+			table.insert(fixes, `removed {describe(contents)} from {anchor}`)
+			continue
+		end
+		for _, tile in tiles :: { string } do
+			taken[tile] = true
+		end
+		-- Servers in a kept rack, by start slot: string keys of whole numbers that fit beside the ones kept
+		local servers = if type(contents.servers) == "table" then contents.servers else {}
+		local keys = {}
+		for key in servers do
+			table.insert(keys, key)
+		end
+		table.sort(keys, function(a, b)
+			return (tonumber(a) or math.huge) < (tonumber(b) or math.huge)
+		end)
+		local kept = { rack = contents.rack, servers = {} }
+		for _, key in keys do
+			local id = servers[key]
+			local start = if type(key) == "string" then tonumber(key) else nil
+			local server = if type(id) == "string" then Config.ItemsById[id] else nil
+			if start and tostring(start) == key and server and server.category == "Server" and Config.ServerFits(kept :: any, id, start) then
+				kept.servers[key] = id
+			else
+				table.insert(fixes, `removed {tostring(id)} from rack {anchor}`)
+			end
+		end
+		contents.servers = kept.servers
+	end
 
-	-- 2. More placed than owned: take out from the highest slot down
+	-- 2. More placed than owned: take out from the last slot down
 	local slots = allSlots(data)
 	local placedIds: { [string]: boolean } = {}
 	for _, contents in data.placements do
@@ -369,9 +463,9 @@ function Inventory.repair(data: any): { string }
 				extra -= 1
 				table.insert(fixes, `removed extra {id} from {slots[i]}`)
 			elseif type(contents) == "table" then
-				for j = #contents.servers, 1, -1 do
-					if extra > 0 and contents.servers[j] == id then
-						table.remove(contents.servers, j)
+				for _, start in startSlotsDescending(contents) do
+					if extra > 0 and contents.servers[tostring(start)] == id then
+						contents.servers[tostring(start)] = nil
 						extra -= 1
 						table.insert(fixes, `removed extra {id} from rack {slots[i]}`)
 					end
@@ -380,9 +474,9 @@ function Inventory.repair(data: any): { string }
 		end
 	end
 
-	-- 3. Racks, generators and cooling owned but not placed: fill free slots; with none free they stay in the inventory
+	-- 3. Generators and cooling owned but not placed: fill free wall slots; with none free they stay in the inventory
 	for id, spare in Inventory.unplaced(data) do
-		if Config.ItemsById[id].category ~= "Server" then
+		if WALL_PREFIX[Config.ItemsById[id].category] then
 			for _ = 1, spare do
 				local slot = placeFree(data, id)
 				if not slot then
@@ -392,14 +486,18 @@ function Inventory.repair(data: any): { string }
 			end
 		end
 	end
-	-- 4. Servers drawing more power than is made: take them out, highest rack first, into the inventory
+	-- 4. Servers drawing more power than is made: take them out, last rack first, highest start slot first
 	if Config.PowerAndHeat then
 		local stats = Config.ComputeStats(data.placements)
-		local racks = Inventory.rackSlots(data)
+		local racks = Inventory.rackAnchors(data)
 		for i = #racks, 1, -1 do
 			local contents = data.placements[racks[i]]
-			while stats.powerUsed > stats.powerCap and type(contents) == "table" and #contents.servers > 0 do
-				local id = table.remove(contents.servers)
+			for _, start in startSlotsDescending(contents) do
+				if stats.powerUsed <= stats.powerCap then
+					break
+				end
+				local id = contents.servers[tostring(start)]
+				contents.servers[tostring(start)] = nil
 				stats.powerUsed -= Config.ItemsById[id].powerDraw or 0
 				table.insert(fixes, `took {id} out of {racks[i]}: not enough power`)
 			end

@@ -189,7 +189,7 @@ Switching from `DataCenter_test` to `DataCenter_live` at v0.4 is the planned wip
 | `lifetimeEarned` | number | v0.0 | All-time total, never reset (prestige in v0.6 doesn't reset it). Includes offline earnings. Shown on the leaderboard. |
 | `lastSeen` | number | v0.0 | Server time (`os.time()`) when the player was last seen. 0 means a new player: they get their starting cash and items, and `lastSeen` is set straight away so a crash can't give them twice. Updated on leave, and from v0.1 every second, so a crash doesn't leave it stale. |
 | `items` | map item id → count | v0.0 | How many of each rack, server, generator and cooling unit the player owns, placed or not. Owned items that aren't in `placements` are the player's inventory. The template's `items` is empty; starting items are given once, to new players only (`Inventory.setupNewPlayer`), so `Reconcile` can never hand them back. |
-| `placements` | map slot key → contents | v0.0 | What sits in each slot. Keys are strings. A rack slot holds `{ rack = "rack_small", servers = { "srv_basic", "srv_basic" } }` (servers listed in order, no gaps). A generator or cooling slot holds the item id. Only placed items earn, draw or give power, make heat or cool. |
+| `placements` | map slot key → contents | v0.0 | What sits in each slot. Keys are strings. A rack is keyed by its anchor tile (lowest x, lowest y) and holds `{ rack = "rack_small", turned = false, servers = { ["1"] = "srv_blade" } }`: `servers` maps a start slot (a string) to a server id, and gaps are kept (manual placement). A generator or cooling slot holds the item id. Only placed items earn, draw or give power, make heat or cool. |
 | `expansions` | number | v0.1 | Bought floor space (v0.1 to v0.2 only). Removed from the template at v0.3; old tester saves keep a harmless leftover key until the v0.4 wipe. |
 | `clearedTiles` | map `"x,y"` → true | v0.3 | Tiles cleared of trees. |
 | `wood` | number | v0.3 | Wood held, not yet sold. |
@@ -212,8 +212,9 @@ Prestige, skill points and skills are added in v0.6 and v0.7 through upgrade ste
 
 **Repair rule for `items` and `placements`:** counts in `items` win.
 
-*   **Racks, generators, cooling:** if the number placed of an id differs from its count, `placements` for that id is rebuilt by filling the lowest free slots in order. A rack in a slot that is no longer open (for example, its tile isn't in `clearedTiles`) counts as not placed, and its servers move to the inventory.
-*   **Servers:** if more of an id are placed than counted, the extras are removed from the highest-numbered racks first. If fewer are placed than counted, nothing changes: the rest are in the inventory.
+*   **Generators, cooling:** if the number placed of an id differs from its count, the extras come off the last slots, and unplaced ones fill the lowest free wall slots.
+*   **Racks (manual placement):** racks are never placed by repair. Going through anchors in grid order, a rack is unplaced (back to the inventory, never deleted) if its id isn't a rack, its footprint runs off the grid, a covered tile isn't cleared, or it overlaps an earlier rack. A `turned` that isn't a boolean becomes `false`. Inside a kept rack, a server is kept only if its key is a whole-number string and it fits beside the ones already kept; old array-style `servers` lists therefore go to the inventory.
+*   **Servers:** if more of an id are placed than counted, the extras are removed from the last racks first, highest start slot first. If fewer are placed than counted, nothing changes: the rest are in the inventory.
 *   **Power (v0.2):** if the placed servers draw more power than the placed generators make, servers are taken out, highest rack first, until they fit; they move to the inventory. This catches v0.1 saves, which had no power limit.
 *   **Every repair** logs a warning with the UserId, item id, count and number placed. A rack, generator or cooling unit that finds no free slot stays counted but unplaced: it sits in the inventory, isn't built and gives nothing. This should never happen, because buying checks for room; the warning is there to catch the bug that causes it.
 
@@ -222,6 +223,7 @@ Prestige, skill points and skills are added in v0.6 and v0.7 through upgrade ste
 *   **Plot assignment.** Config lists 6 plot origins (`Config.MaxPlots = 6`). On join, a player gets the first free one; on leave, it is cleared and freed. If none is free, the player is kicked with "This server is full." The place's maximum player count is set to 6 in Studio (a setting outside the repo, on the release checklist).
 *   **Slot keys.** Racks: `"r1"`, `"r2"`, …. Generators: `"p1"` to `"p12"` along the plot walls. Cooling: `"c1"` to `"c12"` along the walls.
 *   **v0.1 to v0.2:** a plot has `Config.BaseRackSlots` (8) rack slots plus 8 per bought expansion, up to 3 expansions.
+*   **Manual placement (still v0.4):** the player places each rack on cleared tiles through a see-through preview. T1–T2 racks cover 1×1 tile, T3–T4 cover 1×2 (turnable to 2×1), T5 covers 2×2; footprint maths is in `Config.RackTiles` / `Config.RackModel`. The wood stand and the spawn moved just outside the plot's front edge, so no footprint can cover them. The rest of this bullet list is the v0.3 behaviour it replaced.
 *   **v0.3 onward:** the plot is a grid of land tiles. Each tile holds one rack, keyed by the tile, `"x,y"`. A tile's slot opens when the tile is in `clearedTiles`. The starting clearing is one tile (`Config.StartingTiles`), so a new player has room for exactly one rack, and every further rack needs a cleared tile. Rack slot keys change format at v0.3; that's allowed because tester saves are wiped before v0.4, and the repair step re-places racks from counts in the meantime.
 *   **Adding a rack, generator or cooling unit:** find the lowest free slot for its category, set `placements[slot]`, add one to `items[id]`, build the part. **Removing one** (sell): pick the highest-numbered slot holding that id, clear it, subtract one, destroy the part. Both run without yielding.
 
@@ -229,13 +231,15 @@ Prestige, skill points and skills are added in v0.6 and v0.7 through upgrade ste
 
 The design doc's five tiers become servers. Racks are a new item. Every number below is a starting value in config, set for the v0.1 and v0.2 playtests.
 
-| Rack | Id | Tier | Cost ($) | Server spaces |
-| --- | --- | --- | --- | --- |
-| Open Frame Rack | `rack_frame` | 1 | 10 | 2 |
-| Small Rack | `rack_small` | 2 | 100 | 3 |
-| Standard Rack | `rack_standard` | 3 | 1,000 | 4 |
-| High-Density Rack | `rack_dense` | 4 | 12,000 | 6 |
-| Quantum Rack | `rack_quantum` | 5 | 150,000 | 8 |
+| Rack | Id | Tier | Cost ($) | Slots | Tiles |
+| --- | --- | --- | --- | --- | --- |
+| Open Frame Rack | `rack_frame` | 1 | 10 | 1 | 1×1 |
+| Small Rack | `rack_small` | 2 | 100 | 2 | 1×1 |
+| Standard Rack | `rack_standard` | 3 | 1,000 | 3 | 1×2 |
+| High-Density Rack | `rack_dense` | 4 | 12,000 | 4 | 1×2 |
+| Quantum Rack | `rack_quantum` | 5 | 150,000 | 5 | 2×2 |
+
+A tier-N rack has N slots and a tier-N server fills N adjacent slots (manual placement; before it, racks had 2 to 8 "server spaces" of one server each).
 
 | Server | Id | Tier | Cost ($) | Income ($/s) | Power draw | Heat |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -248,12 +252,12 @@ The design doc's five tiers become servers. Racks are a new item. Every number b
 *   **Servers keep the design doc's numbers.** Racks draw no power and make no heat. The rack's price is added on top, so payback per server is slightly longer than the design doc's 25 to 80 seconds.
 *   **Tier match bonus.** Any server can go in any rack. A server in a rack of the same tier earns `Config.MatchBonus` (1.5×, a starting value) times its listed income; in any other rack it earns its listed income. Power draw and heat don't change. A tier 4 rack full of tier 1 servers therefore earns less than one full of tier 4 servers, so players gain most by upgrading racks and servers together.
 *   **Inventory.** Owned servers that are in no rack: `items[id]` minus the number of that id placed. Inventory servers earn nothing, draw no power and make no heat. The inventory isn't a separate saved field; it is worked out from `items` and `placements`.
-*   **Buying a rack** works like any slot item: lowest free rack slot. It is placed empty.
+*   **Buying a rack** adds it to the inventory. The player places it from the Inventory panel (refusals: "None in inventory", "Doesn't fit there", "Clear the trees first", "Something's already there") and can pick it up again with its "Pick up" prompt; pick-up goes through the prompt's server-side `Triggered`, not a remote.
 *   **Buying a server** adds it to the inventory. Servers are never placed automatically.
-*   **Placing a server**: the player picks a server from their inventory and a rack with a free space. Refusals: "None in inventory", "Rack is full", and (v0.2) "Not enough power".
+*   **Placing a server**: the player walks to a rack, opens it with its "Open rack" prompt and picks a slot, then a server. Refusals: "None in inventory", "No rack there", "Doesn't fit there", and (v0.2) "Not enough power".
 *   **Taking a server out** of a rack moves it to the inventory.
-*   **Selling a server** sells one from the inventory if there is one; otherwise it takes the last copy out of the highest-numbered rack holding that id.
-*   **Selling a rack** refunds the rack at 50% and moves every server in it to the inventory.
+*   **Selling a server** sells one from the inventory if there is one; otherwise it takes it out of the last rack in grid order holding that id, at its highest start slot.
+*   **Selling a rack** refunds the rack at 50%. An unplaced one goes first; otherwise the last placed one in grid order is picked up and its servers move to the inventory.
 *   **The rack's look** shows its tier. Each server in it is a lit panel in its server's colour, so the plot shows progress from across the map.
 
 ### Starting state
@@ -306,7 +310,7 @@ All created by `Main` at startup in `ReplicatedStorage.Remotes`; clients wait fo
 | Remote | Kind | Direction | Arguments | Rate limit |
 | --- | --- | --- | --- | --- |
 | `StateUpdate` | RemoteEvent | server → client | state table | — |
-| `ShopRequest` | RemoteFunction | client → server | `action` (`"buy"`, `"sell"`, `"place"`, `"unplace"`, `"buyExpansion"` (v0.1–v0.2 only)), `itemId` (string or nil), `slot` (rack slot key, for `place` and `unplace`), `index` (server space number, for `unplace`) | 10 per second |
+| `ShopRequest` | RemoteFunction | client → server | `action, itemId, a, b`: `"buy"`/`"sell"` with an item id; `"placeRack"`, rack id, anchor key, `turned` (boolean; must stand on own plot); `"place"`, server id, anchor key, start slot; `"unplace"`, nil, anchor key, start slot (both within `Config.RackRange` of the rack). Any other shape: "Bad request". (`"buyExpansion"` was v0.1–v0.2 only.) | 10 per second |
 | `TutorialStep` | RemoteEvent | server → client | `{ id, target, text }`, or `{ id = "done" }` to hide the popup | none |
 | `TutorialSkip` | RemoteFunction | client → server | none (as built: a RemoteFunction through `Net.handle`, which already has the rate limit, instead of a two-way event) | 2 per second |
 

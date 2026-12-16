@@ -34,8 +34,10 @@ local TREE_SPOTS = {
 	{ Vector2.new(-3, -2), Vector2.new(3, 2) },
 	{ Vector2.new(-3, -3), Vector2.new(3, -1), Vector2.new(-1, 3) },
 }
+local FLOOR_TOP = 1 -- the plot floor's top, as in PlotService
 local WALL_MARGIN = 8 -- keeps trees off the generator and cooling rows along the plot's front and back
-local STAND_OFFSET = Vector3.new(-4, 1.5, 4) -- from the starting tile's centre, beside its rack
+-- From the plot centre: just outside the front edge, on the ground, so no rack footprint can cover it.
+local STAND_OFFSET = Vector3.new(0, 1.5, Config.PlotSize / 2 + 5)
 local COOLDOWN_SLACK = 0.85 -- accept swings slightly early, for network jitter
 
 -- The save's cleared tiles as one comparable string, in grid order.
@@ -238,9 +240,8 @@ function ForestService.build(player: Player, data: any)
 	state.cleared = clearedSignature(data)
 	state.folder.Parent = model
 
-	-- The wood stand, in the starting clearing. Selling goes through its prompt.
-	local clearing = origin + (PlotService.tileOffset(Config.StartingTiles[1]) :: Vector3)
-	local stand = makePart("WoodStand", Vector3.new(3, 3, 3), CFrame.new(clearing + STAND_OFFSET), Color3.fromRGB(160, 110, 60), state.folder)
+	-- The wood stand, just outside the plot's front edge. Selling goes through its prompt.
+	local stand = makePart("WoodStand", Vector3.new(3, 3, 3), CFrame.new(origin + STAND_OFFSET), Color3.fromRGB(160, 110, 60), state.folder)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Sell wood"
 	prompt.ObjectText = "Wood stand"
@@ -256,7 +257,7 @@ function ForestService.build(player: Player, data: any)
 	for _, key in Config.TileKeys do
 		if not data.clearedTiles[key] then
 			local count, hits, wood = Config.TreesFor(key)
-			local tileCentre = PlotService.tileOffset(key) :: Vector3
+			local tileCentre = (Config.TileOffset(key) :: Vector3) + Vector3.new(0, FLOOR_TOP, 0)
 			local ring = math.max(math.abs(tileCentre.X), math.abs(tileCentre.Z)) / Config.TileSize
 			local height = 7 + ring * 2
 			for _, spot in TREE_SPOTS[count] do

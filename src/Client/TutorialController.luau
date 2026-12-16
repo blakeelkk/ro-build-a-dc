@@ -1,6 +1,6 @@
 --!strict
 -- TutorialController (v0.4): shows the popup for the step the server sends, and points at its
--- target: the nearest tree or the wood stand on the player's own plot (a highlight and an arrow),
+-- target: the nearest tree, the wood stand or the nearest rack on the player's own plot (a highlight and an arrow),
 -- or the Shop or Inventory button (a pulsing outline). "Skip tutorial" tells the server.
 -- Decides nothing itself: the server picks when each step fires.
 
@@ -143,6 +143,20 @@ local function show(step: any)
 		local stand = plot and plot:FindFirstChild("WoodStand", true)
 		if stand and stand:IsA("BasePart") then
 			pointAt(stand)
+		end
+	elseif step.target == "rack" then
+		local items = ownPlot() and (ownPlot() :: Model):FindFirstChild("Items")
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local nearest: BasePart? = nil
+		for _, model in (if items then items:GetChildren() else {}) do
+			local body = if model:IsA("Model") and model:GetAttribute("Anchor") then model.PrimaryPart else nil
+			if body and (not nearest or not root or (body.Position - root.Position).Magnitude < (nearest.Position - root.Position).Magnitude) then
+				nearest = body
+			end
+		end
+		if nearest then
+			pointAt(nearest)
 		end
 	elseif step.target == "shop" then
 		pointAtButton("ShopButton")

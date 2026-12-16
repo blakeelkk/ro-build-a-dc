@@ -1,10 +1,13 @@
 --!strict
--- UIController: HUD, shop, inventory, refusal toasts and the offline-earnings popup.
--- Built in code. Shows only what StateUpdate sends; never reads parts in the Workspace.
+-- UIController: HUD, shop, inventory, the rack panel, refusal toasts and the offline-earnings popup.
+-- Built in code. Shows what StateUpdate sends; reads the Workspace only to open the rack panel
+-- from a rack's prompt and to close it when the player walks away.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
 
@@ -24,8 +27,10 @@ local TAP = 44 -- minimum tap target height, in pixels
 local shopRequest: RemoteFunction
 local state: any = nil
 local shopTab = "Rack"
-local choosingServer: string? = nil -- the server being placed, while the rack list is shown
 local lastSignature = ""
+local openRack: string? = nil -- the anchor of the rack shown in the rack panel
+local choosingSlot: number? = nil -- the empty slot whose server list is shown
+local rackSignature = ""
 
 local gui: ScreenGui
 local cashLabel: TextLabel
@@ -40,7 +45,12 @@ local shopPanel: Frame
 local shopList: ScrollingFrame
 local inventoryPanel: Frame
 local inventoryList: ScrollingFrame
+local rackPanel: Frame
+local rackList: ScrollingFrame
 local render: () -> ()
+
+-- Set by PlacementController; the Inventory panel's "Place" button on a rack calls it.
+UIController.placeRackHandler = nil :: ((rackId: string) -> ())?
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
 	local instance = Instance.new(className)
@@ -91,20 +101,25 @@ local function toast(text: string)
 	end)
 end
 
--- Sends a ShopRequest without blocking the UI, and shows the server's answer.
-local function request(action: string, itemId: string?, slot: string?, index: number?)
+-- Sends a ShopRequest without blocking the UI, shows the server's answer, then calls onDone(ok).
+function UIController.request(action: string, itemId: string?, a: any?, b: any?, onDone: ((ok: boolean) -> ())?)
 	task.spawn(function()
-		local ok, okOrError, message = pcall(shopRequest.InvokeServer, shopRequest, action, itemId, slot, index)
+		local ok, okOrError, message = pcall(shopRequest.InvokeServer, shopRequest, action, itemId, a, b)
 		if not ok then
 			toast("Couldn't reach the server")
 		elseif message then
 			toast(message)
 		end
-		if okOrError and action == "place" then
-			choosingServer = nil
-			render()
+		if onDone then
+			onDone(ok and okOrError == true)
 		end
 	end)
+end
+local request = UIController.request
+
+-- The last StateUpdate, or nil before the first.
+function UIController.getState(): any
+	return state
 end
 
 local function money(n: number): string
@@ -158,7 +173,7 @@ local function renderShop()
 		elseif item.category == shopTab then
 			order += 1
 			local detail = if item.category == "Rack"
-				then `Tier {item.tier} · {item.spaces} server spaces`
+				then `Tier {item.tier} · {item.slots} slots · {(item.size :: { number })[1]}×{(item.size :: { number })[2]} tiles`
 				elseif item.category == "Server"
 				then `Tier {item.tier} · {money(item.income or 0)}/s · power {item.powerDraw} · heat {item.heat}`
 				elseif item.category == "Power"
@@ -184,29 +199,25 @@ local function renderInventory()
 		return order
 	end
 
-	if choosingServer then
-		local server = Config.ItemsById[choosingServer]
-		local buttons = row(inventoryList, `Place {server.name} in:`, nil, nextOrder())
-		button("Back", SLATE, UDim2.new(0.5, 0, 1, 0), buttons, function()
-			choosingServer = nil
-			render()
-		end)
-		local any = false
-		for _, rack in state.racks do
-			local rackItem = Config.ItemsById[rack.id]
-			if #rack.servers < (rackItem.spaces :: number) then
-				any = true
-				local match = if rackItem.tier == server.tier then "  ·  Match +50%" else ""
-				local placeButtons = row(inventoryList, `{rack.slot}: {rackItem.name}`, `{#rack.servers}/{rackItem.spaces} full{match}`, nextOrder())
-				button("Place", GREEN, UDim2.new(0.6, 0, 1, 0), placeButtons, function()
-					request("place", choosingServer, rack.slot)
-				end)
-			end
+	heading(inventoryList, "Racks waiting to be placed", nextOrder())
+	local waitingRacks = false
+	for _, item in Config.Items do
+		local count = state.inventory[item.id]
+		if count and item.category == "Rack" then
+			waitingRacks = true
+			local size = item.size :: { number }
+			local buttons = row(inventoryList, `{item.name} ×{count}`, `{item.slots} slots · {size[1]}×{size[2]} tiles`, nextOrder())
+			button("Place", GREEN, UDim2.new(0.6, 0, 1, 0), buttons, function()
+				local handler = UIController.placeRackHandler
+				if handler then
+					inventoryPanel.Visible = false
+					handler(item.id)
+				end
+			end)
 		end
-		if not any then
-			label("No rack has a free space. Buy a rack in the Shop.", UDim2.new(1, -8, 0, 50), inventoryList, MUTED).LayoutOrder = nextOrder()
-		end
-		return
+	end
+	if not waitingRacks then
+		label("None. Buy racks in the Shop.", UDim2.new(1, -8, 0, 30), inventoryList, MUTED).LayoutOrder = nextOrder()
 	end
 
 	heading(inventoryList, "Servers waiting to be placed", nextOrder())
@@ -215,33 +226,125 @@ local function renderInventory()
 		local count = state.inventory[item.id]
 		if count and item.category == "Server" then
 			waiting = true
-			local buttons = row(inventoryList, `{item.name} ×{count}`, `Earns nothing until placed`, nextOrder())
-			button("Place", GREEN, UDim2.new(0.6, 0, 1, 0), buttons, function()
-				choosingServer = item.id
-				render()
-			end)
+			row(inventoryList, `{item.name} ×{count}`, "Walk to a rack and open it to place this", nextOrder())
 		end
 	end
 	if not waiting then
 		label("None. Buy servers in the Shop.", UDim2.new(1, -8, 0, 30), inventoryList, MUTED).LayoutOrder = nextOrder()
 	end
+end
 
-	heading(inventoryList, "Racks", nextOrder())
-	for _, rack in state.racks do
-		local rackItem = Config.ItemsById[rack.id]
-		label(`{rack.slot}: {rackItem.name} ({#rack.servers}/{rackItem.spaces})`, UDim2.new(1, -8, 0, 26), inventoryList, WHITE, true).LayoutOrder =
-			nextOrder()
-		for index, serverId in rack.servers do
-			local server = Config.ItemsById[serverId]
-			local match = if server.tier == rackItem.tier then "Match +50%" else "No match bonus"
-			local buttons = row(inventoryList, server.name, match, nextOrder())
-			button("Take out", SLATE, UDim2.new(0.8, 0, 1, 0), buttons, function()
-				request("unplace", nil, rack.slot, index)
-			end)
+local function rackOf(anchor: string?): any
+	for _, rack in (if state and anchor then state.racks else {}) do
+		if rack.anchor == anchor then
+			return rack
 		end
 	end
-	if #state.racks == 0 then
-		label("No racks yet. Buy one in the Shop.", UDim2.new(1, -8, 0, 30), inventoryList, MUTED).LayoutOrder = nextOrder()
+	return nil
+end
+
+-- The rack panel: one row per slot, slot 1 at the top; a server's block spans its slots.
+local function renderRack()
+	clearList(rackList)
+	local rack = rackOf(openRack)
+	if not rack then
+		return
+	end
+	local rackItem = Config.ItemsById[rack.id]
+	local order = 0
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
+	local covered: { [number]: boolean } = {}
+	for key, serverId in rack.servers do
+		local start, server = tonumber(key), Config.ItemsById[serverId]
+		if start and server then
+			for slot = start, start + (server.slots :: number) - 1 do
+				covered[slot] = true
+			end
+		end
+	end
+	for slot = 1, rackItem.slots :: number do
+		local serverId = rack.servers[tostring(slot)]
+		local server = Config.ItemsById[serverId or ""]
+		if server then
+			local count = server.slots :: number
+			local match = if server.tier == rackItem.tier then "Match +50%" else "No match bonus"
+			local block = make("Frame", { Size = UDim2.new(1, -8, 0, count * TAP + (count - 1) * 6), BackgroundColor3 = server.color, LayoutOrder = nextOrder() }, rackList)
+			local name = label(`{server.name} · slots {slot}–{slot + count - 1} · {match}`, UDim2.new(0.65, -12, 1, 0), block, Color3.new(0, 0, 0), true)
+			name.Position = UDim2.fromOffset(12, 0)
+			local takeOut = button("Take out", SLATE, UDim2.new(0.35, -8, 0, TAP), block, function()
+				request("unplace", nil, rack.anchor, slot)
+			end)
+			takeOut.Position = UDim2.new(0.65, 0, 0.5, -TAP / 2)
+		elseif not covered[slot] then
+			local picked = choosingSlot == slot
+			button(if picked then `Slot {slot} · choose a server below` else `Slot {slot} · empty`, if picked then BLUE else ROW, UDim2.new(1, -8, 0, TAP), rackList, function()
+				choosingSlot = if picked then nil else slot
+				renderRack()
+			end).LayoutOrder = nextOrder()
+			if picked then
+				local any = false
+				for _, item in Config.Items do
+					local spare = state.inventory[item.id]
+					if spare and item.category == "Server" then
+						any = true
+						local fits = Config.ServerFits({ rack = rack.id, servers = rack.servers }, item.id, slot)
+						local match = if item.tier == rackItem.tier then " · Match +50%" else ""
+						local buttons = row(rackList, `{item.name} ×{spare}`, `{if fits then "Fits" else "Doesn't fit"}{match}`, nextOrder())
+						button("Place", if fits then GREEN else SLATE, UDim2.new(0.6, 0, 1, 0), buttons, function()
+							choosingSlot = nil
+							request("place", item.id, rack.anchor, slot)
+						end)
+					end
+				end
+				if not any then
+					label("No servers in your inventory. Buy one in the Shop.", UDim2.new(1, -8, 0, 50), rackList, MUTED).LayoutOrder = nextOrder()
+				end
+			end
+		end
+	end
+end
+
+-- The player's own rack Model for an anchor, or nil.
+local function rackModel(anchor: string): Model?
+	local plots = Workspace:FindFirstChild("Plots")
+	for _, plot in (if plots then plots:GetChildren() else {}) do
+		if plot:GetAttribute("OwnerUserId") == Players.LocalPlayer.UserId then
+			local items = plot:FindFirstChild("Items")
+			local model = items and items:FindFirstChild(anchor)
+			return if model and model:IsA("Model") then model else nil
+		end
+	end
+	return nil
+end
+
+local function openRackPanel(anchor: string)
+	openRack, choosingSlot, rackSignature = anchor, nil, ""
+	shopPanel.Visible, inventoryPanel.Visible = false, false
+	rackPanel.Visible = true
+	renderRack()
+end
+
+-- Closes the rack panel when its rack is gone or the player walked away; redraws it when its servers changed.
+local function updateRackPanel()
+	if not rackPanel.Visible or not openRack then
+		return
+	end
+	local rack = rackOf(openRack)
+	local model = rackModel(openRack)
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local far = model and model.PrimaryPart and root and (root.Position - model.PrimaryPart.Position).Magnitude > Config.RackRange + 2
+	if not rack or far then
+		rackPanel.Visible, openRack = false, nil
+		return
+	end
+	local signature = HttpService:JSONEncode({ rack.id, rack.servers, state.inventory })
+	if signature ~= rackSignature then
+		rackSignature = signature
+		renderRack()
 	end
 end
 
@@ -333,8 +436,9 @@ local function onState(newState: any)
 	if state.offlineEarned then
 		showOfflinePopup(state.offlineEarned, state.offlineSeconds)
 	end
+	updateRackPanel()
 	-- Rebuild the lists only when what is owned changes, so a button isn't replaced mid-tap.
-	local signature = HttpService:JSONEncode({ state.items, state.racks, state.rackSlots, state.tool })
+	local signature = HttpService:JSONEncode({ state.items, state.racks, state.tool })
 	if signature ~= lastSignature then
 		lastSignature = signature
 		render()
@@ -397,18 +501,41 @@ function UIController.start(remotes: Folder)
 		end)
 	end
 	inventoryPanel, inventoryList = panel("Inventory")
+	rackPanel, rackList = panel("Rack")
+
+	-- Rack prompts: only the plot's owner sees them; "Open rack" opens the rack panel.
+	local plots = Workspace:WaitForChild("Plots")
+	local function hideIfNotMine(prompt: Instance)
+		local plot = prompt:FindFirstAncestorWhichIsA("Model")
+		while plot and plot.Parent ~= plots do
+			plot = plot:FindFirstAncestorWhichIsA("Model")
+		end
+		if prompt:IsA("ProximityPrompt") and plot and plot:GetAttribute("OwnerUserId") ~= Players.LocalPlayer.UserId then
+			prompt.Enabled = false
+		end
+	end
+	for _, descendant in plots:GetDescendants() do
+		hideIfNotMine(descendant)
+	end
+	plots.DescendantAdded:Connect(hideIfNotMine)
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
+		local model = prompt.Parent and prompt.Parent.Parent
+		local anchor = if prompt.Name == "OpenPrompt" and model then model:GetAttribute("Anchor") else nil
+		if type(anchor) == "string" and rackModel(anchor) == model then
+			openRackPanel(anchor)
+		end
+	end)
 
 	local menu = make("Frame", { Size = UDim2.fromOffset(150, TAP * 2 + 8), Position = UDim2.new(0, 12, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 }, gui)
 	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, menu) -- Shop first, whatever the names
 	local shopButton = button("Shop", GREEN, UDim2.new(1, 0, 0, TAP), menu, function()
 		shopPanel.Visible = not shopPanel.Visible
-		inventoryPanel.Visible = false
+		inventoryPanel.Visible, rackPanel.Visible = false, false
 		render()
 	end)
 	local inventoryButton = button("Inventory", BLUE, UDim2.new(1, 0, 0, TAP), menu, function()
 		inventoryPanel.Visible = not inventoryPanel.Visible
-		shopPanel.Visible = false
-		choosingServer = nil
+		shopPanel.Visible, rackPanel.Visible = false, false
 		render()
 	end)
 	-- Named so TutorialController can highlight them.
