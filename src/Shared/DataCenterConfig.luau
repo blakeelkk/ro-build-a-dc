@@ -11,7 +11,7 @@ export type Item = {
 	cost: number,
 	color: Color3,
 	tier: number?, -- racks and servers
-	slots: number?, -- racks and servers: a tier-N rack has N slots, a tier-N server fills N
+	slots: number?, -- racks and servers: a tier-N rack has RackBays bays of N slots, a tier-N server fills N
 	size: { number }?, -- racks: tiles covered, { x, y }
 	income: number?, -- servers, $/s
 	powerDraw: number?, -- servers
@@ -22,7 +22,7 @@ export type Item = {
 	cooldown: number?, -- tools: seconds between hits
 }
 
--- A rack, keyed by its anchor tile (lowest x, lowest y). servers maps a start slot ("1".."5") to a server id.
+-- A rack, keyed by its anchor tile (lowest x, lowest y). servers maps a start slot ("1".."20") to a server id.
 export type RackPlacement = { rack: string, turned: boolean?, servers: { [string]: string } }
 -- A wall slot holds an item id; a tile holds a rack.
 export type Placement = string | RackPlacement
@@ -47,6 +47,9 @@ Config.StartingItems = { gen_diesel = 1, cool_fan = 1 }
 ----- Economy -----
 Config.SellRefund = 0.5
 Config.MinEfficiency = 0.2 -- overheating never drops income below 20%
+-- Every rack has this many bays side by side, each one slot per tier tall: a server of the rack's
+-- tier fills one bay, and no server spans two.
+Config.RackBays = 4
 Config.MatchBonus = 1.5 -- income multiplier for a server in a rack of its own tier
 Config.OfflineRate = 0.2
 Config.OfflineMaxHours = 8
@@ -88,11 +91,11 @@ end
 ----- Items -----
 Config.Items = {
 	-- Racks: hold servers; a server in a rack of its own tier earns MatchBonus
-	{ id = "rack_frame", category = "Rack", name = "Open Frame Rack", cost = 10, tier = 1, slots = 1, size = { 1, 1 }, color = Color3.fromRGB(120, 120, 125) },
-	{ id = "rack_small", category = "Rack", name = "Small Rack", cost = 100, tier = 2, slots = 2, size = { 1, 1 }, color = Color3.fromRGB(95, 95, 105) },
-	{ id = "rack_standard", category = "Rack", name = "Standard Rack", cost = 1000, tier = 3, slots = 3, size = { 1, 2 }, color = Color3.fromRGB(70, 70, 85) },
-	{ id = "rack_dense", category = "Rack", name = "High-Density Rack", cost = 12000, tier = 4, slots = 4, size = { 1, 2 }, color = Color3.fromRGB(50, 50, 65) },
-	{ id = "rack_quantum", category = "Rack", name = "Quantum Rack", cost = 150000, tier = 5, slots = 5, size = { 2, 2 }, color = Color3.fromRGB(35, 30, 55) },
+	{ id = "rack_frame", category = "Rack", name = "Open Frame Rack", cost = 10, tier = 1, slots = 4, size = { 1, 1 }, color = Color3.fromRGB(120, 120, 125) },
+	{ id = "rack_small", category = "Rack", name = "Small Rack", cost = 100, tier = 2, slots = 8, size = { 1, 1 }, color = Color3.fromRGB(95, 95, 105) },
+	{ id = "rack_standard", category = "Rack", name = "Standard Rack", cost = 1000, tier = 3, slots = 12, size = { 1, 2 }, color = Color3.fromRGB(70, 70, 85) },
+	{ id = "rack_dense", category = "Rack", name = "High-Density Rack", cost = 12000, tier = 4, slots = 16, size = { 1, 2 }, color = Color3.fromRGB(50, 50, 65) },
+	{ id = "rack_quantum", category = "Rack", name = "Quantum Rack", cost = 150000, tier = 5, slots = 20, size = { 2, 2 }, color = Color3.fromRGB(35, 30, 55) },
 
 	-- Servers: the design doc's five tiers
 	{ id = "srv_basic", category = "Server", name = "Basic Server", cost = 25, tier = 1, slots = 1, income = 1, powerDraw = 1, heat = 1, color = Color3.fromRGB(0, 170, 255) },
@@ -132,7 +135,7 @@ for _, item in Config.Items do
 		assert(item.tier and item.slots == item.tier, `{item.id}: server needs a tier and slots == tier`)
 	elseif item.category == "Rack" then
 		assert(item.tier, `{item.id}: rack has no tier`)
-		assert(item.slots == item.tier, `{item.id}: rack slots must equal its tier`)
+		assert(item.slots == item.tier * Config.RackBays, `{item.id}: rack slots must be RackBays × tier`)
 		local size = item.size or {}
 		local footprint = `{size[1]}x{size[2]}`
 		assert(footprint == "1x1" or footprint == "1x2" or footprint == "2x2", `{item.id}: unknown footprint {footprint}`)
@@ -222,8 +225,14 @@ function Config.TakenTiles(placements: { [string]: Placement }): { [string]: str
 	return taken
 end
 
--- True if the server can start at startSlot: a whole number, the server ends inside the rack,
--- and no server already in the rack covers any of its slots.
+-- A rack slot's bay (1..RackBays, left to right) and shelf (1 = top). Slots run down bay 1, then bay 2, ...
+function Config.SlotBay(rack: Item, slot: number): (number, number)
+	local tier = rack.tier :: number
+	return (slot - 1) // tier + 1, (slot - 1) % tier + 1
+end
+
+-- True if the server can start at startSlot: a whole number, the server ends inside the rack and
+-- inside one bay, and no server already in the rack covers any of its slots.
 function Config.ServerFits(contents: RackPlacement, serverId: string, startSlot: number): boolean
 	local rack = Config.ItemsById[contents.rack]
 	local server = if type(serverId) == "string" then Config.ItemsById[serverId] else nil
@@ -234,7 +243,7 @@ function Config.ServerFits(contents: RackPlacement, serverId: string, startSlot:
 		return false
 	end
 	local last = startSlot + (server.slots :: number) - 1
-	if last > (rack.slots :: number) then
+	if last > (rack.slots :: number) or Config.SlotBay(rack, startSlot) ~= Config.SlotBay(rack, last) then
 		return false
 	end
 	for key, id in contents.servers do
@@ -252,13 +261,14 @@ end
 
 -- The rack model's centre (relative to the plot centre; y measured up from the floor top) and size.
 local RACK_SIZES = { ["1x1"] = Vector3.new(5, 9, 3), ["1x2"] = Vector3.new(5, 10, 15), ["2x2"] = Vector3.new(15, 12, 15) }
+local RACK_SIZE_BY_ID = { rack_dense = Vector3.new(5.83, 10, 15.83) } -- racks whose mesh doesn't match their footprint's size
 function Config.RackModel(rackId: string, anchorKey: string, turned: boolean): (Vector3?, Vector3?)
 	local tiles = Config.RackTiles(rackId, anchorKey, turned)
 	if not tiles then
 		return nil, nil
 	end
 	local size = Config.ItemsById[rackId].size :: { number }
-	local modelSize = RACK_SIZES[`{size[1]}x{size[2]}`]
+	local modelSize = RACK_SIZE_BY_ID[rackId] or RACK_SIZES[`{size[1]}x{size[2]}`]
 	if turned == true and size[1] ~= size[2] then
 		modelSize = Vector3.new(modelSize.Z, modelSize.Y, modelSize.X)
 	end

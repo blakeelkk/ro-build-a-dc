@@ -60,9 +60,16 @@ function SelfChecks.run()
 		assert(taken["4,4"] == "4,4" and taken["5,4"] == "4,4" and taken["4,5"] == nil, "taken tiles point at the anchor")
 		local dense = { rack = "rack_dense", servers = { ["1"] = "srv_basic", ["3"] = "srv_basic" } }
 		assert(Config.ServerFits(dense, "srv_basic", 2) and Config.ServerFits(dense, "srv_basic", 4), "single gaps")
-		assert(not Config.ServerFits(dense, "srv_blade", 1) and not Config.ServerFits(dense, "srv_blade", 4), "a T2 needs two free slots")
-		assert(not Config.ServerFits(dense, "srv_basic", 0) and not Config.ServerFits(dense, "srv_basic", 1.5) and not Config.ServerFits(dense, "srv_basic", 5), "forged slots")
-		assert(Config.ServerFits({ rack = "rack_dense", servers = {} }, "srv_ai", 1), "one T4 fills a T4 rack")
+		assert(not Config.ServerFits(dense, "srv_blade", 1), "a T2 needs two free slots")
+		assert(not Config.ServerFits(dense, "srv_blade", 4) and Config.ServerFits(dense, "srv_blade", 5), "no server spans two bays")
+		assert(not Config.ServerFits(dense, "srv_basic", 0) and not Config.ServerFits(dense, "srv_basic", 1.5) and not Config.ServerFits(dense, "srv_basic", 17), "forged slots")
+		local empty = { rack = "rack_dense", servers = {} }
+		assert(Config.ServerFits(empty, "srv_ai", 1) and Config.ServerFits(empty, "srv_ai", 13) and not Config.ServerFits(empty, "srv_ai", 2), "a T4 fills one bay of a T4 rack")
+		local quantum = { rack = "rack_quantum", servers = { ["1"] = "srv_quantum", ["6"] = "srv_quantum", ["11"] = "srv_quantum" } }
+		assert(Config.ServerFits(quantum, "srv_quantum", 16) and not Config.ServerFits(quantum, "srv_quantum", 17), "four Quantum Cores fill a Quantum Rack")
+		assert(Config.ServerFits({ rack = "rack_quantum", servers = {} }, "srv_basic", 20), "20 Basic slots")
+		local b, shelf = Config.SlotBay(Config.ItemsById.rack_quantum, 7)
+		assert(b == 2 and shelf == 2, "slot 7 of a T5 rack is bay 2, shelf 2")
 	end)
 
 	check("efficiency and its 20% floor", function()
@@ -226,7 +233,7 @@ function SelfChecks.run()
 		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(49), tool = "axe_hand" }
 		Inventory.setupNewPlayer(data)
 		data.cash = 1e6
-		assert(Inventory.buy(data, "rack_quantum") and Inventory.placeRack(data, "rack_quantum", "3,3", false), "a 5-slot rack")
+		assert(Inventory.buy(data, "rack_quantum") and Inventory.placeRack(data, "rack_quantum", "3,3", false), "a 20-slot rack")
 		for _ = 1, 6 do
 			assert(Inventory.buy(data, "srv_basic"), "buy server")
 		end

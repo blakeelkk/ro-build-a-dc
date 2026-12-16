@@ -102,9 +102,10 @@ local function makePrompt(action: string, objectText: string, key: Enum.KeyCode,
 end
 
 -- A rack with a mesh template in ServerStorage.RackModels (named by rack id, open front facing -Z,
--- an Attachment "Slot<n>" where slot n's server sits, a ServerSize attribute): the mesh replaces the
--- placeholder look, and each server is a box on its slot. The body stays as the invisible collider.
-local function buildMeshRack(template: Model, model: Model, contents: any, cframe: CFrame, overheated: boolean)
+-- an Attachment "Slot<n>" on shelf n's centre, a ServerSize attribute for the whole shelf): the mesh
+-- replaces the placeholder look, and each server is a box on its shelf, in its bay. The shelf is split
+-- into Config.RackBays along its longer side. The body stays as the invisible collider.
+local function buildMeshRack(template: Model, model: Model, rack: any, contents: any, cframe: CFrame, overheated: boolean)
 	local mesh = template:Clone()
 	local turn = if contents.turned == true then math.pi / 2 else 0
 	mesh:PivotTo(cframe * CFrame.Angles(0, math.pi + turn, 0)) -- open front faces +Z, like the slot panels did
@@ -114,12 +115,21 @@ local function buildMeshRack(template: Model, model: Model, contents: any, cfram
 	local serverSize = template:GetAttribute("ServerSize") :: Vector3
 	for key, serverId in contents.servers do
 		local start, server = tonumber(key), Config.ItemsById[serverId]
-		-- slot 1 is the top: a server filling N slots sits on its lowest slot's shelf and reaches its top one
-		local top = start and mesh:FindFirstChild(`Slot{start}`, true) :: Attachment?
-		local bottom = start and server and mesh:FindFirstChild(`Slot{start + (server.slots :: number) - 1}`, true) :: Attachment?
+		local bay, shelf = Config.SlotBay(rack, start or 1)
+		-- shelf 1 is the top: a server filling N slots sits on its lowest shelf and reaches its top one
+		local top = start and mesh:FindFirstChild(`Slot{shelf}`, true) :: Attachment?
+		local bottom = start and server and mesh:FindFirstChild(`Slot{shelf + (server.slots :: number) - 1}`, true) :: Attachment?
 		if top and bottom then
-			local size = Vector3.new(serverSize.X, serverSize.Y + top.WorldPosition.Y - bottom.WorldPosition.Y, serverSize.Z)
-			local box = makePart(`Slot{key}`, size, bottom.WorldCFrame * CFrame.new(0, size.Y / 2, 0), server.color, model)
+			local height = serverSize.Y + top.WorldPosition.Y - bottom.WorldPosition.Y
+			local alongX = serverSize.X >= serverSize.Z
+			local long = if alongX then serverSize.X else serverSize.Z
+			local width = long / Config.RackBays
+			local offset = -long / 2 + width * (bay - 0.5)
+			local size = if alongX
+				then Vector3.new(width - 0.1, height, serverSize.Z)
+				else Vector3.new(serverSize.X, height, width - 0.1)
+			local shift = if alongX then CFrame.new(offset, height / 2, 0) else CFrame.new(0, height / 2, offset)
+			local box = makePart(`Slot{key}`, size, bottom.WorldCFrame * shift, server.color, model)
 			box.CanCollide = false
 			local light = makePart( -- lit front strip, red while overheated
 				"Light",
@@ -134,17 +144,19 @@ local function buildMeshRack(template: Model, model: Model, contents: any, cfram
 	end
 end
 
--- The placeholder look: one panel per slot on the body's +Z face (slot 1 at the top), each server's
--- panel spanning its slots in its colour.
+-- The placeholder look: on the body's +Z face, RackBays columns of one panel per slot (shelf 1 at the
+-- top), each server's panel spanning its slots in its colour.
 local function buildPanels(model: Model, rack: any, contents: any, cframe: CFrame, size: Vector3, overheated: boolean)
 	local slots = rack.slots :: number
-	local height = (size.Y - 1) / slots
+	local height = (size.Y - 1) / (rack.tier :: number)
+	local width = (size.X - 1) / Config.RackBays
 	local function panel(name: string, first: number, count: number, color: Color3, lit: boolean)
-		local top = size.Y / 2 - 0.5 - (first - 1) * height
+		local bay, shelf = Config.SlotBay(rack, first)
+		local top = size.Y / 2 - 0.5 - (shelf - 1) * height
 		local part = makePart(
 			name,
-			Vector3.new(size.X - 1, count * height - 0.15, 0.2),
-			cframe * CFrame.new(0, top - count * height / 2, size.Z / 2 + 0.1),
+			Vector3.new(width - 0.15, count * height - 0.15, 0.2),
+			cframe * CFrame.new(-(size.X - 1) / 2 + width * (bay - 0.5), top - count * height / 2, size.Z / 2 + 0.1),
 			color,
 			model
 		)
@@ -192,7 +204,7 @@ local function buildRack(owner: Player, anchor: string, contents: any, origin: V
 	local template = templates and templates:FindFirstChild(contents.rack)
 	if template and template:IsA("Model") then
 		body.Transparency = 1
-		buildMeshRack(template, model, contents, cframe, overheated)
+		buildMeshRack(template, model, rack, contents, cframe, overheated)
 	else
 		buildPanels(model, rack, contents, cframe, size, overheated)
 	end
