@@ -141,16 +141,20 @@ function Inventory.removeItem(data: any, id: string): boolean
 	return false
 end
 
--- Places a rack from the inventory with its anchor (lowest x, lowest y) on anchorKey.
-function Inventory.placeRack(data: any, rackId: string, anchorKey: string, turned: boolean): (boolean, string)
+-- Places a rack from the inventory with its anchor (lowest x, lowest y) on anchorKey, its front facing
+-- `facing` (Config.ValidFacing).
+function Inventory.placeRack(data: any, rackId: string, anchorKey: string, facing: number): (boolean, string)
 	local item = if type(rackId) == "string" then Config.ItemsById[rackId] else nil
 	if not item or item.category ~= "Rack" then
 		return false, "Unknown item"
 	end
+	if not Config.ValidFacing(facing) then
+		return false, "Doesn't fit there"
+	end
 	if (Inventory.unplaced(data)[rackId] or 0) < 1 then
 		return false, "None in inventory"
 	end
-	local tiles = Config.RackTiles(rackId, anchorKey, turned == true)
+	local tiles = Config.RackTiles(rackId, anchorKey, facing)
 	if not tiles then
 		return false, "Doesn't fit there"
 	end
@@ -165,7 +169,7 @@ function Inventory.placeRack(data: any, rackId: string, anchorKey: string, turne
 			return false, "Something's already there"
 		end
 	end
-	data.placements[anchorKey] = { rack = rackId, turned = turned == true, servers = {} }
+	data.placements[anchorKey] = { rack = rackId, facing = facing, servers = {} }
 	return true, `Placed {item.name}`
 end
 
@@ -397,10 +401,11 @@ function Inventory.repair(data: any): { string }
 			continue
 		end
 		local rack = if type(contents.rack) == "string" then Config.ItemsById[contents.rack] else nil
-		if type(contents.turned) ~= "boolean" then
-			contents.turned = false
+		if not Config.ValidFacing(contents.facing) then
+			contents.facing = if contents.turned == true then 1 else 0 -- racks saved before facing could only turn once
 		end
-		local tiles = if rack and rack.category == "Rack" then Config.RackTiles(contents.rack, anchor, contents.turned) else nil
+		contents.turned = nil
+		local tiles = if rack and rack.category == "Rack" then Config.RackTiles(contents.rack, anchor, contents.facing) else nil
 		local fits = tiles ~= nil
 		for _, tile in tiles or {} do
 			if not data.clearedTiles[tile] or taken[tile] then

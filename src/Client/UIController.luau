@@ -7,6 +7,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
@@ -29,7 +30,7 @@ local state: any = nil
 local shopTab = "Rack"
 local lastSignature = ""
 local openRack: string? = nil -- the anchor of the rack shown in the rack panel
-local choosingSlot: number? = nil -- the empty slot whose server list is shown
+local choosingBay: number? = nil -- the bay whose server list is shown
 local rackSignature = ""
 
 local gui: ScreenGui
@@ -243,7 +244,9 @@ local function rackOf(anchor: string?): any
 	return nil
 end
 
--- The rack panel: a header per bay, then one row per slot, slot 1 at the top; a server's block spans its slots.
+-- The rack panel, bay by bay: each server placed in the bay with a Take out button, then the bay's free
+-- slots with Place. Place lists the servers in the inventory; one goes into the first slot of the bay
+-- where it fits.
 local function renderRack()
 	clearList(rackList)
 	local rack = rackOf(openRack)
@@ -251,55 +254,55 @@ local function renderRack()
 		return
 	end
 	local rackItem = Config.ItemsById[rack.id]
+	local tier = rackItem.tier :: number
+	local contents = { rack = rack.id, servers = rack.servers }
 	local order = 0
 	local function nextOrder(): number
 		order += 1
 		return order
 	end
-	local covered: { [number]: boolean } = {}
-	for key, serverId in rack.servers do
-		local start, server = tonumber(key), Config.ItemsById[serverId]
-		if start and server then
-			for slot = start, start + (server.slots :: number) - 1 do
-				covered[slot] = true
+	for bay = 1, Config.RackBays do
+		label(`Bay {bay}`, UDim2.new(1, -8, 0, 28), rackList, MUTED).LayoutOrder = nextOrder()
+		local first, used = (bay - 1) * tier + 1, 0
+		for slot = first, first + tier - 1 do
+			local server = Config.ItemsById[rack.servers[tostring(slot)] or ""]
+			if server then
+				used += server.slots :: number
+				local match = if server.tier == rackItem.tier then " · Match +50%" else ""
+				local buttons = row(rackList, server.name, `{server.slots} slot{if server.slots == 1 then "" else "s"}{match}`, nextOrder())
+				button("Take out", SLATE, UDim2.new(0.6, 0, 1, 0), buttons, function()
+					request("unplace", nil, rack.anchor, slot)
+				end)
 			end
 		end
-	end
-	for slot = 1, rackItem.slots :: number do
-		local bay, shelf = Config.SlotBay(rackItem, slot)
-		if shelf == 1 then
-			label(`Bay {bay}`, UDim2.new(1, -8, 0, 28), rackList, MUTED).LayoutOrder = nextOrder()
-		end
-		local serverId = rack.servers[tostring(slot)]
-		local server = Config.ItemsById[serverId or ""]
-		if server then
-			local count = server.slots :: number
-			local match = if server.tier == rackItem.tier then "Match +50%" else "No match bonus"
-			local block = make("Frame", { Size = UDim2.new(1, -8, 0, count * TAP + (count - 1) * 6), BackgroundColor3 = server.color, LayoutOrder = nextOrder() }, rackList)
-			local name = label(`{server.name} · slots {slot}–{slot + count - 1} · {match}`, UDim2.new(0.65, -12, 1, 0), block, Color3.new(0, 0, 0), true)
-			name.Position = UDim2.fromOffset(12, 0)
-			local takeOut = button("Take out", SLATE, UDim2.new(0.35, -8, 0, TAP), block, function()
-				request("unplace", nil, rack.anchor, slot)
-			end)
-			takeOut.Position = UDim2.new(0.65, 0, 0.5, -TAP / 2)
-		elseif not covered[slot] then
-			local picked = choosingSlot == slot
-			button(if picked then `Slot {slot} · choose a server below` else `Slot {slot} · empty`, if picked then BLUE else ROW, UDim2.new(1, -8, 0, TAP), rackList, function()
-				choosingSlot = if picked then nil else slot
+		local free = tier - used
+		if free > 0 then
+			local picked = choosingBay == bay
+			local buttons = row(rackList, `{free} of {tier} slot{if tier == 1 then "" else "s"} free`, nil, nextOrder())
+			button(if picked then "Cancel" else "Place", if picked then SLATE else GREEN, UDim2.new(0.6, 0, 1, 0), buttons, function()
+				choosingBay = if picked then nil else bay
 				renderRack()
-			end).LayoutOrder = nextOrder()
+			end)
 			if picked then
 				local any = false
 				for _, item in Config.Items do
 					local spare = state.inventory[item.id]
 					if spare and item.category == "Server" then
 						any = true
-						local fits = Config.ServerFits({ rack = rack.id, servers = rack.servers }, item.id, slot)
+						local slot: number? = nil
+						for s = first, first + tier - 1 do
+							if not slot and Config.ServerFits(contents, item.id, s) then
+								slot = s
+							end
+						end
 						local match = if item.tier == rackItem.tier then " · Match +50%" else ""
-						local buttons = row(rackList, `{item.name} ×{spare}`, `{if fits then "Fits" else "Doesn't fit"}{match}`, nextOrder())
-						button("Place", if fits then GREEN else SLATE, UDim2.new(0.6, 0, 1, 0), buttons, function()
-							choosingSlot = nil
-							request("place", item.id, rack.anchor, slot)
+						local fitText = if slot then `{item.slots} slot{if item.slots == 1 then "" else "s"}` else "Doesn't fit"
+						local choice = row(rackList, `{item.name} ×{spare}`, `{fitText}{match}`, nextOrder())
+						button("Place", if slot then GREEN else SLATE, UDim2.new(0.6, 0, 1, 0), choice, function()
+							if slot then
+								choosingBay = nil
+								request("place", item.id, rack.anchor, slot)
+							end
 						end)
 					end
 				end
@@ -325,7 +328,7 @@ local function rackModel(anchor: string): Model?
 end
 
 local function openRackPanel(anchor: string)
-	openRack, choosingSlot, rackSignature = anchor, nil, ""
+	openRack, choosingBay, rackSignature = anchor, nil, ""
 	shopPanel.Visible, inventoryPanel.Visible = false, false
 	rackPanel.Visible = true
 	renderRack()
@@ -527,6 +530,70 @@ function UIController.start(remotes: Folder)
 		local anchor = if prompt.Name == "OpenPrompt" and model then model:GetAttribute("Anchor") else nil
 		if type(anchor) == "string" and rackModel(anchor) == model then
 			openRackPanel(anchor)
+		end
+	end)
+
+	-- Custom-style prompts (the rack's) show as hints above the hotbar instead of over the rack: one row
+	-- per prompt naming its key. A row is also a button, so touch players can tap or hold it.
+	local hints = make("Frame", {
+		Size = UDim2.fromOffset(360, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Position = UDim2.new(0.5, 0, 1, -96), -- clears the Roblox hotbar
+		AnchorPoint = Vector2.new(0.5, 1),
+		BackgroundTransparency = 1,
+	}, gui)
+	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, hints)
+	local hintRows: { [ProximityPrompt]: TextButton } = {}
+	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
+		if prompt.Style ~= Enum.ProximityPromptStyle.Custom or hintRows[prompt] then
+			return
+		end
+		local key = if inputType == Enum.ProximityPromptInputType.Gamepad
+			then prompt.GamepadKeyCode.Name
+			elseif inputType == Enum.ProximityPromptInputType.Touch then "Tap"
+			else prompt.KeyboardKeyCode.Name
+		local row = make("TextButton", {
+			Text = `{if prompt.HoldDuration > 0 then "Hold " else ""}[{key}]  {prompt.ActionText} · {prompt.ObjectText}`,
+			Size = UDim2.new(1, 0, 0, TAP),
+			BackgroundColor3 = PANEL,
+			BackgroundTransparency = 0.15,
+			TextColor3 = WHITE,
+			Font = Enum.Font.GothamBold,
+			TextSize = 18,
+			AutoButtonColor = false,
+			LayoutOrder = if prompt.HoldDuration > 0 then 2 else 1,
+		}, hints)
+		make("UICorner", { CornerRadius = UDim.new(0, 8) }, row)
+		local fill = make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = GREEN, BackgroundTransparency = 0.5, ZIndex = 0 }, row)
+		make("UICorner", { CornerRadius = UDim.new(0, 8) }, fill)
+		row.MouseButton1Down:Connect(function()
+			prompt:InputHoldBegin()
+		end)
+		for _, ended in { row.MouseButton1Up, row.MouseLeave } do
+			ended:Connect(function()
+				prompt:InputHoldEnd()
+			end)
+		end
+		hintRows[prompt] = row
+	end)
+	ProximityPromptService.PromptHidden:Connect(function(prompt: ProximityPrompt)
+		local row = hintRows[prompt]
+		if row then
+			row:Destroy()
+			hintRows[prompt] = nil
+		end
+	end)
+	-- A hold fills its row, left to right, over the hold time
+	ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt: ProximityPrompt)
+		local row = hintRows[prompt]
+		if row then
+			TweenService:Create((row :: any).Fill, TweenInfo.new(prompt.HoldDuration), { Size = UDim2.fromScale(1, 1) }):Play()
+		end
+	end)
+	ProximityPromptService.PromptButtonHoldEnded:Connect(function(prompt: ProximityPrompt)
+		local row = hintRows[prompt]
+		if row then
+			TweenService:Create((row :: any).Fill, TweenInfo.new(0.1), { Size = UDim2.fromScale(0, 1) }):Play()
 		end
 	end)
 

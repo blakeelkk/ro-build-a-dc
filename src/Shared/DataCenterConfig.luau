@@ -23,7 +23,7 @@ export type Item = {
 }
 
 -- A rack, keyed by its anchor tile (lowest x, lowest y). servers maps a start slot ("1".."20") to a server id.
-export type RackPlacement = { rack: string, turned: boolean?, servers: { [string]: string } }
+export type RackPlacement = { rack: string, facing: number?, servers: { [string]: string } } -- facing: see ValidFacing
 -- A wall slot holds an item id; a tile holds a rack.
 export type Placement = string | RackPlacement
 
@@ -184,9 +184,15 @@ function Config.TileOffset(key: string): Vector3?
 	return Vector3.new((x - centre) * Config.TileSize, 0, (y - centre) * Config.TileSize)
 end
 
+-- A rack's facing: where its open front points. 0 = +Z (toward the plot's front edge), 1 = +X, 2 = -Z,
+-- 3 = -X. An odd facing is a quarter turn, which swaps the footprint's x and y.
+function Config.ValidFacing(facing: any): boolean
+	return type(facing) == "number" and facing % 1 == 0 and facing >= 0 and facing <= 3
+end
+
 -- The tiles a rack covers from its anchor, in grid order. Nil if the id isn't a rack, the anchor
--- isn't a tile, or any covered tile is off the grid. Turned swaps x and y (no change for square racks).
-function Config.RackTiles(rackId: string, anchorKey: string, turned: boolean): { string }?
+-- isn't a tile, or any covered tile is off the grid.
+function Config.RackTiles(rackId: string, anchorKey: string, facing: number?): { string }?
 	local item = if type(rackId) == "string" then Config.ItemsById[rackId] else nil
 	local ax, ay
 	if type(anchorKey) == "string" then
@@ -197,7 +203,7 @@ function Config.RackTiles(rackId: string, anchorKey: string, turned: boolean): {
 	end
 	local size = item.size :: { number }
 	local w, h = size[1], size[2]
-	if turned == true then
+	if (facing or 0) % 2 == 1 then
 		w, h = h, w
 	end
 	if ax + w - 1 > Config.GridSize or ay + h - 1 > Config.GridSize then
@@ -217,7 +223,7 @@ function Config.TakenTiles(placements: { [string]: Placement }): { [string]: str
 	local taken = {}
 	for anchor, contents in placements do
 		if type(contents) == "table" then
-			for _, tile in Config.RackTiles(contents.rack, anchor, contents.turned == true) or {} do
+			for _, tile in Config.RackTiles(contents.rack, anchor, contents.facing) or {} do
 				taken[tile] = anchor
 			end
 		end
@@ -234,9 +240,9 @@ end
 -- Where a bay sits in a shelf's opening (width, height, depth; front at -Z): the opening is split into
 -- RackBays cells as columns × layers × rows, whichever split makes cells closest to a flat rack unit, twice
 -- as wide and deep as tall, the shape the server models are built in. So shallow shelves split side by side
--- and tall ones stack in layers. Ties go to the squarer footprint. Bays fill the bottom layer's front row left
--- to right, then the rows behind, then the layer above, so servers stack up from the shelf. Returns the cell's size and its centre's offset
--- from the opening's centre.
+-- and tall ones stack in layers. Ties go to the squarer footprint. Bays fill the bottom layer's front row
+-- left to right, then the rows behind, then the layer above, so servers stack up from the shelf. Returns
+-- the cell's size and its centre's offset from the opening's centre.
 local UNIT_SHAPE = Vector3.new(2, 1, 2)
 function Config.BayCell(opening: Vector3, bay: number): (Vector3, Vector3)
 	local grid, best = Vector3.one, math.huge
@@ -247,7 +253,7 @@ function Config.BayCell(opening: Vector3, bay: number): (Vector3, Vector3)
 				local cell = opening / Vector3.new(columns, layers, rows)
 				local shape = cell / cell.Y / UNIT_SHAPE -- (1, 1, 1) for a perfect rack unit
 				-- squared, so one badly stretched side outweighs two slightly stretched ones
-			local miss = math.log(shape.X) ^ 2 + math.log(shape.Z) ^ 2 + 1e-3 * math.abs(math.log(cell.X / cell.Z))
+				local miss =math.log(shape.X) ^ 2 + math.log(shape.Z) ^ 2 + 1e-3 * math.abs(math.log(cell.X / cell.Z))
 				if miss < best then
 					grid, best = Vector3.new(columns, layers, rows), miss
 				end
@@ -292,14 +298,14 @@ end
 -- The rack model's centre (relative to the plot centre; y measured up from the floor top) and size.
 local RACK_SIZES = { ["1x1"] = Vector3.new(5, 9, 3), ["1x2"] = Vector3.new(5, 10, 15), ["2x2"] = Vector3.new(15, 12, 15) }
 local RACK_SIZE_BY_ID = { rack_small = Vector3.new(5.25, 9, 3), rack_dense = Vector3.new(5.83, 10, 15.83) } -- racks whose mesh doesn't match their footprint's size
-function Config.RackModel(rackId: string, anchorKey: string, turned: boolean): (Vector3?, Vector3?)
-	local tiles = Config.RackTiles(rackId, anchorKey, turned)
+function Config.RackModel(rackId: string, anchorKey: string, facing: number?): (Vector3?, Vector3?)
+	local tiles = Config.RackTiles(rackId, anchorKey, facing)
 	if not tiles then
 		return nil, nil
 	end
 	local size = Config.ItemsById[rackId].size :: { number }
 	local modelSize = RACK_SIZE_BY_ID[rackId] or RACK_SIZES[`{size[1]}x{size[2]}`]
-	if turned == true and size[1] ~= size[2] then
+	if (facing or 0) % 2 == 1 then -- a quarter turn, square footprint or not: the model isn't square
 		modelSize = Vector3.new(modelSize.Z, modelSize.Y, modelSize.X)
 	end
 	local sum = Vector3.zero
