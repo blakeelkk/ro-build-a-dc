@@ -2,29 +2,12 @@
 Footprints follow the game's rack sizes: tier 2 is 12x8 like tier 1, tiers 3-4 are 12 wide x 36 deep (1x2),
 tier 5 is 30x30 (2x2). Flat colours only; Roblox does the shading.
 Run after loading tools/blender/voxel.py. Set ONLY = "<model name>" first to build one model; else all four.
-Then export_all("C:/.../assets/models") writes one FBX per model.
+Then export_all("C:/.../assets/models", MODELS, SPLIT) writes one FBX per model.
 MODELS maps each name to its part objects; SLOTS gives each slot's shelf-top z, slot 1 (the top) first,
 for the Slot<n> attachments in the Roblox templates.
 """
 SIZE = 0.25
 MODELS, SLOTS = {}, {}
-
-
-def line(g, a, b, c, thick=1):
-    """Stepped straight line; thick > 1 stacks voxels upward so steep steps join up."""
-    n = max(abs(b[i] - a[i]) for i in range(3)) or 1
-    for t in range(n + 1):
-        x, y, z = (round(a[i] + (b[i] - a[i]) * t / n) for i in range(3))
-        for dz in range(thick):
-            g[(x, y, z + dz)] = c
-
-
-def fill(g, x0, y0, z0, x1, y1, z1, f):
-    """Like box(), but the colour comes from f(x, y, z)."""
-    for x in range(x0, x1 + 1):
-        for y in range(y0, y1 + 1):
-            for z in range(z0, z1 + 1):
-                g[(x, y, z)] = f(x, y, z)
 
 
 def perimeter(g, x0, x1, y0, y1, z0, z1, front, side):
@@ -33,18 +16,6 @@ def perimeter(g, x0, x1, y0, y1, z0, z1, front, side):
         fill(g, x0, y, z0, x1, y, z1, front if callable(front) else lambda *_: front)
     for x in (x0, x1):
         fill(g, x, y0, z0, x, y1, z1, side if callable(side) else lambda *_: side)
-
-
-def finish(name, palette, parts):
-    """A voxel belongs to the last part that set it, so parts never overlap; then build each part."""
-    seen = {}
-    for p, pg in parts.items():
-        for v in pg:
-            seen[v] = p
-    for p, pg in parts.items():
-        for v in [v for v in pg if seen[v] != p]:
-            del pg[v]
-    MODELS[name] = [build(f"{name}_{p}", pg, palette, SIZE, center=False) for p, pg in parts.items() if pg]
 
 
 def tier2():
@@ -72,7 +43,7 @@ def tier2():
         for y in (Y0, Y1):
             box(parts["Beams"], X0 - 1, y, z0, X1 + 1, y, z1, "C")
             parts["Details"][(X0, y, z0)] = parts["Details"][(X1, y, z0)] = "G"  # pegs
-    finish(name, P, parts)
+    MODELS[name] = finish(name, P, parts, SIZE)
     SLOTS[name] = [b[1] + 1 for b in reversed(beams[:-1])]
 
 
@@ -109,7 +80,7 @@ def tier3():
                 box(parts["Details"], x, y, z0, x + 1, y + 1, z1, "G")  # stone joint blocks
             box(parts["Details"], x, y, 23, x + 1, y + 1, 23, "H")  # caps
             box(parts["Details"], x, y, 0, x + 1, y + 1, 0, "F")  # feet
-    finish(name, P, parts)
+    MODELS[name] = finish(name, P, parts, SIZE)
     SLOTS[name] = [b[1] + 1 for b in reversed(beams[:-1])]
 
 
@@ -135,7 +106,7 @@ def tier4():
                 box(parts["Details"], ox, y, z0, ox, y + 1, z1, "G")
                 if oy is not None:
                     box(parts["Details"], x, oy, z0, x + 1, oy, z1, "G")
-    finish(name, P, parts)
+    MODELS[name] = finish(name, P, parts, SIZE)
     SLOTS[name] = [b[1] + 1 for b in reversed(beams[:-1])]
 
 
@@ -179,23 +150,11 @@ def tier5():
         box(g, X0 + 4, Y1, z, X1 - 4, Y1, z, "F")
     box(g, X0 + 4, Y1, 4, X0 + 4, Y1, 18, "F")
     box(g, X1 - 4, Y1, 4, X1 - 4, Y1, 18, "F")
-    finish(name, P, parts)
+    MODELS[name] = finish(name, P, parts, SIZE)
     SLOTS[name] = [z + 1 for z in reversed([1] + shelves)]
 
 
 SPLIT = {"Tier5_QuantumRack": ("Shelves", "Lights")}  # own meshes: Roblox's 20k-triangle cap, and Neon lights
-
-
-def export_all(folder):
-    """Join each model's parts (kept, hidden) into one mesh, plus one per SPLIT part, and export <name>.fbx."""
-    for name, objs in MODELS.items():
-        split = SPLIT.get(name, ())
-        rest = [o for o in objs if o.name.rsplit("_", 1)[1] not in split]
-        meshes = [join(name, rest)] + [join(f"{name}_{o.name.rsplit('_', 1)[1]}Mesh", [o]) for o in objs if o not in rest]
-        for o in objs:
-            o.hide_set(True)
-        export_fbx(meshes, f"{folder}/{name}.fbx")
-
 
 for _name, _builder in (("Tier2_SmallRack", tier2), ("Tier3_StandardRack", tier3),
                         ("Tier4_HighDensityRack", tier4), ("Tier5_QuantumRack", tier5)):

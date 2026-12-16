@@ -101,6 +101,23 @@ local function makePrompt(action: string, objectText: string, key: Enum.KeyCode,
 	return prompt
 end
 
+-- Clones a server template from ServerStorage.ServerModels (front facing -Z, axis-aligned parts, centred on
+-- its pivot) into a cell of a rack, stretched on each axis to fill the cell.
+local function fitServer(template: Model, cell: CFrame, size: Vector3, parent: Instance, name: string)
+	local server = template:Clone()
+	server.Name = name
+	local _, extent = server:GetBoundingBox()
+	local stretch = size / extent
+	for _, part in server:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Size *= stretch
+			part.Position *= stretch -- offsets from the centre stretch with the parts
+		end
+	end
+	server:PivotTo(cell)
+	server.Parent = parent
+end
+
 -- A rack with a mesh template in ServerStorage.RackModels (named by rack id, open front facing -Z,
 -- an Attachment "Slot<n>" on shelf n's centre, a ServerSize attribute for the whole shelf): the mesh
 -- replaces the placeholder look, and each server is a box on its shelf, in its bay's cell
@@ -123,17 +140,35 @@ local function buildMeshRack(template: Model, model: Model, rack: any, contents:
 			local height = serverSize.Y + top.WorldPosition.Y - bottom.WorldPosition.Y
 			local width, depth, x, z = Config.BayCell(serverSize.X, serverSize.Z, bay)
 			local size = Vector3.new(width - 0.1, height, depth - 0.1)
-			local box = makePart(`Slot{key}`, size, bottom.WorldCFrame * CFrame.new(x, height / 2, z), server.color, model)
-			box.CanCollide = false
-			local light = makePart( -- lit front strip, red while overheated
-				"Light",
-				Vector3.new(size.X - 0.4, 0.2, 0.1),
-				box.CFrame * CFrame.new(0, size.Y / 2 - 0.25, -size.Z / 2 - 0.05),
-				if overheated then OVERHEAT_COLOR else Color3.fromRGB(110, 255, 140),
-				model
-			)
-			light.CanCollide = false
-			light.Material = Enum.Material.Neon
+			local cell = bottom.WorldCFrame * CFrame.new(x, height / 2, z)
+			local serverTemplates = ServerStorage:FindFirstChild("ServerModels")
+			local serverTemplate = serverTemplates and serverTemplates:FindFirstChild(serverId)
+			if serverTemplate and serverTemplate:IsA("Model") then
+				-- one unit per shelf it takes, each filling that shelf's opening, so no shelf cuts through it
+				local units = Instance.new("Model")
+				units.Name = `Slot{key}`
+				for level = shelf, shelf + (server.slots :: number) - 1 do
+					local slot = mesh:FindFirstChild(`Slot{level}`, true) :: Attachment?
+					if slot then
+						local unitCell = slot.WorldCFrame * CFrame.new(x, serverSize.Y / 2, z)
+						fitServer(serverTemplate, unitCell, Vector3.new(size.X, serverSize.Y, size.Z), units, `Unit{level - shelf + 1}`)
+					end
+				end
+				units.Parent = model
+			else
+				makePart(`Slot{key}`, size, cell, server.color, model).CanCollide = false
+			end
+			if overheated or not serverTemplate then -- lit front strip; a server model has its own lights
+				local light = makePart(
+					"Light",
+					Vector3.new(size.X - 0.4, 0.2, 0.1),
+					cell * CFrame.new(0, size.Y / 2 - 0.25, -size.Z / 2 - 0.05),
+					if overheated then OVERHEAT_COLOR else Color3.fromRGB(110, 255, 140),
+					model
+				)
+				light.CanCollide = false
+				light.Material = Enum.Material.Neon
+			end
 		end
 	end
 end
