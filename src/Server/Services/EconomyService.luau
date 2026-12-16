@@ -47,11 +47,9 @@ local function send(player: Player, message: string?)
 	local stats = statsFor(state)
 	local efficiency = efficiencyOf(stats)
 	local racks = {}
-	for _, slot in Inventory.rackSlots(data) do
-		local contents = data.placements[slot]
-		if type(contents) == "table" then
-			table.insert(racks, { slot = slot, id = contents.rack, servers = contents.servers })
-		end
+	for _, anchor in Inventory.rackAnchors(data) do
+		local contents = data.placements[anchor]
+		table.insert(racks, { anchor = anchor, id = contents.rack, turned = contents.turned == true, servers = contents.servers })
 	end
 	stateUpdate:FireClient(player, {
 		cash = data.cash,
@@ -64,7 +62,8 @@ local function send(player: Player, message: string?)
 		items = data.items,
 		inventory = Inventory.unplaced(data),
 		racks = racks,
-		rackSlots = #Inventory.rackSlots(data),
+		takenTiles = Config.TakenTiles(data.placements),
+		clearedTiles = data.clearedTiles,
 		wood = data.wood,
 		tool = data.tool,
 		message = message, -- a toast for changes that don't come from ShopRequest, such as selling wood

@@ -81,7 +81,7 @@ end
 local function buildRack(slot: string, contents: any, cframe: CFrame, parent: Instance, overheated: boolean)
 	local rack = Config.ItemsById[contents.rack]
 	makePart(slot, RACK_SIZE, cframe, rack.color, parent)
-	local spaces = rack.spaces :: number
+	local spaces = rack.slots :: number
 	local height = (RACK_SIZE.Y - 1) / spaces
 	for space = 1, spaces do
 		local server = Config.ItemsById[contents.servers[space] or ""]

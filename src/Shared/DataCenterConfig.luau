@@ -11,7 +11,6 @@ export type Item = {
 	cost: number,
 	color: Color3,
 	tier: number?, -- racks and servers
-	spaces: number?, -- racks (removed once Inventory uses slots)
 	slots: number?, -- racks and servers: a tier-N rack has N slots, a tier-N server fills N
 	size: { number }?, -- racks: tiles covered, { x, y }
 	income: number?, -- servers, $/s
@@ -55,8 +54,8 @@ Config.MaxPerSupportCategory = 12 -- generators, and cooling units
 Config.PowerAndHeat = true -- the power limit and the overheat slowdown, on from v0.2 (review C11)
 Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true }
 
------ Forest (v0.3): each plot is a 7 x 7 grid of tiles keyed "x,y"; each cleared tile holds one rack -----
-Config.StartingTiles = { "4,4" } -- the middle tile: room for one rack
+----- Forest (v0.3): each plot is a 7 x 7 grid of tiles keyed "x,y"; racks stand on cleared tiles -----
+Config.StartingTiles = { "4,4" } -- the middle tile: room for one small rack
 Config.StartingTool = "axe_hand"
 -- Trees per tile by ring (tiles out from the clearing): count, hits per tree, wood per tree.
 -- Ring 1 alternates 1 and 2 trees per tile; ring 3 also covers anything further out.
@@ -89,11 +88,11 @@ end
 ----- Items -----
 Config.Items = {
 	-- Racks: hold servers; a server in a rack of its own tier earns MatchBonus
-	{ id = "rack_frame", category = "Rack", name = "Open Frame Rack", cost = 10, tier = 1, spaces = 2, slots = 1, size = { 1, 1 }, color = Color3.fromRGB(120, 120, 125) },
-	{ id = "rack_small", category = "Rack", name = "Small Rack", cost = 100, tier = 2, spaces = 3, slots = 2, size = { 1, 1 }, color = Color3.fromRGB(95, 95, 105) },
-	{ id = "rack_standard", category = "Rack", name = "Standard Rack", cost = 1000, tier = 3, spaces = 4, slots = 3, size = { 1, 2 }, color = Color3.fromRGB(70, 70, 85) },
-	{ id = "rack_dense", category = "Rack", name = "High-Density Rack", cost = 12000, tier = 4, spaces = 6, slots = 4, size = { 1, 2 }, color = Color3.fromRGB(50, 50, 65) },
-	{ id = "rack_quantum", category = "Rack", name = "Quantum Rack", cost = 150000, tier = 5, spaces = 8, slots = 5, size = { 2, 2 }, color = Color3.fromRGB(35, 30, 55) },
+	{ id = "rack_frame", category = "Rack", name = "Open Frame Rack", cost = 10, tier = 1, slots = 1, size = { 1, 1 }, color = Color3.fromRGB(120, 120, 125) },
+	{ id = "rack_small", category = "Rack", name = "Small Rack", cost = 100, tier = 2, slots = 2, size = { 1, 1 }, color = Color3.fromRGB(95, 95, 105) },
+	{ id = "rack_standard", category = "Rack", name = "Standard Rack", cost = 1000, tier = 3, slots = 3, size = { 1, 2 }, color = Color3.fromRGB(70, 70, 85) },
+	{ id = "rack_dense", category = "Rack", name = "High-Density Rack", cost = 12000, tier = 4, slots = 4, size = { 1, 2 }, color = Color3.fromRGB(50, 50, 65) },
+	{ id = "rack_quantum", category = "Rack", name = "Quantum Rack", cost = 150000, tier = 5, slots = 5, size = { 2, 2 }, color = Color3.fromRGB(35, 30, 55) },
 
 	-- Servers: the design doc's five tiers
 	{ id = "srv_basic", category = "Server", name = "Basic Server", cost = 25, tier = 1, slots = 1, income = 1, powerDraw = 1, heat = 1, color = Color3.fromRGB(0, 170, 255) },
@@ -132,7 +131,7 @@ for _, item in Config.Items do
 	if item.category == "Server" then
 		assert(item.tier and item.slots == item.tier, `{item.id}: server needs a tier and slots == tier`)
 	elseif item.category == "Rack" then
-		assert(item.tier and item.spaces, `{item.id}: rack needs a tier and spaces`)
+		assert(item.tier, `{item.id}: rack has no tier`)
 		assert(item.slots == item.tier, `{item.id}: rack slots must equal its tier`)
 		local size = item.size or {}
 		local footprint = `{size[1]}x{size[2]}`
