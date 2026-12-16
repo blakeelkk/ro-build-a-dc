@@ -9,7 +9,8 @@ Written so a teammate (or their Claude) can pick up where the last session stopp
 | --- | --- |
 | `README.md` | Setup (Argon, Rokit, Wally), debug commands, save-layout rules, release checklist |
 | `docs/designs/build-a-data-center-v0.4.md` | The plan for v0.0 to v0.4, updated to match what was built |
-| `docs/superpowers/specs/2026-12-16-manual-placement-design.md` | **The next feature**, designed and reviewed, not yet built |
+| `docs/superpowers/specs/2026-12-16-manual-placement-design.md` | **The next feature**: the approved design |
+| `docs/superpowers/plans/2026-12-16-manual-placement.md` | **Start here**: the step-by-step build plan for it (7 tasks), not started |
 | `docs/CHANGELOG.md` | One line per version |
 | `docs/Build a Data Center Game Design Doc.pdf` | The original game design (rollout v0.1 to v1.0) |
 | `concepts_brief.md` | Brainstorm output; its "v0.5 to v1.0 (outlines)" table is the only plan for later versions |
@@ -54,7 +55,11 @@ Written so a teammate (or their Claude) can pick up where the last session stopp
    * Servers are placed by walking to a rack and choosing the slot in a rack panel.
 
    The design was reviewed. The one open question, the lower late-game ceiling, was answered: build as written and tune after playtests.
-   **Status: waiting for the authors' final approval of the design doc.** Once approved, write a step-by-step plan, then build on branch `feat/manual-placement`, which already holds the design doc.
+   **Status: design approved, build plan written, no code yet.** Build it on branch `feat/manual-placement` from `docs/superpowers/plans/2026-12-16-manual-placement.md`, starting at Task 1. The plan's "Review Focus" and "Decision" lines record the calls made while planning:
+   * Picking a rack up goes through its prompt, not a remote.
+   * The wood stand and the spawn point move just outside the plot's front edge, so a big rack can't cover them.
+
+   If v0.4 has been published by the time you start, read the plan's save-version warning first.
 2. **Run the v0.4 release checks** that haven't been done. Max Players must be set to 6 and API access turned on in Studio before publishing.
    * A Studio local server with 2 to 6 players.
    * A forced shutdown during play.
