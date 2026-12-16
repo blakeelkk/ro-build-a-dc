@@ -1,0 +1,164 @@
+"""Voxel model helper for Blender 5.x, meant to be run through the Blender MCP execute tool.
+
+    exec(open(r"C:/Users/Blake/Documents/RobloxGames/BuildADC/tools/blender/voxel.py").read())
+    g = {}
+    box(g, 0, 0, 0, 5, 3, 7, "B")             # inclusive corners, palette key
+    layers(g, ["..RR..", ".RRRR."], z=8)      # one string per row (y), one char per voxel (x)
+    mirror_x(g, 12)                           # copy x -> 11 - x for symmetric models
+    obj = build("Frog", g, {"B": "#2e86de", "R": "#c0392b"})
+    export_fbx(obj, r"C:/path/Frog.fbx")      # writes Frog.fbx and Frog_palette.png
+
+Multi-part (for rigging): build each part with center=False and the same palette, then
+    export_fbx(join("Frog", [head, body]), path)
+
+The mesh keeps only exposed faces and is UV-mapped onto a 1-pixel-per-colour palette image,
+so it imports into Roblox as one MeshPart with one texture.
+"""
+import os
+import bpy
+
+# (neighbour offset, quad corners in counter-clockwise order seen from outside)
+_FACES = [
+    ((1, 0, 0), [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)]),
+    ((-1, 0, 0), [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)]),
+    ((0, 1, 0), [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)]),
+    ((0, -1, 0), [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]),
+    ((0, 0, 1), [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]),
+    ((0, 0, -1), [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)]),
+]
+
+
+def box(g, x0, y0, z0, x1, y1, z1, c):
+    for x in range(min(x0, x1), max(x0, x1) + 1):
+        for y in range(min(y0, y1), max(y0, y1) + 1):
+            for z in range(min(z0, z1), max(z0, z1) + 1):
+                g[(x, y, z)] = c
+
+
+def layers(g, rows, z=0, x=0, y=0):
+    """rows: list of strings for one z slice; '.' or ' ' is empty, any other char is a palette key."""
+    for dy, row in enumerate(rows):
+        for dx, c in enumerate(row):
+            if c not in ". ":
+                g[(x + dx, y + dy, z)] = c
+
+
+def mirror_x(g, width):
+    for (x, y, z), c in list(g.items()):
+        g[(width - 1 - x, y, z)] = c
+
+
+def _hex(c):
+    c = c.lstrip("#")
+    return [int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)] + [1.0]
+
+
+def _geometry(g, size, center=True):
+    xs, ys, zs = zip(*g)
+    # origin at bottom centre, or at grid (0,0,0) so separately built parts line up
+    off = ((min(xs) + max(xs) + 1) / 2, (min(ys) + max(ys) + 1) / 2, min(zs)) if center else (0, 0, 0)
+    verts, index, faces, face_keys = [], {}, [], []
+    for (x, y, z), c in g.items():
+        for (dx, dy, dz), corners in _FACES:
+            if (x + dx, y + dy, z + dz) in g:
+                continue  # hidden face
+            quad = []
+            for cx, cy, cz in corners:
+                p = (x + cx, y + cy, z + cz)
+                if p not in index:
+                    index[p] = len(verts)
+                    verts.append(tuple((p[i] - off[i]) * size for i in range(3)))
+                quad.append(index[p])
+            faces.append(quad)
+            face_keys.append(c)
+    return verts, faces, face_keys
+
+
+def build(name, g, palette, size=1.0, center=True):
+    """Build (or rebuild) one mesh object from grid g. size = edge length of one voxel.
+    For multi-part models pass center=False and the same palette to every part, then join()."""
+    missing = {c for c in g.values()} - palette.keys()
+    assert not missing, f"palette has no colour for {missing}"
+    keys = sorted(palette)
+    verts, faces, face_keys = _geometry(g, size, center)
+
+    old = bpy.data.objects.get(name)
+    if old:
+        bpy.data.objects.remove(old, do_unlink=True)
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    uv = mesh.uv_layers.new(name="UVMap")
+    for poly, c in zip(mesh.polygons, face_keys):
+        u = (keys.index(c) + 0.5) / len(keys)
+        for li in poly.loop_indices:
+            uv.data[li].uv = (u, 0.5)
+    mesh.update()
+
+    img_name = f"{name}_palette"
+    if img_name in bpy.data.images:
+        bpy.data.images.remove(bpy.data.images[img_name])
+    img = bpy.data.images.new(img_name, len(keys), 1)
+    img.pixels = [v for k in keys for v in _hex(palette[k])]
+
+    mat = bpy.data.materials.get(img_name) or bpy.data.materials.new(img_name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    tex = nodes.get("Palette") or nodes.new("ShaderNodeTexImage")
+    tex.name, tex.image, tex.interpolation = "Palette", img, "Closest"
+    bsdf = nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 1.0
+    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    mesh.materials.append(mat)
+
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def join(name, parts):
+    """Join copies of parts (built with the same palette) into one mesh with one material; parts are kept."""
+    old = bpy.data.objects.get(name)
+    if old:
+        bpy.data.objects.remove(old, do_unlink=True)
+    copies = []
+    for p in parts:
+        c = p.copy()
+        c.data = p.data.copy()
+        bpy.context.scene.collection.objects.link(c)
+        copies.append(c)
+    bpy.ops.object.select_all(action="DESELECT")
+    for c in copies:
+        c.select_set(True)
+    bpy.context.view_layer.objects.active = copies[0]
+    bpy.ops.object.join()
+    obj = copies[0]
+    obj.name = obj.data.name = name
+    mat = obj.data.materials[0]  # same palette, so every part's UVs fit the first part's image
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+    for poly in obj.data.polygons:
+        poly.material_index = 0
+    return obj
+
+
+def export_fbx(obj, path):
+    """Save the palette PNG beside the FBX, then export only obj with the texture embedded."""
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    img = obj.data.materials[0].node_tree.nodes["Palette"].image
+    img.filepath_raw = os.path.join(folder, img.name + ".png")
+    img.file_format = "PNG"
+    img.save()
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH", "ARMATURE"},
+                             path_mode="COPY", embed_textures=True, apply_scale_options="FBX_SCALE_ALL")
+
+
+def _selfcheck():
+    verts, faces, _ = _geometry({(0, 0, 0): "a", (1, 0, 0): "a"}, 1.0)
+    assert (len(verts), len(faces)) == (12, 10), (len(verts), len(faces))  # shared wall culled
+    verts, faces, _ = _geometry({(0, 0, 0): "a"}, 1.0)
+    assert (len(verts), len(faces)) == (8, 6)
+    return "ok"
