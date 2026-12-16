@@ -10,6 +10,8 @@ local Log = require(script.Parent.Log)
 local Net = require(script.Parent.Net)
 local DataService = require(script.Parent.Services.DataService)
 local PlotService = require(script.Parent.Services.PlotService)
+local EconomyService = require(script.Parent.Services.EconomyService)
+local DebugService = require(script.Parent.Services.DebugService)
 
 Log.start()
 Net.setup()
@@ -17,6 +19,8 @@ if RunService:IsStudio() then
 	require(script.Parent.SelfChecks).run()
 end
 PlotService.init()
+EconomyService.start()
+DebugService.start() -- Studio only
 
 local function onPlayerAdded(player: Player)
 	-- Claim a plot first, so a full server kicks before loading any data (review C7).
@@ -28,12 +32,14 @@ local function onPlayerAdded(player: Player)
 		PlotService.release(player) -- kicked, or left while loading
 		return
 	end
+	EconomyService.join(player, data) -- offline earnings, leaderstats
 	PlotService.join(player, data)
 	Log.info("Main", "player joined", { user = player.UserId })
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(function(player)
+	EconomyService.leave(player)
 	PlotService.release(player)
 	DataService.release(player)
 end)

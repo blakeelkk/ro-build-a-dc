@@ -161,7 +161,7 @@ The project file maps the repo folders into the game like this (new mappings in 
 | `EconomyService` | v0.1 to v0.4 | The income tick, buy and sell checks, power and heat, offline earnings, `StateUpdate`, and leaderstats. |
 | `ForestService` | v0.3 | Tree health, chop checks, axe tiers, wood count, wood stand sales, clearing tiles. |
 | `TutorialService` | v0.4 | Decides when each tutorial step fires, saves which steps have been seen, handles skip. |
-| `DebugService` | v0.0 | Commands (give cash, load example save, reset plot, skip tutorial) for UserIds on an allowlist; always on in Studio. |
+| `DebugService` | v0.1 | Chat commands (give cash, offline time, reset plot; load example save and skip tutorial in v0.4). Studio only through v0.4. |
 | `Log` | v0.0 | `Log.info/warn(service, message, fields)` with a `[DC][Service]` label; refusal counters printed once a minute. |
 | `SelfChecks` | v0.0 onward | Assert-based checks run on server start in Studio only. A failure stops the server with the check's name. |
 | `Main` (client) | v0.1 | Starts `UIController` and (v0.4) `TutorialController`. |
@@ -264,12 +264,12 @@ The design doc's five tiers become servers. Racks are a new item. Every number b
 
 ### Economy
 
-*   **Stats.** `ComputeStats(items, placements)` returns income, power used, power available, heat, cooling and efficiency. Only placed items count; each placed server's income includes the match bonus. Results are cached per player and recalculated when items or placements change.
+*   **Stats.** `ComputeStats(placements)` returns income, power used, power available, heat, cooling and efficiency. Only placed items count; each placed server's income includes the match bonus. Results are cached per player and recalculated when items or placements change.
 *   **Efficiency.** 1 when heat is at or below cooling; otherwise cooling ÷ heat, but never below `Config.MinEfficiency` (20%). (v0.1 has no heat, so efficiency is always 1.)
 *   **Tick.** Once a second, for every loaded player: `cash += income × efficiency`, `lifetimeEarned` gets the same amount, then `StateUpdate` is fired to that player with cash, income per second, power used/available, heat, cooling, efficiency, item counts, the inventory, each rack's tier and servers, and (v0.3) wood.
 *   **Buying (v0.1):** the item exists, the player can afford it, and, for racks, generators and cooling, there is a free slot. A server needs no room to buy, because it goes to the inventory. In v0.2, generators and cooling are limited to 12 each, and placing a server needs spare power that covers its draw. Refusal reasons for buying: "Not enough cash", "No free slot", "Limit reached"; for placing: "None in inventory", "Rack is full", "Not enough power".
 *   **Selling (v0.1):** the player owns one. Refunds `Config.SellRefund` (50%) of the price; selling a rack moves its servers to the inventory. In v0.2 a generator can't be sold if the placed servers would then draw more power than is left: "Servers need this power".
-*   **Offline earnings (v0.1).** On join: `seconds = clamp(os.time() − lastSeen, 0, Config.OfflineMaxHours × 3600)`, `earned = seconds × income × efficiency × Config.OfflineRate`. Starting values: `OfflineRate = 0.2`, `OfflineMaxHours = 8`. Skills raise both in v0.7. `lastSeen` is set on every save and on leave. The first `StateUpdate` carries `offlineEarned` and `offlineSeconds` so the client can show the popup.
+*   **Offline earnings (v0.1).** On join: `seconds = clamp(os.time() − lastSeen, 0, Config.OfflineMaxHours × 3600)`, `earned = seconds × income × efficiency × Config.OfflineRate`. Starting values: `OfflineRate = 0.2`, `OfflineMaxHours = 8`. Skills raise both in v0.7. `lastSeen` is set on every save and on leave. The first `StateUpdate` carries `offlineEarned` and `offlineSeconds` so the client can show the popup; the popup only shows after at least 60 seconds away, so a quick rejoin pays without one.
 *   **Leaderboard.** `leaderstats` shows cash during v0.1 to v0.3, then switches to lifetime earnings at v0.4.
 
 ### Forest (v0.3)
@@ -317,7 +317,7 @@ Every handler runs inside `pcall`; an error is logged with the player's UserId a
 *   **Refusal counts** per reason (for example `shop.noCash=14 chop.notOwner=2`) are printed once a minute, then reset, so one player spamming can't flood the log.
 *   **Live server logs** come from the Creator Dashboard's error reports and server log; no outside service is used.
 *   **Analytics (v0.4):** a funnel event for each tutorial step, and an economy event for each cash source (racks, offline, wood) and sink (purchases).
-*   **Debug commands** (chat commands): `/givecash n`, `/loadsave name`, `/resetplot`, `/skiptutorial`. Allowed for every player in Studio; in live servers only for UserIds in `DebugService`'s allowlist, and every use is logged.
+*   **Debug commands** (chat commands): `/givecash n`, `/away hours` (pays offline earnings for that long and shows the popup), `/resetplot`, and from v0.4 `/loadsave name` and `/skiptutorial`. Studio only through v0.4 (review C21); every use is logged.
 *   **Self-checks** run when the server starts in Studio. They cover: config loads; `ComputeStats` and the 20% floor; offline earnings with a zero, negative and over-8-hour gap; buy and sell, including forged arguments; buying a server into the inventory; placing and taking out servers, the match bonus, and the "None in inventory" and "Rack is full" refusals; selling a rack with servers in it (they move to the inventory); the repair rule; and (from v0.4) every upgrade step, run on a stored example save for each shipped save version.
 
 ### Performance
@@ -547,7 +547,7 @@ Files are listed in build order. Each entry says which version adds or changes i
         *   `chainsaw`: $5,000, damage 4, cooldown 0.25 s
     *   **Starting values only.** Every rack, forest, wood and tool number above is a starting value, tuned in playtests. With these numbers, the first rack and server ($35) cost about four ring-1 trees of wood ($10 each).
     *   **Remove at v0.3**: `BaseRackSlots`, `SlotsPerExpansion`, `MaxExpansions`, `ExpansionBaseCost`, `ExpansionCostMultiplier`, `GetExpansionCost`, `GetMaxRacks`.
-    *   **`ComputeStats(items, placements)`**: the design doc's maths, counting only placed items. Each placed server adds its income (times `MatchBonus` when its rack's tier equals its own), power draw and heat; placed generators and cooling add power and cooling; racks, tools and the inventory add nothing; `categoryCounts` gains `Server`, and `rackCount` stays the number of racks.
+    *   **`ComputeStats(placements)`**: the design doc's maths, counting only placed items. Each placed server adds its income (times `MatchBonus` when its rack's tier equals its own), power draw and heat; placed generators and cooling add power and cooling; racks, tools and the inventory add nothing; `categoryCounts` gains `Server`, and `rackCount` stays the number of racks.
     *   **New helper**: `OfflineEarnings(secondsAway, income, efficiency)` returns the amount and the counted seconds.
     *   **`FormatNumber`**: shows one decimal for values under 10, for income per second.
     *   **Load-time asserts**: every item has a unique `id`, a `category` of `Rack`, `Server`, `Power`, `Cooling` or `Tool`, and a `cost` of zero or more; every server has a `tier`; every rack has `spaces` and a `tier`; each server tier from 1 to 5 has exactly one rack of the same tier.
@@ -681,7 +681,7 @@ Files are listed in build order. Each entry says which version adds or changes i
 
 *   **Type / Scope**: Server ModuleScript.
 *   **Proposed Changes**:
-    *   **Commands**: `TextChatCommand`s for `/givecash n`, `/loadsave name` (loads a fixture from file 18 into the player's save), `/resetplot`, and `/skiptutorial` (v0.4).
+    *   **Commands**: `TextChatCommand`s for `/givecash n`, `/away hours` (v0.1: pays offline earnings as if away that long, to test the popup and the 8-hour cap without waiting), `/resetplot`, and from v0.4 `/loadsave name` (loads a fixture from file 18 into the player's save) and `/skiptutorial`.
     *   **Who can use them**: Studio only, through v0.4 (review C21). In a live server they would write into `DataCenter_live` and the leaderboard. Moved to v0.1, the first version with cash to give.
     *   **Logging**: every use is logged.
 
@@ -821,7 +821,7 @@ Files are listed in build order. Each entry says which version adds or changes i
         3. Buy, then stop the server at once: nothing is lost.
         4. Join from a second Studio client with the same account: the second session is refused.
         5. Fire forged `ShopRequest`s from the command bar: they are refused, and the refusal counts appear in Output.
-        6. Rejoin after changing `lastSeen` with `/loadsave`: the offline popup shows, and at most 8 hours count.
+        6. Run `/away 20`: the offline popup shows, and only 8 hours count.
     *   **v0.2**: run the uncoached tester sessions, and test selling a needed generator.
     *   **v0.3**: with a new save ($0), time how long it takes to afford the first rack and server from wood (about 2 minutes or less); time the first tile clear with the Hand Axe (about 20 s or less); tick off the chopping-feel checklist.
     *   **v0.4**:

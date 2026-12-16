@@ -46,6 +46,19 @@ Config.MatchBonus = 1.5 -- income multiplier for a server in a rack of its own t
 Config.OfflineRate = 0.2
 Config.OfflineMaxHours = 8
 Config.MaxPerSupportCategory = 12 -- generators, and cooling units
+Config.PowerAndHeat = false -- v0.2 turns on the power limit and the overheat slowdown (review C11)
+Config.ShopCategories = { Rack = true, Server = true } -- v0.2 adds Power and Cooling
+
+----- Floor space (v0.1 to v0.2 only; replaced by forest clearing in v0.3) -----
+Config.BaseRackSlots = 8
+Config.SlotsPerExpansion = 8
+Config.MaxExpansions = 3 -- 8 + 3 x 8 = 32 rack slots
+Config.ExpansionBaseCost = 200
+Config.ExpansionCostMultiplier = 10 -- $200, $2,000, $20,000
+
+function Config.GetExpansionCost(expansionsOwned: number): number
+	return math.floor(Config.ExpansionBaseCost * Config.ExpansionCostMultiplier ^ expansionsOwned)
+end
 
 ----- Plots: 6 plots in a 3 x 2 layout, each 7 x 7 tiles of 12 studs -----
 Config.MaxPlots = 6
@@ -152,6 +165,23 @@ end
 function Config.OfflineEarnings(secondsAway: number, income: number, efficiency: number): (number, number)
 	local seconds = math.clamp(secondsAway, 0, Config.OfflineMaxHours * 3600)
 	return seconds * income * efficiency * Config.OfflineRate, seconds
+end
+
+-- "4.5" under 10, "1,234" under a million, then "12.35M", "1.20B" and so on.
+function Config.FormatNumber(n: number): string
+	local size = math.abs(n)
+	if size < 10 then
+		return string.format("%.1f", n)
+	elseif size < 1e6 then
+		local whole = tostring(math.floor(n))
+		return (string.reverse((string.gsub(string.reverse(whole), "(%d%d%d)", "%1,"))):gsub("^(-?),", "%1"))
+	end
+	for _, suffix in { { 1e15, "Q" }, { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" } } do
+		if size >= suffix[1] then
+			return string.format("%.2f%s", n / suffix[1], suffix[2])
+		end
+	end
+	return tostring(n)
 end
 
 return Config

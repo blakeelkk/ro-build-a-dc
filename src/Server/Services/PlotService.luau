@@ -26,6 +26,12 @@ local WALL_INSET = 3
 local SLOT_GAP = 6.5
 local ITEM_SIZE = Vector3.new(4, 4, 4)
 local SPAWN_OFFSET = Vector3.new(0, FLOOR_TOP + 3, HALF - 10) -- front middle, clear of the cooling row
+-- Rack slots r1..r32 in rows of 8 between the walls, facing the spawn point.
+local RACK_SIZE = Vector3.new(5, 9, 3)
+local RACK_COLUMNS = 8
+local RACK_GAP_X = 9.5
+local RACK_GAP_Z = 13
+local EMPTY_SPACE_COLOR = Color3.fromRGB(30, 30, 35)
 
 local function makePart(name: string, size: Vector3, cframe: CFrame, color: Color3, parent: Instance): Part
 	local part = Instance.new("Part")
@@ -47,6 +53,39 @@ local function wallSlotOffset(slot: string): Vector3?
 	local x = -HALF + WALL_INSET + ((tonumber(number) :: number) - 1) * SLOT_GAP
 	local z = if prefix == "p" then -HALF + WALL_INSET else HALF - WALL_INSET
 	return Vector3.new(x, FLOOR_TOP + ITEM_SIZE.Y / 2, z)
+end
+
+-- A rack slot's position relative to the plot centre.
+local function rackSlotOffset(slot: string): Vector3?
+	local number = tonumber(string.match(slot, "^r(%d+)$"))
+	if not number then
+		return nil
+	end
+	local column, row = (number - 1) % RACK_COLUMNS, (number - 1) // RACK_COLUMNS
+	return Vector3.new(-HALF + 8 + column * RACK_GAP_X, FLOOR_TOP + RACK_SIZE.Y / 2, -HALF + 12 + row * RACK_GAP_Z)
+end
+
+-- A rack, with one panel per server space on its front, lit in the colour of the server in it.
+local function buildRack(slot: string, contents: any, cframe: CFrame, parent: Instance)
+	local rack = Config.ItemsById[contents.rack]
+	makePart(slot, RACK_SIZE, cframe, rack.color, parent)
+	local spaces = rack.spaces :: number
+	local height = (RACK_SIZE.Y - 1) / spaces
+	for space = 1, spaces do
+		local server = Config.ItemsById[contents.servers[space] or ""]
+		local y = -RACK_SIZE.Y / 2 + 0.5 + (space - 0.5) * height
+		local panel = makePart(
+			`{slot}_{space}`,
+			Vector3.new(RACK_SIZE.X - 1, height - 0.15, 0.2),
+			cframe * CFrame.new(0, y, RACK_SIZE.Z / 2 + 0.1),
+			if server then server.color else EMPTY_SPACE_COLOR,
+			parent
+		)
+		panel.CanCollide = false
+		if server then
+			panel.Material = Enum.Material.Neon
+		end
+	end
 end
 
 local function moveToPlot(player: Player, character: Model)
@@ -118,10 +157,17 @@ function PlotService.build(player: Player, data: any)
 	state.items:ClearAllChildren()
 	local origin = Config.PlotOrigins[state.index]
 	for slot, contents in data.placements do
-		local item = if type(contents) == "string" then Config.ItemsById[contents] else nil
-		local offset = wallSlotOffset(slot)
-		if item and offset then
-			makePart(slot, ITEM_SIZE, CFrame.new(origin + offset), item.color, state.items)
+		if type(contents) == "string" then
+			local item = Config.ItemsById[contents]
+			local offset = wallSlotOffset(slot)
+			if item and offset then
+				makePart(slot, ITEM_SIZE, CFrame.new(origin + offset), item.color, state.items)
+			end
+		else
+			local offset = rackSlotOffset(slot)
+			if offset then
+				buildRack(slot, contents, CFrame.new(origin + offset), state.items)
+			end
 		end
 	end
 end
