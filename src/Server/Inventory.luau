@@ -133,6 +133,12 @@ function Inventory.placeServer(data: any, id: string, slot: string): (boolean, s
 	if #contents.servers >= Config.ItemsById[contents.rack].spaces then
 		return false, "Rack is full"
 	end
+	if Config.PowerAndHeat then
+		local stats = Config.ComputeStats(data.placements)
+		if stats.powerCap - stats.powerUsed < (item.powerDraw or 0) then
+			return false, "Not enough power"
+		end
+	end
 	table.insert(contents.servers, id)
 	return true, `Placed {Config.ItemsById[id].name}`
 end
@@ -178,6 +184,18 @@ function Inventory.removeServer(data: any, id: string): boolean
 	return true
 end
 
+-- How many items of a category are owned, placed or not.
+function Inventory.categoryCount(data: any, category: string): number
+	local count = 0
+	for id, n in data.items do
+		local item = Config.ItemsById[id]
+		if item and item.category == category and type(n) == "number" then
+			count += n
+		end
+	end
+	return count
+end
+
 -- Buys one item. Servers go to the inventory; everything else is placed in a free slot.
 function Inventory.buy(data: any, id: string): (boolean, string)
 	local item = Config.ItemsById[id]
@@ -186,6 +204,9 @@ function Inventory.buy(data: any, id: string): (boolean, string)
 	end
 	if data.cash < item.cost then
 		return false, "Not enough cash"
+	end
+	if WALL_PREFIX[item.category] and Inventory.categoryCount(data, item.category) >= Config.MaxPerSupportCategory then
+		return false, "Limit reached"
 	end
 	if item.category == "Server" then
 		data.items[id] = (data.items[id] or 0) + 1
@@ -204,6 +225,12 @@ function Inventory.sell(data: any, id: string): (boolean, string)
 	end
 	if (data.items[id] or 0) < 1 then
 		return false, "None owned"
+	end
+	if Config.PowerAndHeat and item.category == "Power" and not Inventory.unplaced(data)[id] then
+		local stats = Config.ComputeStats(data.placements)
+		if stats.powerCap - (item.powerOutput or 0) < stats.powerUsed then
+			return false, "Servers need this power"
+		end
 	end
 	local removed = if item.category == "Server" then Inventory.removeServer(data, id) else Inventory.removeItem(data, id)
 	if not removed then
@@ -330,6 +357,19 @@ function Inventory.repair(data: any): { string }
 					break
 				end
 				table.insert(fixes, `placed {id} in {slot}`)
+			end
+		end
+	end
+	-- 4. Servers drawing more power than is made: take them out, highest rack first, into the inventory
+	if Config.PowerAndHeat then
+		local stats = Config.ComputeStats(data.placements)
+		local racks = Inventory.rackSlots(data)
+		for i = #racks, 1, -1 do
+			local contents = data.placements[racks[i]]
+			while stats.powerUsed > stats.powerCap and type(contents) == "table" and #contents.servers > 0 do
+				local id = table.remove(contents.servers)
+				stats.powerUsed -= Config.ItemsById[id].powerDraw or 0
+				table.insert(fixes, `took {id} out of {racks[i]}: not enough power`)
 			end
 		end
 	end

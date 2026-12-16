@@ -32,6 +32,7 @@ local RACK_COLUMNS = 8
 local RACK_GAP_X = 9.5
 local RACK_GAP_Z = 13
 local EMPTY_SPACE_COLOR = Color3.fromRGB(30, 30, 35)
+local OVERHEAT_COLOR = Color3.fromRGB(255, 40, 40) -- server panels while efficiency is below 1 (v0.2)
 
 local function makePart(name: string, size: Vector3, cframe: CFrame, color: Color3, parent: Instance): Part
 	local part = Instance.new("Part")
@@ -66,7 +67,7 @@ local function rackSlotOffset(slot: string): Vector3?
 end
 
 -- A rack, with one panel per server space on its front, lit in the colour of the server in it.
-local function buildRack(slot: string, contents: any, cframe: CFrame, parent: Instance)
+local function buildRack(slot: string, contents: any, cframe: CFrame, parent: Instance, overheated: boolean)
 	local rack = Config.ItemsById[contents.rack]
 	makePart(slot, RACK_SIZE, cframe, rack.color, parent)
 	local spaces = rack.spaces :: number
@@ -78,7 +79,7 @@ local function buildRack(slot: string, contents: any, cframe: CFrame, parent: In
 			`{slot}_{space}`,
 			Vector3.new(RACK_SIZE.X - 1, height - 0.15, 0.2),
 			cframe * CFrame.new(0, y, RACK_SIZE.Z / 2 + 0.1),
-			if server then server.color else EMPTY_SPACE_COLOR,
+			if not server then EMPTY_SPACE_COLOR elseif overheated then OVERHEAT_COLOR else server.color,
 			parent
 		)
 		panel.CanCollide = false
@@ -156,6 +157,7 @@ function PlotService.build(player: Player, data: any)
 	end
 	state.items:ClearAllChildren()
 	local origin = Config.PlotOrigins[state.index]
+	local overheated = Config.PowerAndHeat and Config.ComputeStats(data.placements).efficiency < 1
 	for slot, contents in data.placements do
 		if type(contents) == "string" then
 			local item = Config.ItemsById[contents]
@@ -166,7 +168,7 @@ function PlotService.build(player: Player, data: any)
 		else
 			local offset = rackSlotOffset(slot)
 			if offset then
-				buildRack(slot, contents, CFrame.new(origin + offset), state.items)
+				buildRack(slot, contents, CFrame.new(origin + offset), state.items, overheated)
 			end
 		end
 	end

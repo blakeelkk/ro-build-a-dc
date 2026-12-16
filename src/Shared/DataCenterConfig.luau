@@ -46,8 +46,8 @@ Config.MatchBonus = 1.5 -- income multiplier for a server in a rack of its own t
 Config.OfflineRate = 0.2
 Config.OfflineMaxHours = 8
 Config.MaxPerSupportCategory = 12 -- generators, and cooling units
-Config.PowerAndHeat = false -- v0.2 turns on the power limit and the overheat slowdown (review C11)
-Config.ShopCategories = { Rack = true, Server = true } -- v0.2 adds Power and Cooling
+Config.PowerAndHeat = true -- the power limit and the overheat slowdown, on from v0.2 (review C11)
+Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true }
 
 ----- Floor space (v0.1 to v0.2 only; replaced by forest clearing in v0.3) -----
 Config.BaseRackSlots = 8

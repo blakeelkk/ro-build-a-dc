@@ -214,6 +214,7 @@ Prestige, skill points and skills are added in v0.6 and v0.7 through upgrade ste
 
 *   **Racks, generators, cooling:** if the number placed of an id differs from its count, `placements` for that id is rebuilt by filling the lowest free slots in order. A rack in a slot that is no longer open (for example, its tile isn't in `clearedTiles`) counts as not placed, and its servers move to the inventory.
 *   **Servers:** if more of an id are placed than counted, the extras are removed from the highest-numbered racks first. If fewer are placed than counted, nothing changes: the rest are in the inventory.
+*   **Power (v0.2):** if the placed servers draw more power than the placed generators make, servers are taken out, highest rack first, until they fit; they move to the inventory. This catches v0.1 saves, which had no power limit.
 *   **Every repair** logs a warning with the UserId, item id, count and number placed. A rack, generator or cooling unit that finds no free slot stays counted but unplaced: it sits in the inventory, isn't built and gives nothing. This should never happen, because buying checks for room; the warning is there to catch the bug that causes it.
 
 ### Plots and slots
@@ -711,7 +712,7 @@ Files are listed in build order. Each entry says which version adds or changes i
             *   selling a rack refunds only the rack and moves its servers to the inventory
             *   placing with not enough power (v0.2)
             *   selling a needed generator (v0.2)
-        *   the repair rule, for both slot items and servers inside racks
+        *   the repair rule, for both slot items and servers inside racks, and (v0.2) servers beyond the power taken out
         *   tile clearing opens a rack slot (v0.3)
         *   (v0.4) each fixture in file 18 upgrades to `Config.SaveVersion` and passes `Reconcile` and `repair`
     *   **Fake data only**: checks use fake data tables and never touch the DataStore.
