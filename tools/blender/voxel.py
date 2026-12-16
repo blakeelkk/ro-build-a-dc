@@ -159,6 +159,48 @@ def export_fbx(obj, path):
                              path_mode="COPY", embed_textures=True, apply_scale_options="FBX_SCALE_ALL")
 
 
+def line(g, a, b, c, thick=1):
+    """Stepped straight line; thick > 1 stacks voxels upward so steep steps join up."""
+    n = max(abs(b[i] - a[i]) for i in range(3)) or 1
+    for t in range(n + 1):
+        x, y, z = (round(a[i] + (b[i] - a[i]) * t / n) for i in range(3))
+        for dz in range(thick):
+            g[(x, y, z + dz)] = c
+
+
+def fill(g, x0, y0, z0, x1, y1, z1, f):
+    """Like box(), but the colour comes from f(x, y, z)."""
+    for x in range(x0, x1 + 1):
+        for y in range(y0, y1 + 1):
+            for z in range(z0, z1 + 1):
+                g[(x, y, z)] = f(x, y, z)
+
+
+def finish(name, palette, parts, size):
+    """Build each part of a model (dict of part name -> grid) as "<name>_<part>", centre=False.
+    A voxel belongs to the last part that set it, so parts never overlap. Returns the part objects."""
+    seen = {}
+    for p, pg in parts.items():
+        for v in pg:
+            seen[v] = p
+    for p, pg in parts.items():
+        for v in [v for v in pg if seen[v] != p]:
+            del pg[v]
+    return [build(f"{name}_{p}", pg, palette, size, center=False) for p, pg in parts.items() if pg]
+
+
+def export_all(folder, models, split=None):
+    """For each name -> part objects in models: join the parts (kept, hidden) into one mesh, plus one mesh per
+    part named in split[name] (for Neon, or Roblox's 20k-triangle cap), and export <folder>/<name>.fbx."""
+    for name, objs in models.items():
+        own = [o for o in objs if o.name in {f"{name}_{p}" for p in (split or {}).get(name, ())}]
+        rest = [o for o in objs if o not in own]
+        meshes = [join(name, rest)] + [join(o.name + "Mesh", [o]) for o in own]
+        for o in objs:
+            o.hide_set(True)
+        export_fbx(meshes, f"{folder}/{name}.fbx")
+
+
 def _selfcheck():
     verts, faces, _ = _geometry({(0, 0, 0): "a", (1, 0, 0): "a"}, 1.0)
     assert (len(verts), len(faces)) == (12, 10), (len(verts), len(faces))  # shared wall culled
