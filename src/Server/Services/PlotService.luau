@@ -103,8 +103,8 @@ end
 
 -- A rack with a mesh template in ServerStorage.RackModels (named by rack id, open front facing -Z,
 -- an Attachment "Slot<n>" on shelf n's centre, a ServerSize attribute for the whole shelf): the mesh
--- replaces the placeholder look, and each server is a box on its shelf, in its bay. The shelf is split
--- into Config.RackBays along its longer side. The body stays as the invisible collider.
+-- replaces the placeholder look, and each server is a box on its shelf, in its bay's cell
+-- (Config.BayCell). The body stays as the invisible collider.
 local function buildMeshRack(template: Model, model: Model, rack: any, contents: any, cframe: CFrame, overheated: boolean)
 	local mesh = template:Clone()
 	local turn = if contents.turned == true then math.pi / 2 else 0
@@ -121,15 +121,9 @@ local function buildMeshRack(template: Model, model: Model, rack: any, contents:
 		local bottom = start and server and mesh:FindFirstChild(`Slot{shelf + (server.slots :: number) - 1}`, true) :: Attachment?
 		if top and bottom then
 			local height = serverSize.Y + top.WorldPosition.Y - bottom.WorldPosition.Y
-			local alongX = serverSize.X >= serverSize.Z
-			local long = if alongX then serverSize.X else serverSize.Z
-			local width = long / Config.RackBays
-			local offset = -long / 2 + width * (bay - 0.5)
-			local size = if alongX
-				then Vector3.new(width - 0.1, height, serverSize.Z)
-				else Vector3.new(serverSize.X, height, width - 0.1)
-			local shift = if alongX then CFrame.new(offset, height / 2, 0) else CFrame.new(0, height / 2, offset)
-			local box = makePart(`Slot{key}`, size, bottom.WorldCFrame * shift, server.color, model)
+			local width, depth, x, z = Config.BayCell(serverSize.X, serverSize.Z, bay)
+			local size = Vector3.new(width - 0.1, height, depth - 0.1)
+			local box = makePart(`Slot{key}`, size, bottom.WorldCFrame * CFrame.new(x, height / 2, z), server.color, model)
 			box.CanCollide = false
 			local light = makePart( -- lit front strip, red while overheated
 				"Light",

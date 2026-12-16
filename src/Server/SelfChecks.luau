@@ -70,6 +70,10 @@ function SelfChecks.run()
 		assert(Config.ServerFits({ rack = "rack_quantum", servers = {} }, "srv_basic", 20), "20 Basic slots")
 		local b, shelf = Config.SlotBay(Config.ItemsById.rack_quantum, 7)
 		assert(b == 2 and shelf == 2, "slot 7 of a T5 rack is bay 2, shelf 2")
+		local w, d, x, z = Config.BayCell(3, 13, 2) -- long, narrow shelf: 1 × 4, front to back
+		assert(near(w, 3) and near(d, 3.25) and near(x, 0) and near(z, -1.625), "1 × 4 bays")
+		w, d, x, z = Config.BayCell(2.8, 2.2, 4) -- near-square shelf: 2 × 2, bay 4 at back right
+		assert(near(w, 1.4) and near(d, 1.1) and near(x, 0.7) and near(z, 0.55), "2 × 2 bays")
 	end)
 
 	check("efficiency and its 20% floor", function()
