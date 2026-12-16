@@ -70,10 +70,12 @@ function SelfChecks.run()
 		assert(Config.ServerFits({ rack = "rack_quantum", servers = {} }, "srv_basic", 20), "20 Basic slots")
 		local b, shelf = Config.SlotBay(Config.ItemsById.rack_quantum, 7)
 		assert(b == 2 and shelf == 2, "slot 7 of a T5 rack is bay 2, shelf 2")
-		local w, d, x, z = Config.BayCell(3, 13, 2) -- long, narrow shelf: 1 × 4, front to back
-		assert(near(w, 3) and near(d, 3.25) and near(x, 0) and near(z, -1.625), "1 × 4 bays")
-		w, d, x, z = Config.BayCell(2.8, 2.2, 4) -- near-square shelf: 2 × 2, bay 4 at back right
-		assert(near(w, 1.4) and near(d, 1.1) and near(x, 0.7) and near(z, 0.55), "2 × 2 bays")
+		local cell, at = Config.BayCell(Vector3.new(3, 1.8, 13), 2) -- long, low shelf: 1 × 4, front to back
+		assert(near(cell.X, 3) and near(cell.Y, 1.8) and near(cell.Z, 3.25) and near(at.X, 0) and near(at.Y, 0) and near(at.Z, -1.625), "1 × 4 bays")
+		cell, at = Config.BayCell(Vector3.new(2.8, 1, 2.2), 4) -- near-square, low shelf: 2 × 2, bay 4 at back right
+		assert(near(cell.X, 1.4) and near(cell.Z, 1.1) and near(at.X, 0.7) and near(at.Y, 0) and near(at.Z, 0.55), "2 × 2 bays")
+		cell, at = Config.BayCell(Vector3.new(2.9, 3.3, 2.9), 2) -- tall shelf: 4 flat layers, bay 2 second from the bottom
+		assert(near(cell.X, 2.9) and near(cell.Y, 0.825) and near(cell.Z, 2.9) and near(at.X, 0) and near(at.Y, -0.4125) and near(at.Z, 0), "4 layers")
 	end)
 
 	check("efficiency and its 20% floor", function()
