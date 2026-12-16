@@ -68,6 +68,16 @@ local function rackSlotOffset(slot: string): Vector3?
 	return if offset then offset + Vector3.new(0, RACK_SIZE.Y / 2, 0) else nil
 end
 
+-- True if the position is over the player's own plot (v0.4: refusals on a neighbour's plot are logged as such).
+function PlotService.owns(player: Player, position: Vector3): boolean
+	local state = plots[player]
+	if not state then
+		return false
+	end
+	local offset = position - Config.PlotOrigins[state.index]
+	return math.abs(offset.X) <= HALF and math.abs(offset.Z) <= HALF
+end
+
 -- The player's plot model and its centre at ground level, or nil before they have one.
 function PlotService.plotOf(player: Player): (Model?, Vector3?)
 	local state = plots[player]

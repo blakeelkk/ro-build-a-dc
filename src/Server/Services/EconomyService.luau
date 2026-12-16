@@ -7,17 +7,20 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.DataCenterConfig)
+local Analytics = require(script.Parent.Parent.Analytics)
 local Inventory = require(script.Parent.Parent.Inventory)
 local Log = require(script.Parent.Parent.Log)
 local Net = require(script.Parent.Parent.Net)
 local PlotService = require(script.Parent.PlotService)
+local TutorialService = require(script.Parent.TutorialService)
 
 local EconomyService = {}
 
 type State = {
 	data: any,
 	stats: Config.Stats?, -- cleared whenever placements change
-	cashValue: IntValue,
+	earnedValue: IntValue, -- leaderstats: lifetime earnings (v0.4)
+	unloggedIncome: number, -- server income not yet sent to analytics, which is logged once a minute
 	offlineEarned: number?, -- sent once, with the next StateUpdate
 	offlineSeconds: number?,
 }
@@ -69,7 +72,7 @@ local function send(player: Player, message: string?)
 		offlineSeconds = state.offlineSeconds,
 	})
 	state.offlineEarned, state.offlineSeconds = nil, nil
-	state.cashValue.Value = math.floor(data.cash)
+	state.earnedValue.Value = math.floor(data.lifetimeEarned)
 end
 
 local function earn(state: State, amount: number)
@@ -85,6 +88,9 @@ function EconomyService.changed(player: Player)
 		PlotService.build(player, state.data)
 		for _, listener in changedListeners do
 			listener(player, state.data)
+		end
+		if efficiencyOf(statsFor(state)) < 1 then
+			TutorialService.trigger(player, "heat")
 		end
 		send(player)
 	end
@@ -115,6 +121,7 @@ function EconomyService.payOffline(player: Player, secondsAway: number)
 	local amount, seconds = Config.OfflineEarnings(secondsAway, stats.income, efficiencyOf(stats))
 	if amount > 0 then
 		earn(state, amount)
+		Analytics.source(player, amount, state.data.cash, Enum.AnalyticsEconomyTransactionType.Gameplay, "offline")
 		if seconds >= 60 then -- a quick rejoin still pays, without a popup
 			state.offlineEarned, state.offlineSeconds = amount, seconds
 		end
@@ -126,6 +133,21 @@ end
 local function refuse(action: string, message: string): (boolean, string)
 	Log.refuse(`shop.{action}.{(string.gsub(message, " ", ""))}`)
 	return false, message
+end
+
+local function owns(data: any, category: string): boolean
+	for id, count in data.items do
+		if count > 0 and Config.ItemsById[id] and Config.ItemsById[id].category == category then
+			return true
+		end
+	end
+	return false
+end
+
+-- Sends the income earned since the last flush to analytics as one event.
+local function flushIncome(player: Player, state: State)
+	Analytics.source(player, state.unloggedIncome, state.data.cash, Enum.AnalyticsEconomyTransactionType.Gameplay, "servers")
+	state.unloggedIncome = 0
 end
 
 local function onShopRequest(player: Player, action: any, itemId: any, slot: any, index: any): (boolean, string?)
@@ -145,7 +167,23 @@ local function onShopRequest(player: Player, action: any, itemId: any, slot: any
 		return refuse("bad", "Bad request")
 	end
 	if not ok then
+		if message == "Not enough power" then
+			TutorialService.trigger(player, "power")
+		elseif message == "No free slot" and Config.ItemsById[itemId].category == "Rack" then
+			TutorialService.trigger(player, "expand")
+		end
 		return refuse(action, message)
+	end
+	local item = Config.ItemsById[itemId]
+	if action == "buy" then
+		Analytics.sink(player, item.cost, data.cash, item.id)
+		if item.category == "Rack" and not owns(data, "Server") then
+			TutorialService.trigger(player, "buyServer")
+		elseif item.category == "Server" and Config.ComputeStats(data.placements).powerUsed == 0 then -- only placed servers draw power
+			TutorialService.trigger(player, "placeServer")
+		end
+	elseif action == "sell" then
+		Analytics.source(player, item.cost * Config.SellRefund, data.cash, Enum.AnalyticsEconomyTransactionType.Shop, item.id)
 	end
 	EconomyService.changed(player)
 	return true, message
@@ -155,11 +193,18 @@ function EconomyService.start()
 	stateUpdate = Net.event("StateUpdate")
 	Net.handle("ShopRequest", 10, onShopRequest)
 	task.spawn(function()
+		local ticks = 0
 		while true do
 			task.wait(1)
+			ticks += 1
 			for player, state in states do
 				local stats = statsFor(state)
-				earn(state, stats.income * efficiencyOf(stats))
+				local income = stats.income * efficiencyOf(stats)
+				earn(state, income)
+				state.unloggedIncome += income
+				if ticks % 60 == 0 then
+					flushIncome(player, state)
+				end
 				state.data.lastSeen = os.time() -- so a crash doesn't leave it stale
 				send(player)
 			end
@@ -171,15 +216,19 @@ end
 function EconomyService.join(player: Player, data: any)
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
-	local cashValue = Instance.new("IntValue")
-	cashValue.Name = "Cash"
-	cashValue.Parent = leaderstats
+	local earnedValue = Instance.new("IntValue")
+	earnedValue.Name = "Earned" -- lifetime earnings: never drops, so the ranking is fair (v0.4)
+	earnedValue.Parent = leaderstats
 	leaderstats.Parent = player
-	states[player] = { data = data, cashValue = cashValue }
+	states[player] = { data = data, earnedValue = earnedValue, unloggedIncome = 0 }
 	EconomyService.payOffline(player, os.time() - data.lastSeen)
 end
 
 function EconomyService.leave(player: Player)
+	local state = states[player]
+	if state then
+		flushIncome(player, state)
+	end
 	states[player] = nil
 end
 

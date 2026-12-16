@@ -14,12 +14,14 @@ local Inventory = require(script.Parent.Parent.Inventory)
 local Log = require(script.Parent.Parent.Log)
 local EconomyService = require(script.Parent.EconomyService)
 local PlotService = require(script.Parent.PlotService)
+local TutorialService = require(script.Parent.TutorialService)
+local Analytics = require(script.Parent.Parent.Analytics)
 
 local ForestService = {}
 
 type Tree = { tile: string, parts: { BasePart }, base: CFrame, health: number, wood: number }
--- cleared: how many tiles were clear when the trees were built, so a reset can be spotted and the forest regrown
-type State = { folder: Folder, trees: { Tree }, cleared: number, lastChop: number, toolId: string?, connection: RBXScriptConnection? }
+-- cleared: the cleared tiles the trees were built for, so a reset or loaded save can be spotted and the forest regrown
+type State = { folder: Folder, trees: { Tree }, cleared: string, lastChop: number, toolId: string?, connection: RBXScriptConnection? }
 
 local states: { [Player]: State } = {}
 
@@ -35,6 +37,17 @@ local TREE_SPOTS = {
 local WALL_MARGIN = 8 -- keeps trees off the generator and cooling rows along the plot's front and back
 local STAND_OFFSET = Vector3.new(-4, 1.5, 4) -- from the starting tile's centre, beside its rack
 local COOLDOWN_SLACK = 0.85 -- accept swings slightly early, for network jitter
+
+-- The save's cleared tiles as one comparable string, in grid order.
+local function clearedSignature(data: any): string
+	local keys = {}
+	for _, key in Config.TileKeys do
+		if data.clearedTiles[key] then
+			table.insert(keys, key)
+		end
+	end
+	return table.concat(keys, ";")
+end
 
 local function makePart(name: string, size: Vector3, cframe: CFrame, color: Color3, parent: Instance): Part
 	local part = Instance.new("Part")
@@ -134,7 +147,8 @@ local function chop(player: Player)
 		end
 	end
 	if not nearest then
-		Log.refuse("chop.noTree")
+		-- Standing on someone else's plot: their trees are never in this player's list (v0.4).
+		Log.refuse(if PlotService.owns(player, root.Position) then "chop.noTree" else "chop.notOwnPlot")
 		return
 	end
 
@@ -147,6 +161,7 @@ local function chop(player: Player)
 
 	data.wood += nearest.wood
 	fell(nearest)
+	TutorialService.trigger(player, "sellWood")
 	for _, other in state.trees do
 		if other.tile == nearest.tile and other.health > 0 then
 			EconomyService.sync(player)
@@ -154,9 +169,8 @@ local function chop(player: Player)
 		end
 	end
 	-- That was the tile's last tree: its rack slot opens.
-	if Inventory.clearTile(data, nearest.tile) then
-		state.cleared += 1
-	end
+	Inventory.clearTile(data, nearest.tile)
+	state.cleared = clearedSignature(data) -- so the rebuild check below doesn't regrow the forest
 	popTileCleared(nearest.base.Position, state.folder)
 	EconomyService.changed(player)
 end
@@ -221,10 +235,7 @@ function ForestService.build(player: Player, data: any)
 	end
 	state.folder:ClearAllChildren()
 	table.clear(state.trees)
-	state.cleared = 0
-	for _ in data.clearedTiles do
-		state.cleared += 1
-	end
+	state.cleared = clearedSignature(data)
 	state.folder.Parent = model
 
 	-- The wood stand, in the starting clearing. Selling goes through its prompt.
@@ -276,9 +287,21 @@ function ForestService.sellWood(who: Player, owner: Player, stand: BasePart)
 		Log.refuse("wood.tooFar")
 		return
 	end
+	local wood = data.wood
 	local ok, message = Inventory.sellWood(data)
 	if not ok then
 		Log.refuse("wood.none")
+	else
+		Analytics.source(who, wood * Config.WoodValue, data.cash, Enum.AnalyticsEconomyTransactionType.Shop, "wood")
+		local hasRack = false
+		for id, count in data.items do
+			if count > 0 and Config.ItemsById[id] and Config.ItemsById[id].category == "Rack" then
+				hasRack = true
+			end
+		end
+		if not hasRack then
+			TutorialService.trigger(who, "buyRack")
+		end
 	end
 	EconomyService.sync(who, message)
 end
@@ -290,11 +313,7 @@ function ForestService.start()
 		if not state then
 			return
 		end
-		local cleared = 0
-		for _ in data.clearedTiles do
-			cleared += 1
-		end
-		if cleared ~= state.cleared then -- the save was reset (/resetplot)
+		if clearedSignature(data) ~= state.cleared then -- the save was reset or replaced (/resetplot, /loadsave)
 			ForestService.build(player, data)
 		end
 		if state.toolId ~= data.tool then
@@ -306,7 +325,7 @@ end
 function ForestService.join(player: Player, data: any)
 	local folder = Instance.new("Folder")
 	folder.Name = "Forest"
-	states[player] = { folder = folder, trees = {}, cleared = 0, lastChop = 0 }
+	states[player] = { folder = folder, trees = {}, cleared = "", lastChop = 0 }
 	ForestService.build(player, data)
 	states[player].connection = player.CharacterAdded:Connect(function()
 		giveAxe(player, data.tool)

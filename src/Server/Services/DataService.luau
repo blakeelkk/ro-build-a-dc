@@ -23,6 +23,7 @@ export type SaveData = {
 	clearedTiles: { [string]: boolean }, -- "x,y" -> true; each cleared tile holds one rack (v0.3)
 	wood: number, -- held, not yet sold (v0.3)
 	tool: string, -- best axe owned (v0.3)
+	tutorialDone: { [string]: boolean }, -- steps shown, plus skipped = true (v0.4)
 }
 
 local function startingTiles(): { [string]: boolean }
@@ -44,6 +45,7 @@ local function newSave(): SaveData
 		clearedTiles = startingTiles(), -- Reconcile also gives these to saves from before v0.3
 		wood = 0,
 		tool = Config.StartingTool,
+		tutorialDone = {},
 	}
 end
 
@@ -65,6 +67,32 @@ function DataService.upgrade(data: any, steps: { Migrations.Step })
 			Log.warn("Data", "upgrade step run", { to = step.to })
 		end
 	end
+end
+
+-- Adds any key the template has and the save lacks, like ProfileStore's Reconcile. For fixtures.
+local function fillMissing(target: any, template: any)
+	for key, value in template do
+		if target[key] == nil then
+			target[key] = if type(value) == "table" then table.clone(value) else value
+		elseif type(value) == "table" and type(target[key]) == "table" and next(value) ~= nil then
+			fillMissing(target[key], value)
+		end
+	end
+end
+
+-- Replaces a save's contents with a copy of a stored example save, then runs the same
+-- upgrade, Reconcile and repair steps a real load does. Returns the repair fixes.
+-- Used by the self-checks and /loadsave (v0.4).
+function DataService.loadFixture(data: any, fixture: any): { string }
+	local HttpService = game:GetService("HttpService")
+	local copy = HttpService:JSONDecode(HttpService:JSONEncode(fixture)) -- deep copy: never change the fixture
+	table.clear(data)
+	for key, value in copy do
+		data[key] = value
+	end
+	DataService.upgrade(data, Migrations)
+	fillMissing(data, newSave())
+	return Inventory.repair(data)
 end
 
 -- Loads the player's save. Returns nil if they were kicked or left while it loaded.

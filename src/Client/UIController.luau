@@ -399,18 +399,21 @@ function UIController.start(remotes: Folder)
 	inventoryPanel, inventoryList = panel("Inventory")
 
 	local menu = make("Frame", { Size = UDim2.fromOffset(150, TAP * 2 + 8), Position = UDim2.new(0, 12, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 }, gui)
-	make("UIListLayout", { Padding = UDim.new(0, 8) }, menu)
-	button("Shop", GREEN, UDim2.new(1, 0, 0, TAP), menu, function()
+	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, menu) -- Shop first, whatever the names
+	local shopButton = button("Shop", GREEN, UDim2.new(1, 0, 0, TAP), menu, function()
 		shopPanel.Visible = not shopPanel.Visible
 		inventoryPanel.Visible = false
 		render()
 	end)
-	button("Inventory", BLUE, UDim2.new(1, 0, 0, TAP), menu, function()
+	local inventoryButton = button("Inventory", BLUE, UDim2.new(1, 0, 0, TAP), menu, function()
 		inventoryPanel.Visible = not inventoryPanel.Visible
 		shopPanel.Visible = false
 		choosingServer = nil
 		render()
 	end)
+	-- Named so TutorialController can highlight them.
+	shopButton.Name, shopButton.LayoutOrder = "ShopButton", 1
+	inventoryButton.Name, inventoryButton.LayoutOrder = "InventoryButton", 2
 
 	stateUpdate.OnClientEvent:Connect(onState)
 end
