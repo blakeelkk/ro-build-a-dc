@@ -12,6 +12,7 @@ local DataService = require(script.Parent.Services.DataService)
 local PlotService = require(script.Parent.Services.PlotService)
 local EconomyService = require(script.Parent.Services.EconomyService)
 local ForestService = require(script.Parent.Services.ForestService)
+local TutorialService = require(script.Parent.Services.TutorialService)
 local DebugService = require(script.Parent.Services.DebugService)
 
 Log.start()
@@ -20,6 +21,7 @@ if RunService:IsStudio() then
 	require(script.Parent.SelfChecks).run()
 end
 PlotService.init()
+TutorialService.start()
 EconomyService.start()
 ForestService.start()
 DebugService.start() -- Studio only
@@ -37,11 +39,13 @@ local function onPlayerAdded(player: Player)
 	EconomyService.join(player, data) -- offline earnings, leaderstats
 	PlotService.join(player, data)
 	ForestService.join(player, data) -- trees, wood stand and axe (v0.3)
+	TutorialService.join(player, data) -- first step once the device has loaded (v0.4)
 	Log.info("Main", "player joined", { user = player.UserId })
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(function(player)
+	TutorialService.leave(player)
 	ForestService.leave(player)
 	EconomyService.leave(player)
 	PlotService.release(player)

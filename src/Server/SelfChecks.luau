@@ -9,6 +9,7 @@ local DataService = require(script.Parent.Services.DataService)
 local Inventory = require(script.Parent.Inventory)
 local Log = require(script.Parent.Log)
 local Net = require(script.Parent.Net)
+local TutorialService = require(script.Parent.Services.TutorialService)
 
 local SelfChecks = {}
 
@@ -269,6 +270,36 @@ function SelfChecks.run()
 		local cost = Config.ItemsById.rack_frame.cost + Config.ItemsById.srv_basic.cost
 		local _, _, wood = Config.TreesFor("4,5")
 		assert(math.ceil(cost / (wood * Config.WoodValue)) <= 4, "first rack and server cost")
+	end)
+
+	check("every stored example save loads cleanly", function()
+		local count = 0
+		for _, module in script.Parent.Fixtures:GetChildren() do
+			if module:IsA("ModuleScript") then
+				count += 1
+				local fixture = require(module) :: any
+				local data = {}
+				local fixes = DataService.loadFixture(data, fixture)
+				assert(#fixes == 0, `{module.Name}: repair changed it: {table.concat(fixes, "; ")}`)
+				assert(data.version == Config.SaveVersion, `{module.Name}: upgraded to the current version`)
+				assert(type(data.tutorialDone) == "table" and type(data.clearedTiles) == "table", `{module.Name}: every template key present`)
+				local stats = Config.ComputeStats(data.placements)
+				assert(stats.powerUsed <= stats.powerCap and stats.income > 0, `{module.Name}: a working base`)
+				data.items.srv_basic = 99
+				assert(fixture.items.srv_basic ~= 99, `{module.Name}: loading copies the fixture`)
+			end
+		end
+		assert(count >= 1, "at least one example save")
+	end)
+
+	check("tutorial: who counts as a new player", function()
+		assert(#TutorialService.STEPS == 8 and TutorialService.STEPS[1].id == "chop", "eight steps, chop first")
+		local data = { wood = 0, items = { gen_diesel = 1, cool_fan = 1 } }
+		assert(TutorialService.isNewPlayer(data), "starting items only")
+		data.wood = 1
+		assert(not TutorialService.isNewPlayer(data), "has wood")
+		data.wood, data.items.rack_frame = 0, 1
+		assert(not TutorialService.isNewPlayer(data), "has a rack")
 	end)
 
 	Log.info("SelfChecks", "all passed")

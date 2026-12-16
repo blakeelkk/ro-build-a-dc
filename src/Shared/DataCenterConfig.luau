@@ -34,7 +34,7 @@ export type Stats = {
 }
 
 ----- Saving -----
-Config.DataStoreName = "DataCenter_test" -- "DataCenter_live" from v0.4; DataService adds "_Studio" in Studio
+Config.DataStoreName = "DataCenter_live" -- FROZEN from v0.4: renaming it wipes every player. DataService adds "_Studio" in Studio
 Config.SaveVersion = 1 -- the save layout version this code knows
 
 ----- New players (given once, by Inventory.setupNewPlayer) -----

@@ -145,7 +145,7 @@ The project file maps the repo folders into the game like this (new mappings in 
    │   ├─ ForestService (v0.3) ── trees, chopping, axes,   ◄──── Tool.Activated ─ axe Tool
    │   │    wood, wood stand                       ◄──── ProximityPrompt ─ wood stand
    │   ├─ TutorialService (v0.4) ── step triggers, flags   ────► TutorialStep ──► TutorialController
-   │   │                                                   ◄──── TutorialStep (skip)
+   │   │                                                   ◄──── TutorialSkip
    │   ├─ DebugService ── owner-only commands                   │
    │   ├─ Log ── labelled log lines, refusal counts             │
    │   └─ SelfChecks (Studio only) ── run on start              │
@@ -307,7 +307,8 @@ All created by `Main` at startup in `ReplicatedStorage.Remotes`; clients wait fo
 | --- | --- | --- | --- | --- |
 | `StateUpdate` | RemoteEvent | server → client | state table | — |
 | `ShopRequest` | RemoteFunction | client → server | `action` (`"buy"`, `"sell"`, `"place"`, `"unplace"`, `"buyExpansion"` (v0.1–v0.2 only)), `itemId` (string or nil), `slot` (rack slot key, for `place` and `unplace`), `index` (server space number, for `unplace`) | 10 per second |
-| `TutorialStep` | RemoteEvent | both | server → client: step id; client → server: `"skip"` | 2 per second |
+| `TutorialStep` | RemoteEvent | server → client | `{ id, target, text }`, or `{ id = "done" }` to hide the popup | none |
+| `TutorialSkip` | RemoteFunction | client → server | none (as built: a RemoteFunction through `Net.handle`, which already has the rate limit, instead of a two-way event) | 2 per second |
 
 Every handler runs inside `pcall`; an error is logged with the player's UserId and the request, and the request is refused. The server never calls a client and waits for an answer. `ProgressionRequest` from the design doc arrives with prestige in v0.6.
 
@@ -316,7 +317,7 @@ Every handler runs inside `pcall`; an error is logged with the player's UserId a
 *   **Log lines** look like `[DC][Data] load failed user=123 version=1 err=...`. Warnings for: load failures, session lock taken over, upgrade steps run, repair actions, request handler errors, the Studio fallback to ProfileStore's offline mock store.
 *   **Refusal counts** per reason (for example `shop.noCash=14 chop.notOwner=2`) are printed once a minute, then reset, so one player spamming can't flood the log.
 *   **Live server logs** come from the Creator Dashboard's error reports and server log; no outside service is used.
-*   **Analytics (v0.4):** a funnel event for each tutorial step, and an economy event for each cash source (racks, offline, wood) and sink (purchases).
+*   **Analytics (v0.4):** an onboarding funnel (step 1 "Player Joined", then each tutorial step), and an economy event for each cash source (server income, offline, wood, item sales) and sink (purchases). Server income is logged once a minute per player, not every second: at 6 players a per-second event would pass the `120 + 20 × CCU` per-minute limit. All calls go through `src/Server/Analytics.luau`.
 *   **Debug commands** (chat commands): `/givecash n`, `/away hours` (pays offline earnings for that long and shows the popup), `/resetplot`, and from v0.4 `/loadsave name` and `/skiptutorial`. Studio only through v0.4 (review C21); every use is logged.
 *   **Self-checks** run when the server starts in Studio. They cover: config loads; `ComputeStats` and the 20% floor; offline earnings with a zero, negative and over-8-hour gap; buy and sell, including forged arguments; buying a server into the inventory; placing and taking out servers, the match bonus, and the "None in inventory" and "Rack is full" refusals; selling a rack with servers in it (they move to the inventory); the repair rule; and (from v0.4) every upgrade step, run on a stored example save for each shipped save version.
 
@@ -563,7 +564,7 @@ Files are listed in build order. Each entry says which version adds or changes i
 
 *   **Type / Scope**: Server ModuleScript.
 *   **Proposed Changes**:
-    *   **`Net.setup()`**: creates `ReplicatedStorage.Remotes` with `StateUpdate`, `ShopRequest` and `TutorialStep` (v0.4). Chopping and selling wood need no remote (see ForestService).
+    *   **`Net.setup()`**: creates `ReplicatedStorage.Remotes` with `StateUpdate`, `ShopRequest`, `TutorialStep` and `TutorialSkip` (v0.4). Chopping and selling wood need no remote (see ForestService).
     *   **`Net.handle(remoteName, limitPerSecond, handler)`**: connects a handler that:
         *   drops calls over the per-player rate limit (`Log.refuse("<remote>.rate")`)
         *   runs `handler(player, ...)` inside `pcall`
@@ -642,7 +643,7 @@ Files are listed in build order. Each entry says which version adds or changes i
         *   **`"buyExpansion"`** (v0.1 to v0.2): `GetExpansionCost`.
         *   **Return value**: always `(ok, message)`. Each refusal calls `Log.refuse` with its reason.
     *   **Leaderstats**: `Cash` for v0.1 to v0.3, renamed to `Earned` (lifetime earnings) at v0.4.
-    *   **Analytics** (v0.4): `AnalyticsService` economy events for each source (`servers`, `offline`, `wood`) and each sink (purchase).
+    *   **Analytics** (v0.4): `AnalyticsService` economy events for each source (`servers`, batched once a minute; `offline`; `wood`; item sales) and each sink (purchase), through `Analytics.luau`.
     *   **Tutorial hooks** (v0.4): buying the first rack calls `TutorialService.trigger(player, "buyServer")` if the player owns no server; a power refusal calls `"power"`; a no-free-slot refusal on a rack calls `"expand"`; the first time efficiency drops below 1 calls `"heat"`.
 
 #### 13. `src/Server/Services/ForestService.luau` (Create, v0.3)
@@ -672,9 +673,9 @@ Files are listed in build order. Each entry says which version adds or changes i
         1. sets the step's flag
         2. fires `TutorialStep` to the client
         3. logs an `AnalyticsService` funnel step
-    *   **On join**: triggers `chop` if the player owns no racks, no servers and no wood.
-    *   **Step list**: the seven step ids, in order, with their popup text, live in this file (`chop`, `sellWood`, `buyRack`, `buyServer`, `power`, `heat`, `expand`); their triggers are the hooks in `EconomyService` and `ForestService`.
-    *   **`"skip"` from the client** (limit 2 per second): sets `tutorialDone.skipped = true`.
+    *   **On join**: triggers `chop` if the player owns no racks, no servers and no wood, once `player.Presence` is `Connected` (so a phone player watching a pre-roll ad doesn't miss it).
+    *   **Step list**: the eight step ids, in order, with their popup text and what to point at, live in this file (`chop`, `sellWood`, `buyRack`, `buyServer`, `placeServer`, `power`, `heat`, `expand`); their triggers are the hooks in `EconomyService` and `ForestService`.
+    *   **`TutorialSkip` from the client** (limit 2 per second), or `/skiptutorial`: sets `tutorialDone.skipped = true` and tells the client to hide the popup.
 
 #### 15. `src/Server/Services/DebugService.luau` (Create v0.1, commands grow with each version)
 
@@ -774,7 +775,8 @@ Files are listed in build order. Each entry says which version adds or changes i
 *   **Type / Scope**: Client ModuleScript.
 *   **Proposed Changes**:
     *   **On a `TutorialStep` step id**: shows that step's popup text and its arrow or highlight. For `chop` and `expand`, the arrow points at the nearest tree on the player's plot; for `sellWood`, at their stand; for `buyRack` and `buyServer`, the Shop button is highlighted; for `placeServer`, the Inventory button.
-    *   **Closing**: a "Got it" button hides the popup. A "Skip tutorial" button fires `TutorialStep("skip")`.
+    *   **Closing**: a "Got it" button hides the popup text but keeps pointing. A "Skip tutorial" button calls `TutorialSkip`.
+    *   **As built**: the tree and stand get a `Highlight` and a bouncing arrow; the arrow moves to the next tree when one falls. The menu buttons get a pulsing outline.
 
 #### 23. `README.md` (Modify, v0.0, then v0.4)
 
