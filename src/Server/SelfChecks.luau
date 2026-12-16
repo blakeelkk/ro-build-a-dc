@@ -304,7 +304,7 @@ function SelfChecks.run()
 	end)
 
 	check("tutorial: who counts as a new player", function()
-		assert(#TutorialService.STEPS == 8 and TutorialService.STEPS[1].id == "chop", "eight steps, chop first")
+		assert(#TutorialService.STEPS == 9 and TutorialService.STEPS[4].id == "placeRack", "nine steps, placeRack fourth")
 		local data = { wood = 0, items = { gen_diesel = 1, cool_fan = 1 } }
 		assert(TutorialService.isNewPlayer(data), "starting items only")
 		data.wood = 1

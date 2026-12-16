@@ -149,7 +149,28 @@ local function flushIncome(player: Player, state: State)
 	state.unloggedIncome = 0
 end
 
-local function onShopRequest(player: Player, action: any, itemId: any, slot: any, index: any): (boolean, string?)
+local function rootOf(player: Player): BasePart?
+	local character = player.Character
+	return if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+end
+
+-- True if the character is within Config.RackRange of the rack, or the rack doesn't exist
+-- (then Inventory refuses with "No rack there").
+local function nearRack(player: Player, anchorKey: string): boolean
+	local position = PlotService.rackPosition(player, anchorKey)
+	if not position then
+		return true
+	end
+	local root = rootOf(player)
+	return root ~= nil and (root.Position - position).Magnitude <= Config.RackRange
+end
+
+-- ShopRequest(action, itemId, a, b):
+--   "buy" / "sell", itemId
+--   "placeRack", rackId, anchorKey: string, turned: boolean  (standing on your own plot)
+--   "place", serverId, anchorKey: string, startSlot: number  (within RackRange of the rack)
+--   "unplace", nil, anchorKey: string, startSlot: number     (within RackRange of the rack)
+local function onShopRequest(player: Player, action: any, itemId: any, a: any, b: any): (boolean, string?)
 	local state = states[player]
 	if not state then
 		return false, "Still loading"
@@ -158,17 +179,28 @@ local function onShopRequest(player: Player, action: any, itemId: any, slot: any
 	local ok, message
 	if (action == "buy" or action == "sell") and type(itemId) == "string" then
 		ok, message = (if action == "buy" then Inventory.buy else Inventory.sell)(data, itemId)
-	elseif action == "place" and type(itemId) == "string" and type(slot) == "string" then
-		ok, message = Inventory.placeServer(data, itemId, slot)
-	elseif action == "unplace" and type(slot) == "string" and type(index) == "number" then
-		ok, message = Inventory.unplaceServer(data, slot, index)
+	elseif action == "placeRack" and type(itemId) == "string" and type(a) == "string" and type(b) == "boolean" then
+		local root = rootOf(player)
+		if not root or not PlotService.owns(player, root.Position) then
+			return refuse(action, "Stand on your own plot")
+		end
+		ok, message = Inventory.placeRack(data, itemId, a, b)
+	elseif (action == "place" and type(itemId) == "string" or action == "unplace" and itemId == nil) and type(a) == "string" and type(b) == "number" then
+		if not nearRack(player, a) then
+			return refuse(action, "Walk closer to the rack")
+		end
+		if action == "place" then
+			ok, message = Inventory.placeServer(data, itemId, a, b)
+		else
+			ok, message = Inventory.unplaceServer(data, a, b)
+		end
 	else
 		return refuse("bad", "Bad request")
 	end
 	if not ok then
 		if message == "Not enough power" then
 			TutorialService.trigger(player, "power")
-		elseif message == "No free slot" and Config.ItemsById[itemId].category == "Rack" then
+		elseif action == "placeRack" and (message == "Clear the trees first" or message == "Something's already there") then
 			TutorialService.trigger(player, "expand")
 		end
 		return refuse(action, message)
@@ -176,21 +208,39 @@ local function onShopRequest(player: Player, action: any, itemId: any, slot: any
 	local item = Config.ItemsById[itemId]
 	if action == "buy" then
 		Analytics.sink(player, item.cost, data.cash, item.id)
-		if item.category == "Rack" and not owns(data, "Server") then
-			TutorialService.trigger(player, "buyServer")
+		if item.category == "Rack" and #Inventory.rackAnchors(data) == 0 then
+			TutorialService.trigger(player, "placeRack")
 		elseif item.category == "Server" and Config.ComputeStats(data.placements).powerUsed == 0 then -- only placed servers draw power
 			TutorialService.trigger(player, "placeServer")
 		end
 	elseif action == "sell" then
 		Analytics.source(player, item.cost * Config.SellRefund, data.cash, Enum.AnalyticsEconomyTransactionType.Shop, item.id)
+	elseif action == "placeRack" and not owns(data, "Server") then
+		TutorialService.trigger(player, "buyServer")
 	end
 	EconomyService.changed(player)
 	return true, message
 end
 
+-- A rack's "Pick up" prompt, held by the plot's owner (the prompt's range is checked by Roblox).
+local function onPickUp(player: Player, anchorKey: string)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local ok, message = Inventory.pickUpRack(state.data, anchorKey)
+	if not ok then
+		refuse("pickUp", message)
+		return
+	end
+	EconomyService.changed(player)
+	EconomyService.sync(player, message)
+end
+
 function EconomyService.start()
 	stateUpdate = Net.event("StateUpdate")
 	Net.handle("ShopRequest", 10, onShopRequest)
+	PlotService.onPickUp(onPickUp)
 	task.spawn(function()
 		local ticks = 0
 		while true do
