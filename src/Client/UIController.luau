@@ -30,6 +30,10 @@ local lastSignature = ""
 local gui: ScreenGui
 local cashLabel: TextLabel
 local incomeLabel: TextLabel
+local powerLabel: TextLabel
+local powerFill: Frame
+local heatLabel: TextLabel
+local overheatBanner: TextLabel
 local toastLabel: TextLabel
 local shopPanel: Frame
 local shopList: ScrollingFrame
@@ -132,15 +136,6 @@ local function heading(list: ScrollingFrame, text: string, order: number)
 	label(text, UDim2.new(1, -8, 0, 30), list, GOLD, true).LayoutOrder = order
 end
 
-local function matchingRack(tier: number): string
-	for _, item in Config.Items do
-		if item.category == "Rack" and item.tier == tier then
-			return item.name
-		end
-	end
-	return "?"
-end
-
 local function renderShop()
 	clearList(shopList)
 	local order = 0
@@ -156,7 +151,11 @@ local function renderShop()
 			order += 1
 			local detail = if item.category == "Rack"
 				then `Tier {item.tier} · {item.spaces} server spaces`
-				else `Tier {item.tier} · {money(item.income or 0)}/s · +50% in a {matchingRack(item.tier :: number)}`
+				elseif item.category == "Server"
+				then `Tier {item.tier} · {money(item.income or 0)}/s · power {item.powerDraw} · heat {item.heat}`
+				elseif item.category == "Power"
+				then `+{item.powerOutput} power`
+				else `+{item.coolingOutput} cooling`
 			local owned = state.items[item.id] or 0
 			local buttons = row(shopList, item.name, `{detail} · owned {owned}`, order)
 			button(`Buy {money(item.cost)}`, GREEN, UDim2.new(0.6, -3, 1, 0), buttons, function()
@@ -258,6 +257,7 @@ local function panel(title: string): (Frame, ScrollingFrame, Frame)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundColor3 = PANEL,
 		Visible = false,
+		ZIndex = 5, -- above the menu buttons on small screens
 	}, gui)
 	make("UISizeConstraint", { MaxSize = Vector2.new(620, 520) }, frame)
 	label(title, UDim2.new(1, -120, 0, TAP), frame, WHITE, true).Position = UDim2.fromOffset(14, 6)
@@ -311,6 +311,13 @@ local function onState(newState: any)
 	state = newState
 	cashLabel.Text = money(state.cash)
 	incomeLabel.Text = `+{money(state.income)}/s`
+	powerLabel.Text = `Power {state.powerUsed} / {state.powerCap}`
+	powerFill.Size = UDim2.fromScale(if state.powerCap > 0 then math.min(state.powerUsed / state.powerCap, 1) else 0, 1)
+	powerFill.BackgroundColor3 = if state.powerUsed >= state.powerCap then RED else BLUE
+	heatLabel.Text = `Heat {state.heat} / Cooling {state.cooling}`
+	heatLabel.TextColor3 = if state.heat > state.cooling then RED else MUTED
+	overheatBanner.Visible = state.efficiency < 1
+	overheatBanner.Text = `Overheating! Running at {math.floor(state.efficiency * 100)}%. Buy cooling.`
 	if state.offlineEarned then
 		showOfflinePopup(state.offlineEarned, state.offlineSeconds)
 	end
@@ -328,13 +335,31 @@ function UIController.start(remotes: Folder)
 
 	gui = make("ScreenGui", { Name = "DataCenterUI", ResetOnSpawn = false, IgnoreGuiInset = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, Players.LocalPlayer:WaitForChild("PlayerGui"))
 
-	local hud = make("Frame", { Size = UDim2.fromOffset(240, 70), Position = UDim2.new(0.5, 0, 0, 8), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = PANEL }, gui)
+	local hud = make("Frame", { Size = UDim2.fromOffset(240, 126), Position = UDim2.new(0.5, 0, 0, 8), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = PANEL }, gui)
 	cashLabel = label("$0", UDim2.new(1, 0, 0, 40), hud, GOLD, true)
 	cashLabel.TextXAlignment = Enum.TextXAlignment.Center
 	cashLabel.TextSize = 30
 	incomeLabel = label("+$0.0/s", UDim2.new(1, 0, 0, 24), hud, MUTED)
 	incomeLabel.TextXAlignment = Enum.TextXAlignment.Center
 	incomeLabel.Position = UDim2.fromOffset(0, 40)
+	powerLabel = label("Power 0 / 0", UDim2.new(1, -24, 0, 20), hud, MUTED)
+	powerLabel.Position = UDim2.fromOffset(12, 66)
+	powerLabel.TextSize = 15
+	local powerBar = make("Frame", { Size = UDim2.new(1, -24, 0, 6), Position = UDim2.fromOffset(12, 86), BackgroundColor3 = ROW }, hud)
+	powerFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = BLUE }, powerBar)
+	heatLabel = label("Heat 0 / Cooling 0", UDim2.new(1, -24, 0, 20), hud, MUTED)
+	heatLabel.Position = UDim2.fromOffset(12, 98)
+	heatLabel.TextSize = 15
+	overheatBanner = make("TextLabel", {
+		Size = UDim2.fromOffset(360, 36),
+		Position = UDim2.new(0.5, 0, 0, 142),
+		AnchorPoint = Vector2.new(0.5, 0),
+		BackgroundColor3 = RED,
+		TextColor3 = WHITE,
+		Font = Enum.Font.GothamBold,
+		TextSize = 16,
+		Visible = false,
+	}, gui)
 
 	toastLabel = make("TextLabel", {
 		Size = UDim2.fromOffset(320, TAP),
@@ -345,13 +370,13 @@ function UIController.start(remotes: Folder)
 		Font = Enum.Font.GothamBold,
 		TextSize = 18,
 		Visible = false,
-		ZIndex = 5,
+		ZIndex = 6, -- toasts show above panels
 	}, gui)
 
 	local shopBar
 	shopPanel, shopList, shopBar = panel("Shop")
-	for _, tab in { { "Rack", "Racks" }, { "Server", "Servers" } } do
-		button(tab[2], BLUE, UDim2.fromOffset(100, TAP), shopBar, function()
+	for _, tab in { { "Rack", "Racks" }, { "Server", "Servers" }, { "Power", "Power" }, { "Cooling", "Cooling" } } do
+		button(tab[2], BLUE, UDim2.fromOffset(90, TAP), shopBar, function()
 			shopTab = tab[1]
 			render()
 		end)

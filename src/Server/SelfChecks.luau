@@ -107,8 +107,6 @@ function SelfChecks.run()
 		assert(message == "Unknown item", "unknown id")
 		ok, message = Inventory.buy(data, 5 :: any)
 		assert(message == "Unknown item", "wrong argument type")
-		ok, message = Inventory.buy(data, "gen_diesel")
-		assert(message == "Unknown item", "power isn't sold until v0.2")
 		ok, message = Inventory.sell(data, "srv_basic")
 		assert(message == "None owned", "sell at count 0")
 		assert(Inventory.buy(data, "srv_basic"), "buy a server")
@@ -130,7 +128,7 @@ function SelfChecks.run()
 	end)
 
 	check("servers: placing, the match bonus, taking out and selling", function()
-		local data = { cash = 1000, items = {}, placements = {}, expansions = 0 }
+		local data = { cash = 1000, items = { gen_gas = 1 }, placements = { p1 = "gen_gas" }, expansions = 0 } -- 400 power
 		assert(Inventory.buy(data, "rack_frame"), "buy rack") -- r1: tier 1, 2 spaces
 		for _ = 1, 3 do
 			assert(Inventory.buy(data, "srv_basic"), "buy server")
@@ -167,12 +165,13 @@ function SelfChecks.run()
 
 	check("repair: racks and the servers in them", function()
 		local data = {
-			items = { rack_frame = 1, rack_small = 1, srv_basic = 1, srv_blade = 1 },
+			items = { rack_frame = 1, rack_small = 1, srv_basic = 1, srv_blade = 1, gen_gas = 1 },
 			expansions = 0,
 			placements = {
 				r1 = { rack = "rack_frame", servers = { "srv_basic", "srv_basic", "srv_gpu", "junk" } },
 				r40 = { rack = "rack_frame", servers = {} }, -- a slot the player doesn't have
 				r3 = "gen_diesel", -- the wrong kind of slot
+				p1 = "gen_gas",
 			},
 		}
 		Inventory.repair(data)
@@ -181,6 +180,48 @@ function SelfChecks.run()
 		assert(data.placements.r40 == nil and data.placements.r3 == nil, "bad slots cleared")
 		assert(data.placements.r2 and data.placements.r2.rack == "rack_small", "unplaced rack placed")
 		assert(Inventory.unplaced(data).srv_blade == 1, "servers are never placed by repair")
+	end)
+
+	check("power: placing, the 12 limit, and selling a needed generator", function()
+		-- A new player: one Diesel Generator (5 power) and one Box Fan
+		local data = { cash = 1e6, items = {}, placements = {}, expansions = 0 }
+		Inventory.setupNewPlayer(data)
+		data.cash = 1e6
+		assert(Inventory.buy(data, "rack_dense"), "buy rack") -- r1: 6 spaces
+		for _ = 1, 6 do
+			assert(Inventory.buy(data, "srv_basic"), "buy server")
+		end
+		for _ = 1, 5 do
+			assert(Inventory.placeServer(data, "srv_basic", "r1"), "5 power runs 5 Basic Servers")
+		end
+		local _, message = Inventory.placeServer(data, "srv_basic", "r1")
+		assert(message == "Not enough power", "not enough power")
+		_, message = Inventory.sell(data, "gen_diesel")
+		assert(message == "Servers need this power", "selling a needed generator")
+		assert(Inventory.buy(data, "gen_diesel") and data.placements.p2 == "gen_diesel", "second generator on the wall")
+		assert(Inventory.placeServer(data, "srv_basic", "r1"), "placing with the new power")
+		assert(Inventory.sell(data, "cool_fan"), "cooling can always be sold")
+
+		for _ = 3, Config.MaxPerSupportCategory do
+			assert(Inventory.buy(data, "gen_diesel"), "fill generator slots")
+		end
+		_, message = Inventory.buy(data, "gen_solar")
+		assert(message == "Limit reached", "12 generators at most")
+	end)
+
+	check("repair: servers beyond the power are taken out", function()
+		local data = {
+			items = { gen_diesel = 1, rack_frame = 2, srv_basic = 2, srv_blade = 1 },
+			expansions = 0,
+			placements = {
+				p1 = "gen_diesel", -- 5 power
+				r1 = { rack = "rack_frame", servers = { "srv_basic", "srv_basic" } }, -- 2 draw
+				r2 = { rack = "rack_frame", servers = { "srv_blade" } }, -- 5 draw: 7 in all
+			},
+		}
+		Inventory.repair(data)
+		assert(#data.placements.r2.servers == 0 and #data.placements.r1.servers == 2, "highest rack emptied first")
+		assert(Inventory.unplaced(data).srv_blade == 1, "taken out to the inventory")
 	end)
 
 	Log.info("SelfChecks", "all passed")
