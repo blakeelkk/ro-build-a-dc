@@ -27,14 +27,24 @@ function Inventory.slotsFor(category: string): { string }
 	return slots
 end
 
--- The rack slot keys the player has, in order: r1..rN, N = 8 + 8 per bought expansion.
+-- The rack slot keys the player has, lowest first: one per cleared tile ("x,y").
 function Inventory.rackSlots(data: any): { string }
-	local expansions = math.clamp(tonumber(data.expansions) or 0, 0, Config.MaxExpansions)
 	local slots = {}
-	for i = 1, Config.BaseRackSlots + Config.SlotsPerExpansion * expansions do
-		slots[i] = "r" .. i
+	for _, key in Config.TileKeys do
+		if data.clearedTiles[key] then
+			table.insert(slots, key)
+		end
 	end
 	return slots
+end
+
+-- Clears a tile, opening its rack slot. False if it isn't a tile or is already clear.
+function Inventory.clearTile(data: any, key: string): boolean
+	if not Config.TileXY(key) or data.clearedTiles[key] then
+		return false
+	end
+	data.clearedTiles[key] = true
+	return true
 end
 
 -- Every slot the player has, wall slots first, each list lowest first.
@@ -202,13 +212,18 @@ function Inventory.buy(data: any, id: string): (boolean, string)
 	if not item or not Config.ShopCategories[item.category] then
 		return false, "Unknown item"
 	end
+	if item.category == "Tool" and Config.ItemsById[data.tool].cost >= item.cost then
+		return false, "You already have this axe or a better one"
+	end
 	if data.cash < item.cost then
 		return false, "Not enough cash"
 	end
 	if WALL_PREFIX[item.category] and Inventory.categoryCount(data, item.category) >= Config.MaxPerSupportCategory then
 		return false, "Limit reached"
 	end
-	if item.category == "Server" then
+	if item.category == "Tool" then
+		data.tool = id
+	elseif item.category == "Server" then
 		data.items[id] = (data.items[id] or 0) + 1
 	elseif not Inventory.addItem(data, id) then
 		return false, "No free slot"
@@ -222,6 +237,9 @@ function Inventory.sell(data: any, id: string): (boolean, string)
 	local item = Config.ItemsById[id]
 	if not item or not Config.ShopCategories[item.category] then
 		return false, "Unknown item"
+	end
+	if item.category == "Tool" then
+		return false, "Axes can't be sold"
 	end
 	if (data.items[id] or 0) < 1 then
 		return false, "None owned"
@@ -240,19 +258,15 @@ function Inventory.sell(data: any, id: string): (boolean, string)
 	return true, `Sold {item.name}`
 end
 
--- Buys 8 more rack slots (v0.1 to v0.2 only).
-function Inventory.buyExpansion(data: any): (boolean, string)
-	local owned = data.expansions or 0
-	if owned >= Config.MaxExpansions then
-		return false, "Limit reached"
+-- Sells all held wood at Config.WoodValue each. The range check is the caller's.
+function Inventory.sellWood(data: any): (boolean, string)
+	if data.wood <= 0 then
+		return false, "No wood to sell"
 	end
-	local cost = Config.GetExpansionCost(owned)
-	if data.cash < cost then
-		return false, "Not enough cash"
-	end
-	data.cash -= cost
-	data.expansions = owned + 1
-	return true, "Bought floor space"
+	local amount = data.wood * Config.WoodValue
+	data.wood = 0
+	data.cash += amount
+	return true, `Sold wood for ${amount}`
 end
 
 -- Gives a brand-new player their starting cash and items. Called once per player (review C9).
@@ -273,6 +287,24 @@ end
 -- Servers are never placed by repair: a server with no space stays in the inventory.
 function Inventory.repair(data: any): { string }
 	local fixes = {}
+	-- 0. Forest fields: the starting clearing is always open, and the axe must be a real tool
+	for _, key in Config.StartingTiles do
+		if not data.clearedTiles[key] then
+			data.clearedTiles[key] = true
+			table.insert(fixes, `opened starting tile {key}`)
+		end
+	end
+	for key in data.clearedTiles do
+		if not Config.TileXY(key) then
+			data.clearedTiles[key] = nil
+			table.insert(fixes, `removed unknown tile {tostring(key)}`)
+		end
+	end
+	local tool = Config.ItemsById[data.tool]
+	if not tool or tool.category ~= "Tool" then
+		table.insert(fixes, `replaced tool {tostring(data.tool)}`)
+		data.tool = Config.StartingTool
+	end
 	local slotCategory: { [string]: string } = {}
 	for category in WALL_PREFIX do
 		for _, slot in Inventory.slotsFor(category) do

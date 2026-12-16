@@ -5,6 +5,7 @@ Saves from v0.1 to v0.3 live in `DataCenter_test` and are wiped before v0.4, whi
 
 | Tag | Place version | Save version | Change |
 | --- | --- | --- | --- |
+| v0.3 | not yet published | 1 | Forest: $0 start, 7 × 7 tile grid with trees by ring, one rack per cleared tile (floor space removed), Hand Axe / Steel Axe / Chainsaw, wood sold at a stand on each plot, hit sound, chips, tree fall and "tile cleared" pop; wood count in the HUD and an Axes shop tab. |
 | v0.2 | not yet published | 1 | Power and heat: generator and cooling shop tabs (12 of each at most), placing needs spare power, a needed generator can't be sold, overheating slows income (20% floor) and turns server panels red, HUD power bar, heat and overheat banner; repair takes out servers beyond the power. |
 | v0.1 | not yet published | 1 | Core loop: buy racks and servers, place servers in racks (1.5× when tiers match), income per second, floor space, offline earnings at 20% for up to 8 hours, HUD, shop and inventory UI, Studio debug commands. |
 | v0.0 | not published | 1 | Foundations: saving with ProfileStore, 6 plots, request rate limits, logging, self-checks. |

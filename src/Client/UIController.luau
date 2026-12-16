@@ -33,6 +33,7 @@ local incomeLabel: TextLabel
 local powerLabel: TextLabel
 local powerFill: Frame
 local heatLabel: TextLabel
+local woodLabel: TextLabel
 local overheatBanner: TextLabel
 local toastLabel: TextLabel
 local shopPanel: Frame
@@ -139,15 +140,22 @@ end
 local function renderShop()
 	clearList(shopList)
 	local order = 0
-	if shopTab == "Rack" then
-		local cost = state.expansionCost
-		local buttons = row(shopList, "Floor space", `{state.rackSlots} rack slots`, order)
-		button(if cost then `+8 slots {money(cost)}` else "Max", BLUE, UDim2.new(1, 0, 1, 0), buttons, function()
-			request("buyExpansion")
-		end)
-	end
 	for _, item in Config.Items do
-		if item.category == shopTab then
+		if item.category == shopTab and shopTab == "Tool" then
+			-- Axes: buy once, never sold. The best one owned is the one in hand.
+			order += 1
+			local current = Config.ItemsById[state.tool]
+			local buttons = row(shopList, item.name, `{item.damage} damage per hit · every {item.cooldown}s`, order)
+			if item.id == state.tool then
+				button("Equipped", SLATE, UDim2.new(1, 0, 1, 0), buttons, function() end)
+			elseif item.cost <= current.cost then
+				button("Owned", SLATE, UDim2.new(1, 0, 1, 0), buttons, function() end)
+			else
+				button(`Buy {money(item.cost)}`, GREEN, UDim2.new(1, 0, 1, 0), buttons, function()
+					request("buy", item.id)
+				end)
+			end
+		elseif item.category == shopTab then
 			order += 1
 			local detail = if item.category == "Rack"
 				then `Tier {item.tier} · {item.spaces} server spaces`
@@ -316,13 +324,17 @@ local function onState(newState: any)
 	powerFill.BackgroundColor3 = if state.powerUsed >= state.powerCap then RED else BLUE
 	heatLabel.Text = `Heat {state.heat} / Cooling {state.cooling}`
 	heatLabel.TextColor3 = if state.heat > state.cooling then RED else MUTED
+	woodLabel.Text = `Wood {state.wood} · sell at your stand for {money(state.wood * Config.WoodValue)}`
+	if state.message then
+		toast(state.message)
+	end
 	overheatBanner.Visible = state.efficiency < 1
 	overheatBanner.Text = `Overheating! Running at {math.floor(state.efficiency * 100)}%. Buy cooling.`
 	if state.offlineEarned then
 		showOfflinePopup(state.offlineEarned, state.offlineSeconds)
 	end
 	-- Rebuild the lists only when what is owned changes, so a button isn't replaced mid-tap.
-	local signature = HttpService:JSONEncode({ state.items, state.racks, state.rackSlots })
+	local signature = HttpService:JSONEncode({ state.items, state.racks, state.rackSlots, state.tool })
 	if signature ~= lastSignature then
 		lastSignature = signature
 		render()
@@ -335,7 +347,7 @@ function UIController.start(remotes: Folder)
 
 	gui = make("ScreenGui", { Name = "DataCenterUI", ResetOnSpawn = false, IgnoreGuiInset = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, Players.LocalPlayer:WaitForChild("PlayerGui"))
 
-	local hud = make("Frame", { Size = UDim2.fromOffset(240, 126), Position = UDim2.new(0.5, 0, 0, 8), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = PANEL }, gui)
+	local hud = make("Frame", { Size = UDim2.fromOffset(280, 148), Position = UDim2.new(0.5, 0, 0, 8), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = PANEL }, gui)
 	cashLabel = label("$0", UDim2.new(1, 0, 0, 40), hud, GOLD, true)
 	cashLabel.TextXAlignment = Enum.TextXAlignment.Center
 	cashLabel.TextSize = 30
@@ -350,9 +362,12 @@ function UIController.start(remotes: Folder)
 	heatLabel = label("Heat 0 / Cooling 0", UDim2.new(1, -24, 0, 20), hud, MUTED)
 	heatLabel.Position = UDim2.fromOffset(12, 98)
 	heatLabel.TextSize = 15
+	woodLabel = label("Wood 0", UDim2.new(1, -24, 0, 20), hud, Color3.fromRGB(215, 170, 110))
+	woodLabel.Position = UDim2.fromOffset(12, 120)
+	woodLabel.TextSize = 15
 	overheatBanner = make("TextLabel", {
 		Size = UDim2.fromOffset(360, 36),
-		Position = UDim2.new(0.5, 0, 0, 142),
+		Position = UDim2.new(0.5, 0, 0, 164),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundColor3 = RED,
 		TextColor3 = WHITE,
@@ -375,8 +390,8 @@ function UIController.start(remotes: Folder)
 
 	local shopBar
 	shopPanel, shopList, shopBar = panel("Shop")
-	for _, tab in { { "Rack", "Racks" }, { "Server", "Servers" }, { "Power", "Power" }, { "Cooling", "Cooling" } } do
-		button(tab[2], BLUE, UDim2.fromOffset(90, TAP), shopBar, function()
+	for _, tab in { { "Rack", "Racks" }, { "Server", "Servers" }, { "Power", "Power" }, { "Cooling", "Cooling" }, { "Tool", "Axes" } } do
+		button(tab[2], BLUE, UDim2.fromOffset(84, TAP), shopBar, function()
 			shopTab = tab[1]
 			render()
 		end)
