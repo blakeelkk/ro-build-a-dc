@@ -1,1 +1,42 @@
-print('Hello world, from server!')
+--!strict
+-- Main: boots the server in order (logging, remotes, Studio self-checks, plots),
+-- then handles players joining and leaving. Services never require Main or each
+-- other upward; Main passes the save to each service that needs it (review C16).
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Log = require(script.Parent.Log)
+local Net = require(script.Parent.Net)
+local DataService = require(script.Parent.Services.DataService)
+local PlotService = require(script.Parent.Services.PlotService)
+
+Log.start()
+Net.setup()
+if RunService:IsStudio() then
+	require(script.Parent.SelfChecks).run()
+end
+PlotService.init()
+
+local function onPlayerAdded(player: Player)
+	-- Claim a plot first, so a full server kicks before loading any data (review C7).
+	if not PlotService.claim(player) then
+		return
+	end
+	local data = DataService.load(player)
+	if not data then
+		PlotService.release(player) -- kicked, or left while loading
+		return
+	end
+	PlotService.join(player, data)
+	Log.info("Main", "player joined", { user = player.UserId })
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+Players.PlayerRemoving:Connect(function(player)
+	PlotService.release(player)
+	DataService.release(player)
+end)
+for _, player in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, player)
+end

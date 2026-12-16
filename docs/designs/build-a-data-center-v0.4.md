@@ -65,9 +65,8 @@ The proposed solution: a Foundations step (v0.0) that settles the save layout, p
 
 ## Open Questions
 
-*   **ProfileStore on Wally**: the package name and whether it is published on the Wally index the repo uses are unverified. If it isn't, its source is copied into the repo. Settled in v0.0.
-*   **Argon and missing folders**: whether a sync fails when the project file names a `Packages` folder that doesn't exist yet is unverified. Settled in v0.0 by running `wally install` before the first sync.
-*   **Reading a save without locking it**: the load order's version check needs ProfileStore to read a save without starting a session (believed to be `ProfileStore:GetAsync`). Unverified; if it doesn't exist, the check runs on the loaded data and the session is ended without saving.
+*   **ProfileStore on Wally** (settled in v0.0): `lm-loleris/profilestore@1.0.3`, published by its author, realm `server`. The names used here (`New`, `StartSessionAsync` with a `Cancel` option, `Reconcile`, `AddUserId`, `OnSessionEnd`, `EndSession`, `DataStoreState`) were checked against the installed package. Its bundled test script is not synced, because the package's own project file maps only the module.
+*   **Argon and missing folders** (settled in v0.0): Wally creates no `Packages` folder when there are no shared dependencies, so that mapping was removed.
 *   **Upgrading a rack**: racks are placed automatically and new servers go into the lowest rack with room. A player who buys a better rack has no way to move servers into it except selling them (50% back) and buying again. Watch for this in the v0.1 and v0.2 playtests; a "move servers to best racks" action can be added if it hurts.
 *   **Rack and server balance**: the rack tiers and the split of the design doc's rack prices between racks and servers are new. The starting values in config are guesses for the v0.1 and v0.2 playtests.
 
@@ -119,11 +118,9 @@ The project file maps the repo folders into the game like this (new mappings in 
 | Repo folder | Game location | Holds |
 | --- | --- | --- |
 | `src/Shared` | `ReplicatedStorage` | `DataCenterConfig` (balance numbers and shared maths) |
-| `Packages` | `ReplicatedStorage.Packages` | Shared Wally packages (none yet) |
-| `src/Server` | `ServerScriptService` | `Main` script, services, logging, self-checks |
+| `src/Server` | `ServerScriptService` | `Main` script, services, `Inventory`, logging, self-checks |
 | `ServerPackages` | `ServerScriptService.ServerPackages` | ProfileStore (server only, never sent to clients) |
 | `src/Client` | `StarterPlayer.StarterPlayerScripts` | Client `Main` script, UI and tutorial controllers |
-| **`assets`** | **`ServerStorage`** | Committed model files when real art replaces placeholders (empty in v0.0 to v0.4) |
 
 ### Components
 
@@ -190,8 +187,8 @@ Switching from `DataCenter_test` to `DataCenter_live` at v0.4 is the planned wip
 | `version` | number | v0.0 | Save layout version. 1 until v0.4; v0.4 publishes as 1 in the new store. |
 | `cash` | number | v0.0 | Starts at `Config.StartingCash`: $40 in v0.1 to v0.2 (enough for an Open Frame Rack and a Basic Server), $0 from v0.3. |
 | `lifetimeEarned` | number | v0.0 | All-time total, never reset (prestige in v0.6 doesn't reset it). Includes offline earnings. Shown on the leaderboard. |
-| `lastSeen` | number | v0.0 | Server time (`os.time()`) at the last save. 0 for a new player (no offline earnings). |
-| `items` | map item id → count | v0.0 | How many of each rack, server, generator and cooling unit the player owns, placed or not. Owned items that aren't in `placements` are the player's inventory. A count that drops to zero stays as `0`, never removed, so `Reconcile` can't put the free starting items back. |
+| `lastSeen` | number | v0.0 | Server time (`os.time()`) when the player was last seen. 0 means a new player: they get their starting cash and items, and `lastSeen` is set straight away so a crash can't give them twice. Updated on leave, and from v0.1 every second, so a crash doesn't leave it stale. |
+| `items` | map item id → count | v0.0 | How many of each rack, server, generator and cooling unit the player owns, placed or not. Owned items that aren't in `placements` are the player's inventory. The template's `items` is empty; starting items are given once, to new players only (`Inventory.setupNewPlayer`), so `Reconcile` can never hand them back. |
 | `placements` | map slot key → contents | v0.0 | What sits in each slot. Keys are strings. A rack slot holds `{ rack = "rack_small", servers = { "srv_basic", "srv_basic" } }` (servers listed in order, no gaps). A generator or cooling slot holds the item id. Only placed items earn, draw or give power, make heat or cool. |
 | `expansions` | number | v0.1 | Bought floor space (v0.1 to v0.2 only). Removed from the template at v0.3; old tester saves keep a harmless leftover key until the v0.4 wipe. |
 | `clearedTiles` | map `"x,y"` → true | v0.3 | Tiles cleared of trees. |
@@ -203,13 +200,15 @@ Prestige, skill points and skills are added in v0.6 and v0.7 through upgrade ste
 
 **Load order (every join):**
 
-1.  Read the player's save without locking it, and check `version`. If it is higher than the version this server's code knows, don't start a session; kick the player with "The game is updating, please rejoin." This stops an old server from saving over a newer save during an update.
-2.  Start the ProfileStore session (this locks the save so no other server can write it). If it fails, kick with "Couldn't load your data, please rejoin." In Studio, warn and play with unsaved data instead.
-3.  Run each upgrade step from the save's `version` up to the current one, in order. Each step is a function that changes the table and sets `version` to its own number. A step that has shipped is never edited; a fix is a new step.
-4.  Call `Reconcile` to add any template key the save is missing.
-5.  Repair: compare `items` and `placements` (see below).
-6.  Pay offline earnings (see Economy).
-7.  Build the player's plot from the save.
+1.  Claim a plot, so a full server kicks before any data loads.
+2.  Start the ProfileStore session (this locks the save so no other server can write it). It is cancelled if the player leaves meanwhile. If it fails, kick with "Couldn't load your data, please rejoin." In Studio, warn and play with unsaved data instead.
+3.  Check `version` under the lock. If it is higher than the version this server's code knows, end the session without changing the save and kick with "The game is updating, please rejoin." This stops an old server from changing a newer save during an update.
+4.  Run each upgrade step from the save's `version` up to the current one, in order. Each step is a function that changes the table and sets `version` to its own number. A step that has shipped is never edited; a fix is a new step.
+5.  Call `Reconcile` to add any template key the save is missing.
+6.  New player (`lastSeen` is 0): give starting cash and items.
+7.  Repair: compare `items` and `placements` (see below).
+8.  Pay offline earnings (see Economy).
+9.  Build the player's plot from the save and put their character on it.
 
 **Repair rule for `items` and `placements`:** counts in `items` win.
 
@@ -467,8 +466,8 @@ Every handler runs inside `pcall`; an error is logged with the player's UserId a
 
 ## Non-Functional Requirements
 
-*   **Security.** Every request is checked on the server (Technical Plan, rule 1). Debug commands work in live servers only for the place owner (`game.CreatorId`) and UserIds on the allowlist, and every use is logged. ProfileStore sits in `ServerPackages`, so clients never receive it.
-*   **Data safety.** No save is written after a failed load. No server saves a save whose version is newer than its own code. Shipped upgrade steps are never edited. Item counts that drop to zero stay in the save as `0`.
+*   **Security.** Every request is checked on the server (Technical Plan, rule 1). Debug commands work in Studio only, through v0.4, and every use is logged. ProfileStore sits in `ServerPackages`, so clients never receive it.
+*   **Data safety.** No save is written after a failed load. No server changes a save whose version is newer than its own code. Shipped upgrade steps are never edited. Starting items are given once, to new players only.
 *   **Performance.** At most 6 players per server. One income tick per second across all players. `StateUpdate` once a second per player. Part budget per plot: one part per tree, rack, generator, cooling unit and stand; cleared ground built one row of tiles at a time.
 *   **Mobile.** All UI uses scale-based sizes plus a `UIScale`. Tap targets are at least 44 px on a small-phone screen. The HUD stays clear of the Roblox top bar.
 *   **Rollout and rollback.**
@@ -491,38 +490,34 @@ Every handler runs inside `pcall`; an error is logged with the player's UserId a
 
 ## Detailed Implementation Plan
 
-Files are listed in build order. Each entry says which version adds or changes it. Names of ProfileStore functions (`ProfileStore.New`, `StartSessionAsync`, `GetAsync`, `Reconcile`, `EndSession`, `OnSessionEnd`) come from memory. Task 0.0-T2 confirms them against the installed package before any other code uses them.
+Files are listed in build order. Each entry says which version adds or changes it. ProfileStore function names were checked against the installed package (version 1.0.3) in v0.0.
 
 ### Target Files to Create/Modify
 
 #### 1. `wally.toml` (Modify, v0.0)
 
 *   **Type / Scope**: Package manifest.
-*   **Proposed Changes**: Add ProfileStore under `[server-dependencies]` so it installs into `ServerPackages`. If ProfileStore isn't on the Wally index, leave this file unchanged and use file 3b instead.
+*   **Proposed Changes**: Add `ProfileStore = "lm-loleris/profilestore@1.0.3"` under `[server-dependencies]` so it installs into `ServerPackages`. Wally itself is pinned in `rokit.toml` (`UpliftGames/wally@0.3.2`); `rokit install` sets it up.
 
 #### 2. `wally.lock` (Create, v0.0)
 
 *   **Type / Scope**: Package lockfile, produced by `wally install`.
-*   **Proposed Changes**: Commit it, so every clone installs the same ProfileStore version. Commit `86c8f4c` says it is tracked, but the file isn't in the repo.
+*   **Proposed Changes**: Commit it, so every clone installs the same ProfileStore version.
 
 #### 3. `default.project.json` (Modify, v0.0)
 
 *   **Type / Scope**: Rojo/Argon project file.
 *   **Proposed Changes**:
-    *   Add `"ServerStorage": { "$path": "assets" }`.
-    *   Add a `Workspace` entry with `"$properties": { "StreamingEnabled": true }`.
-    *   Keep the existing mappings.
-    *   Run `wally install` before the first sync, so the `Packages` and `ServerPackages` folders exist.
+    *   Remove the `ReplicatedStorage.Packages` mapping: there are no shared packages, and Wally doesn't create the folder.
+    *   Keep `ServerScriptService.ServerPackages`. Run `wally install` before the first sync so it exists.
+    *   No `assets` mapping until something needs it (review C19).
 
-#### 3b. `src/Server/ProfileStore.luau` (Create, v0.0, only if ProfileStore isn't on Wally)
+#### 4. `src/Server/Inventory.luau` (Create v0.0, grows in v0.1 and v0.3)
 
-*   **Type / Scope**: Copied package source.
-*   **Proposed Changes**: ProfileStore's single module file, unchanged, with a top comment naming its source URL and version. Services then require it from `ServerScriptService.ProfileStore` instead of `ServerScriptService.ServerPackages.ProfileStore`. The require path lives in one place, `DataService`.
-
-#### 4. `assets/.gitkeep` (Create, v0.0)
-
-*   **Type / Scope**: Empty placeholder.
-*   **Proposed Changes**: Makes the `assets` folder exist so the `ServerStorage` mapping syncs. It stays empty in v0.0 to v0.4.
+*   **Type / Scope**: Server ModuleScript with no players, parts or yields.
+*   **Proposed Changes**: Every change to owned items as plain functions on a save table, so `SelfChecks` can run them on fake saves (review C1). Services call it, then update parts.
+    *   v0.0: `slotsFor(category)` (wall slots `p1`–`p12`, `c1`–`c12`), `placedCount`, `unplaced` (the inventory), `setupNewPlayer`, and `repair` for wall items.
+    *   v0.1: buy, sell, place and take out, rack slots, and the server part of `repair`. These move here from the `PlotService` functions listed under file 11.
 
 #### 5. `src/Shared/Hello.luau` (Delete, v0.0)
 
@@ -588,24 +583,22 @@ Files are listed in build order. Each entry says which version adds or changes i
 *   **Type / Scope**: Server ModuleScript.
 *   **Proposed Changes**:
     *   **Store name**: `Config.DataStoreName`, plus `"_Studio"` when `RunService:IsStudio()`. The template is the save layout from the Technical Plan: `wood` and `tool` from v0.3, `tutorialDone` from v0.4.
-    *   **`DataService.load(player)`** follows the load order in the Technical Plan:
-        1. Check the version with `GetAsync`.
-        2. Start the session.
-        3. Run the upgrade steps from `Migrations`.
-        4. `Reconcile`.
-        5. Return the profile.
+    *   **`DataService.load(player) -> SaveData?`** follows the load order in the Technical Plan: start the session (cancelled if the player leaves), check the version, run the upgrade steps from `Migrations`, `Reconcile`, `AddUserId`, new-player setup, repair. Returns nil if the player was kicked or left; Main then stops the join steps.
     *   **If the load fails or the save is too new**, kick with the matching message. In Studio, it warns and returns an unsaved table built from the template instead.
     *   **When ProfileStore falls back to its offline mock store in Studio**, log a loud warning.
     *   **`OnSessionEnd`** (another server took the session) kicks the player with "Your data was opened on another server."
-    *   **`DataService.get(player)`** returns `profile.Data`, or nil if not loaded.
-    *   **`DataService.release(player)`** sets `lastSeen = os.time()` and ends the session.
+    *   **`DataService.get(player)`** returns the save table, or nil if not loaded.
+    *   **`DataService.upgrade(data, steps)`** runs the steps newer than `data.version`, in order. Separate so `SelfChecks` can run it on fake steps.
+    *   **`DataService.release(player)`** sets `lastSeen = os.time()` and ends the session. Safe for a player whose load never finished.
     *   **Logging**: every upgrade step run and every failure is logged.
 
 #### 11. `src/Server/Services/PlotService.luau` (Create v0.0, changed in v0.1, v0.2, v0.3, v0.4)
 
 *   **Type / Scope**: Server ModuleScript.
 *   **Proposed Changes**:
-    *   **`claim(player)` / `release(player)`**: assigns and frees one of the `Config.PlotOrigins`. When none is free, kicks with "This server is full."
+    *   **`init()`**: builds `Workspace.Plots`: one `Plot<n>` model per origin, with a floor part, an `Items` folder and an `OwnerUserId` attribute (0 when free); plus a ground part under and between the plots unless the place has a `Baseplate`. Origins are a 3 × 2 grid, 100 studs apart, each plot 84 studs square (review C3).
+    *   **`claim(player)` / `release(player)`**: assigns and frees one of the `Config.PlotOrigins`. When none is free, kicks with "This server is full." `release` is safe to call twice.
+    *   **`join(player, data)`**: builds the plot and moves the character to the plot's spawn point (front middle), now and on every `CharacterAdded` (review C3).
     *   **`owns(player, position)`**: true if the position is inside the player's plot bounds.
     *   **`slotsFor(player, category)`**: the ordered list of open slot keys for a category.
         *   Racks, v0.1 to v0.2: `"r1"` to `"rN"`, where N = 8 + 8 × `expansions`.
@@ -684,12 +677,12 @@ Files are listed in build order. Each entry says which version adds or changes i
     *   **Step list**: the seven step ids, in order, with their popup text, live in this file (`chop`, `sellWood`, `buyRack`, `buyServer`, `power`, `heat`, `expand`); their triggers are the hooks in `EconomyService` and `ForestService`.
     *   **`"skip"` from the client** (limit 2 per second): sets `tutorialDone.skipped = true`.
 
-#### 15. `src/Server/Services/DebugService.luau` (Create, v0.0, commands grow with each version)
+#### 15. `src/Server/Services/DebugService.luau` (Create v0.1, commands grow with each version)
 
 *   **Type / Scope**: Server ModuleScript.
 *   **Proposed Changes**:
     *   **Commands**: `TextChatCommand`s for `/givecash n`, `/loadsave name` (loads a fixture from file 18 into the player's save), `/resetplot`, and `/skiptutorial` (v0.4).
-    *   **Who can use them**: everyone in Studio. In live servers, only `game.CreatorId` and the UserIds in a local `ALLOWLIST` table.
+    *   **Who can use them**: Studio only, through v0.4 (review C21). In a live server they would write into `DataCenter_live` and the leaderboard. Moved to v0.1, the first version with cash to give.
     *   **Logging**: every use is logged.
 
 #### 16. `src/Server/SelfChecks.luau` (Create, v0.0, grows with each version)
@@ -697,11 +690,14 @@ Files are listed in build order. Each entry says which version adds or changes i
 *   **Type / Scope**: Server ModuleScript, run only in Studio.
 *   **Proposed Changes**:
     *   **`SelfChecks.run()`** runs each check with `assert`. The first failure raises an error naming the check. Checks:
-        *   config asserts
-        *   `ComputeStats` totals
-        *   efficiency and its 20% floor (v0.2)
-        *   offline earnings with gaps of 0 s, −100 s, 3 h and 3 days
-        *   buy and sell on a fake save table:
+        *   (v0.0) config asserts, on load
+        *   (v0.0) `ComputeStats` totals, counting only placed items, with the match bonus
+        *   (v0.0) efficiency and its 20% floor
+        *   (v0.0) offline earnings with gaps of 0 s, −100 s, 3 h and 3 days
+        *   (v0.0) new-player setup, and repair of wall items, including 13 generators for 12 slots
+        *   (v0.0) upgrade steps run in order, only newer ones
+        *   (v0.0) the rate limit
+        *   (v0.1) buy and sell on a fake save table:
             *   not enough cash
             *   unknown id
             *   wrong argument type
@@ -726,16 +722,17 @@ Files are listed in build order. Each entry says which version adds or changes i
 *   **Proposed Changes**:
     *   **Remove**: the hello-world print.
     *   **On startup, in order**:
-        1. `Net.setup()`
-        2. In Studio, `SelfChecks.run()`
-        3. Start each service
+        1. `Log.start()`
+        2. `Net.setup()`
+        3. In Studio, `SelfChecks.run()`
+        4. `PlotService.init()`
+    *   **Service shape** (review C16): services never require `Main` or each other upward. `Inventory`, `Log` and `DataCenterConfig` are leaf modules. `Main` passes the save table to each service's `join(player, data)`.
     *   **On `PlayerAdded`**:
-        1. `DataService.load`
-        2. `PlotService.claim`
-        3. `PlotService.repair`
-        4. `EconomyService.join` (offline earnings, leaderstats)
-        5. `PlotService.build`
-        6. `TutorialService.join` (v0.4)
+        1. `PlotService.claim` (stop if the server is full)
+        2. `DataService.load` (repair happens inside; stop and release the plot on nil)
+        3. `EconomyService.join` (v0.1: offline earnings, leaderstats)
+        4. `PlotService.join` (build, move the character)
+        5. `TutorialService.join` (v0.4)
     *   **On `PlayerRemoving`**: `PlotService.release`, then `DataService.release`.
     *   **Players already in game**: handles players who joined before the script ran.
 
@@ -789,7 +786,7 @@ Files are listed in build order. Each entry says which version adds or changes i
 *   **Type / Scope**: Docs.
 *   **Proposed Changes**:
     *   **Setup**:
-        1. Install Wally and Argon.
+        1. Install Argon and Rokit, then run `rokit install` (installs Wally).
         2. Run `wally install`.
         3. Run `argon serve`.
         4. In Studio, publish the place, turn on Studio access to API services, and set the max players to 6.
