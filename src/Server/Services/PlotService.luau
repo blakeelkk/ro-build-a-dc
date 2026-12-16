@@ -97,6 +97,7 @@ local function makePrompt(action: string, objectText: string, key: Enum.KeyCode,
 	prompt.HoldDuration = hold
 	prompt.MaxActivationDistance = Config.RackRange
 	prompt.RequiresLineOfSight = false
+	prompt.Style = Enum.ProximityPromptStyle.Custom -- drawn by the client as a hint above the hotbar, off the rack
 	prompt.Parent = parent
 	return prompt
 end
@@ -124,8 +125,8 @@ end
 -- that shelf's opening (Config.BayCell), so no shelf cuts through it. The body stays as the invisible collider.
 local function buildMeshRack(template: Model, model: Model, rack: any, contents: any, cframe: CFrame, overheated: boolean)
 	local mesh = template:Clone()
-	local turn = if contents.turned == true then math.pi / 2 else 0
-	mesh:PivotTo(cframe * CFrame.Angles(0, math.pi + turn, 0)) -- open front faces +Z, like the slot panels did
+	-- the template's front faces -Z: half a turn faces it +Z (facing 0), then a quarter turn per facing
+	mesh:PivotTo(cframe * CFrame.Angles(0, math.pi + (contents.facing or 0) * math.pi / 2, 0))
 	-- centre by the visible box, not the pivot: imported meshes often keep a pivot off their centre
 	mesh:PivotTo(mesh:GetPivot() + (cframe.Position - mesh:GetBoundingBox().Position))
 	mesh.Parent = model
@@ -213,7 +214,7 @@ end
 -- client; "Pick up" by the server, for the owner only.
 local function buildRack(owner: Player, anchor: string, contents: any, origin: Vector3, parent: Instance, overheated: boolean)
 	local rack = Config.ItemsById[contents.rack]
-	local centre, size = Config.RackModel(contents.rack, anchor, contents.turned == true)
+	local centre, size = Config.RackModel(contents.rack, anchor, contents.facing)
 	if not rack or not centre or not size then
 		return
 	end
@@ -262,6 +263,12 @@ function PlotService.init()
 	plotFolder = Instance.new("Folder")
 	plotFolder.Name = "Plots"
 	plotFolder.Parent = Workspace
+
+	-- Clients draw the placement preview from the rack meshes (ServerStorage isn't replicated).
+	local rackModels = ServerStorage:FindFirstChild("RackModels")
+	if rackModels then
+		rackModels:Clone().Parent = ReplicatedStorage
+	end
 
 	-- Ground under and between the plots, unless the place already has a baseplate.
 	if not Workspace:FindFirstChild("Baseplate") then

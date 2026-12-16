@@ -1,6 +1,8 @@
 --!strict
--- PlacementController: the see-through preview for placing a rack from the inventory.
--- The hovered tile on the player's own plot is the rack's anchor (lowest x, lowest y).
+-- PlacementController: the see-through preview for placing a rack from the inventory: a silhouette of the
+-- rack's own mesh (ReplicatedStorage.RackModels, copied there by PlotService) and a green arrow on the floor
+-- pointing out of its front. Turn steps clockwise through the four facings (Config.ValidFacing), around
+-- the tile under the pointer (see footprintAt). The rack's anchor (lowest x, lowest y) is sent to the server.
 -- Green when every covered tile is cleared and free, red otherwise; the server decides either way.
 -- Inputs go through an InputContext built here, enabled only while the preview is open.
 
@@ -24,11 +26,72 @@ local HALF = Config.PlotSize / 2
 
 local player = Players.LocalPlayer
 local rackId: string? = nil
-local turned = false
+local facing = 0
 local anchor: string? = nil
-local preview: Part
+local lastPoint = Vector2.zero -- the viewport point the preview was last aimed at
+local centreTile: Vector2? = nil -- the footprint's centre, in tile coordinates
+local preview: Model? = nil -- the rack silhouette, rebuilt for each rack
+local arrow: Model
 local bar: Frame
 local context: InputContext
+
+-- Makes every part of a model a see-through, non-colliding ghost.
+local function ghost(model: Model)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+			part.Transparency = 0.5
+			part.Material = Enum.Material.SmoothPlastic
+			if part:IsA("MeshPart") then
+				part.TextureID = ""
+			end
+		end
+	end
+end
+
+-- The rack's mesh as a silhouette, or a plain box when there's no mesh for it.
+local function buildPreview(id: string): Model
+	local models = ReplicatedStorage:FindFirstChild("RackModels")
+	local template = models and models:FindFirstChild(id)
+	local model: Model
+	if template and template:IsA("Model") then
+		model = template:Clone()
+	else
+		local _, size = Config.RackModel(id, "1,1", 0)
+		model = Instance.new("Model")
+		local box = Instance.new("Part")
+		box.Size = size or Vector3.one
+		box.Parent = model
+		model.PrimaryPart = box
+	end
+	model.Name = "RackPreview"
+	ghost(model)
+	return model
+end
+
+-- An arrow lying flat, pointing along -Z from its pivot: a shaft and two head bars, solid and glowing so it
+-- reads from a distance; aimAt colours it like the silhouette.
+local function buildArrow(): Model
+	local model = Instance.new("Model")
+	model.Name = "FacingArrow"
+	local function piece(size: Vector3, at: CFrame)
+		local part = Instance.new("Part")
+		part.Size, part.CFrame = size, at
+		part.Parent = model
+	end
+	piece(Vector3.new(1, 0.3, 4), CFrame.new(0, 0, -2))
+	for _, side in { 1, -1 } do
+		piece(Vector3.new(1, 0.3, 2.6), CFrame.new(0, 0, -4) * CFrame.Angles(0, side * math.pi / 4, 0) * CFrame.new(0, 0, 1.05))
+	end
+	ghost(model)
+	for _, child in model:GetChildren() do
+		local part = child :: BasePart
+		part.Transparency = 0
+		part.Material = Enum.Material.Neon
+	end
+	model.WorldPivot = CFrame.new()
+	return model
+end
 
 local function ownPlot(): Model?
 	local plots = Workspace:FindFirstChild("Plots")
@@ -53,7 +116,29 @@ local function fits(tiles: { string }?): boolean
 	return true
 end
 
--- Moves the preview to the tile under a viewport point (or keeps it if the point misses the floor).
+-- Where a rack's tiles go for the pointer at (u, v), in tiles from the grid's corner, and the facing.
+-- A long rack keeps the tile under the pointer and trails its other tiles behind its front, so each turn
+-- swings it around that tile like a clock hand; a square rack is centred on the pointer and turns in
+-- place. Returns the anchor tile (lowest x, lowest y, may be off the grid) and the footprint's centre
+-- in tile coordinates (tile 1's centre is 1).
+local function footprintAt(id: string, u: number, v: number, turnedTo: number): (number, number, Vector2)
+	local size = Config.ItemsById[id].size :: { number }
+	if size[1] == size[2] then
+		local n = size[1]
+		local x = math.clamp(math.floor(u - n / 2 + 0.5) + 1, 1, Config.GridSize - n + 1)
+		local y = math.clamp(math.floor(v - n / 2 + 0.5) + 1, 1, Config.GridSize - n + 1)
+		return x, y, Vector2.new(x + (n - 1) / 2, y + (n - 1) / 2)
+	end
+	local px = math.clamp(math.floor(u) + 1, 1, Config.GridSize)
+	local py = math.clamp(math.floor(v) + 1, 1, Config.GridSize)
+	local angle = turnedTo * math.pi / 2
+	local trail = math.max(size[1], size[2]) - 1
+	local bx = px - math.round(math.sin(angle)) * trail -- behind the front: facing 0's front is +y (+Z)
+	local by = py - math.round(math.cos(angle)) * trail
+	return math.min(px, bx), math.min(py, by), Vector2.new((px + bx) / 2, (py + by) / 2)
+end
+
+-- Moves the preview under a viewport point (or keeps it if the point misses the floor).
 local function aimAt(viewportPoint: Vector2)
 	local plot = ownPlot()
 	local floor = plot and plot:FindFirstChild("Floor")
@@ -61,6 +146,7 @@ local function aimAt(viewportPoint: Vector2)
 	if not rackId or not floor or not camera then
 		return
 	end
+	lastPoint = viewportPoint
 	local ray = camera:ViewportPointToRay(viewportPoint.X, viewportPoint.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
@@ -68,38 +154,64 @@ local function aimAt(viewportPoint: Vector2)
 	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 500, params)
 	if hit then
 		local origin = (floor :: BasePart).Position
-		local x = math.floor((hit.Position.X - origin.X + HALF) / Config.TileSize) + 1
-		local y = math.floor((hit.Position.Z - origin.Z + HALF) / Config.TileSize) + 1
-		anchor = `{x},{y}`
+		local u = (hit.Position.X - origin.X + HALF) / Config.TileSize
+		local v = (hit.Position.Z - origin.Z + HALF) / Config.TileSize
+		local x, y, middle = footprintAt(rackId, u, v, facing)
+		anchor, centreTile = `{x},{y}`, middle
 	end
-	local centre, size = Config.RackModel(rackId, anchor or "", turned)
-	local anchorOffset = Config.TileOffset(anchor or "")
-	if not centre and anchorOffset then
-		-- Hanging off the grid edge: draw it where it would stand (shown red, since RackTiles is nil).
-		local cornerCentre, cornerSize = Config.RackModel(rackId, "1,1", turned)
-		centre = (cornerCentre :: Vector3) - (Config.TileOffset("1,1") :: Vector3) + anchorOffset
-		size = cornerSize
-	end
-	if centre and size then
+	local _, size = Config.RackModel(rackId, "1,1", facing) -- the size for this facing; "1,1" always fits
+	local model = preview :: Model
+	if centreTile and size then
 		local origin = (floor :: BasePart).Position
-		preview.Size = size
-		preview.CFrame = CFrame.new(Vector3.new(origin.X, 0, origin.Z) + centre + Vector3.new(0, FLOOR_TOP, 0))
-		preview.Color = if fits(Config.RackTiles(rackId, anchor :: string, turned)) then GREEN else RED
-		preview.Parent = Workspace.CurrentCamera
+		local gridMiddle = (Config.GridSize + 1) / 2
+		local centre = Vector3.new((centreTile.X - gridMiddle) * Config.TileSize, size.Y / 2, (centreTile.Y - gridMiddle) * Config.TileSize)
+		local at = Vector3.new(origin.X, 0, origin.Z) + centre + Vector3.new(0, FLOOR_TOP, 0)
+		-- the same turn PlotService gives the rack: its mesh's front is -Z, facing 0 points it +Z
+		local angle = facing * math.pi / 2
+		model:PivotTo(CFrame.new(at) * CFrame.Angles(0, math.pi + angle, 0))
+		model:PivotTo(model:GetPivot() + (at - model:GetBoundingBox().Position))
+		local color = if fits(Config.RackTiles(rackId, anchor :: string, facing)) then GREEN else RED
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Color = color
+			end
+		end
+		for _, part in arrow:GetChildren() do
+			(part :: BasePart).Color = color
+		end
+		model.Parent = Workspace.CurrentCamera
+		-- the arrow starts just past the rack's front edge, flat on the floor, pointing away from it
+		local front = Vector3.new(math.sin(angle), 0, math.cos(angle))
+		local reach = (if facing % 2 == 0 then size.Z else size.X) / 2 + 0.5
+		local start = Vector3.new(at.X, FLOOR_TOP + 0.2, at.Z) + front * reach
+		arrow:PivotTo(CFrame.lookAt(start, start + front))
+		arrow.Parent = Workspace.CurrentCamera
 	else
-		preview.Parent = nil -- off the grid: nothing to show until the pointer is back over the plot
+		model.Parent = nil -- not over the plot yet: nothing to show
+		arrow.Parent = nil
 	end
 end
 
 local function close()
-	rackId, anchor = nil, nil
-	preview.Parent = nil
+	rackId, anchor, centreTile = nil, nil, nil
+	if preview then
+		preview:Destroy()
+		preview = nil
+	end
+	arrow.Parent = nil
 	bar.Visible = false
 	context.Enabled = false
 end
 
 local function open(id: string)
-	rackId, turned, anchor = id, false, nil
+	if preview then
+		preview:Destroy()
+	end
+	rackId, facing, anchor, centreTile = id, 0, nil, nil
+	preview = buildPreview(id)
+	-- bottom left, clear of the hotbar; on touch, above the thumbstick
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	bar.Position = UDim2.new(0, 16, 1, if touch then -TAP - 170 else -TAP - 16)
 	bar.Visible = true
 	context.Enabled = true
 	aimAt(UserInputService:GetMouseLocation())
@@ -107,8 +219,8 @@ end
 
 local function turn()
 	if rackId then
-		turned = not turned
-		aimAt(UserInputService:GetMouseLocation())
+		facing = (facing + 3) % 4 -- clockwise seen from above: +Z, -X, -Z, +X
+		aimAt(lastPoint) -- the same spot (on touch the mouse location isn't where the player tapped)
 	end
 end
 
@@ -117,9 +229,15 @@ local function place()
 	if not id or not key then
 		return
 	end
-	UIController.request("placeRack", id, key, turned, function(ok: boolean)
+	local state = UIController.getState()
+	local left = (if state then state.inventory[id] or 0 else 0) - 1 -- unplaced after this one
+	UIController.request("placeRack", id, key, facing, function(ok: boolean)
 		if ok and rackId == id then
-			close()
+			if left > 0 then
+				aimAt(lastPoint) -- more of this rack: stay in placement, same facing, for the next one
+			else
+				close()
+			end
 		end
 	end)
 end
@@ -143,14 +261,7 @@ local function action(name: string, bindings: { Enum.KeyCode }, onPressed: () ->
 end
 
 function PlacementController.start()
-	preview = Instance.new("Part")
-	preview.Name = "RackPreview"
-	preview.Anchored = true
-	preview.CanCollide = false
-	preview.CanQuery = false
-	preview.CanTouch = false
-	preview.Transparency = 0.5
-	preview.Material = Enum.Material.SmoothPlastic
+	arrow = buildArrow()
 
 	context = Instance.new("InputContext")
 	context.Name = "PlacementContext"
@@ -169,9 +280,7 @@ function PlacementController.start()
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 	bar = Instance.new("Frame")
-	bar.Size = UDim2.fromOffset(3 * 120 + 2 * 8, TAP)
-	bar.Position = UDim2.new(0.5, 0, 1, -TAP - 24)
-	bar.AnchorPoint = Vector2.new(0.5, 0)
+	bar.Size = UDim2.fromOffset(3 * 120 + 2 * 8, TAP) -- placed bottom left by open()
 	bar.BackgroundTransparency = 1
 	bar.Visible = false
 	bar.Parent = gui

@@ -49,7 +49,7 @@ local function send(player: Player, message: string?)
 	local racks = {}
 	for _, anchor in Inventory.rackAnchors(data) do
 		local contents = data.placements[anchor]
-		table.insert(racks, { anchor = anchor, id = contents.rack, turned = contents.turned == true, servers = contents.servers })
+		table.insert(racks, { anchor = anchor, id = contents.rack, facing = contents.facing, servers = contents.servers })
 	end
 	stateUpdate:FireClient(player, {
 		cash = data.cash,
@@ -167,7 +167,7 @@ end
 
 -- ShopRequest(action, itemId, a, b):
 --   "buy" / "sell", itemId
---   "placeRack", rackId, anchorKey: string, turned: boolean  (standing on your own plot)
+--   "placeRack", rackId, anchorKey: string, facing: 0..3  (standing on your own plot)
 --   "place", serverId, anchorKey: string, startSlot: number  (within RackRange of the rack)
 --   "unplace", nil, anchorKey: string, startSlot: number     (within RackRange of the rack)
 local function onShopRequest(player: Player, action: any, itemId: any, a: any, b: any): (boolean, string?)
@@ -179,7 +179,7 @@ local function onShopRequest(player: Player, action: any, itemId: any, a: any, b
 	local ok, message
 	if (action == "buy" or action == "sell") and type(itemId) == "string" then
 		ok, message = (if action == "buy" then Inventory.buy else Inventory.sell)(data, itemId)
-	elseif action == "placeRack" and type(itemId) == "string" and type(a) == "string" and type(b) == "boolean" then
+	elseif action == "placeRack" and type(itemId) == "string" and type(a) == "string" and Config.ValidFacing(b) then
 		local root = rootOf(player)
 		if not root or not PlotService.owns(player, root.Position) then
 			return refuse(action, "Stand on your own plot")

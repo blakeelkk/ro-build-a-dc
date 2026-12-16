@@ -50,13 +50,19 @@ function SelfChecks.run()
 	end)
 
 	check("rack footprints and server slots", function()
-		assert(table.concat(Config.RackTiles("rack_frame", "4,4", false) :: any, ";") == "4,4", "1x1")
-		assert(table.concat(Config.RackTiles("rack_standard", "4,4", false) :: any, ";") == "4,4;4,5", "1x2 runs along y")
-		assert(table.concat(Config.RackTiles("rack_standard", "4,4", true) :: any, ";") == "4,4;5,4", "turned runs along x")
-		assert(table.concat(Config.RackTiles("rack_quantum", "3,3", false) :: any, ";") == "3,3;4,3;3,4;4,4", "2x2")
-		assert(Config.RackTiles("rack_quantum", "7,7", false) == nil and Config.RackTiles("rack_dense", "7,1", true) == nil, "off the grid")
-		assert(Config.RackTiles("srv_basic", "4,4", false) == nil and Config.RackTiles("rack_frame", "r1", false) == nil, "bad ids")
-		local taken = Config.TakenTiles({ ["4,4"] = { rack = "rack_dense", turned = true, servers = {} }, p1 = "gen_diesel" })
+		assert(table.concat(Config.RackTiles("rack_frame", "4,4", 0) :: any, ";") == "4,4", "1x1")
+		assert(table.concat(Config.RackTiles("rack_standard", "4,4", 0) :: any, ";") == "4,4;4,5", "1x2 runs along y")
+		assert(table.concat(Config.RackTiles("rack_standard", "4,4", 2) :: any, ";") == "4,4;4,5", "facing back runs along y too")
+		assert(table.concat(Config.RackTiles("rack_standard", "4,4", 1) :: any, ";") == "4,4;5,4", "a quarter turn runs along x")
+		assert(table.concat(Config.RackTiles("rack_standard", "4,4", 3) :: any, ";") == "4,4;5,4", "so does three quarters")
+		assert(table.concat(Config.RackTiles("rack_quantum", "3,3", 1) :: any, ";") == "3,3;4,3;3,4;4,4", "2x2")
+		assert(Config.RackTiles("rack_quantum", "7,7", 0) == nil and Config.RackTiles("rack_dense", "7,1", 1) == nil, "off the grid")
+		assert(Config.RackTiles("srv_basic", "4,4", 0) == nil and Config.RackTiles("rack_frame", "r1", 0) == nil, "bad ids")
+		assert(Config.ValidFacing(0) and Config.ValidFacing(3), "facings 0 to 3")
+		assert(not Config.ValidFacing(4) and not Config.ValidFacing(1.5) and not Config.ValidFacing("1") and not Config.ValidFacing(true), "nothing else")
+		local _, turnedSize = Config.RackModel("rack_small", "4,4", 1)
+		assert(turnedSize and turnedSize.X == 3 and turnedSize.Z == 5.25, "a turned 1x1 rack swaps its size")
+		local taken = Config.TakenTiles({ ["4,4"] = { rack = "rack_dense", facing = 1, servers = {} }, p1 = "gen_diesel" })
 		assert(taken["4,4"] == "4,4" and taken["5,4"] == "4,4" and taken["4,5"] == nil, "taken tiles point at the anchor")
 		local dense = { rack = "rack_dense", servers = { ["1"] = "srv_basic", ["3"] = "srv_basic" } }
 		assert(Config.ServerFits(dense, "srv_basic", 2) and Config.ServerFits(dense, "srv_basic", 4), "single gaps")
@@ -160,25 +166,28 @@ function SelfChecks.run()
 		local rich = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(8), tool = "axe_hand" }
 		assert(Inventory.clearTile(rich, "7,7") and not Inventory.clearTile(rich, "7,7"), "clear a tile once")
 		assert(not Inventory.clearTile(rich, "8,1") and not Inventory.clearTile(rich, "1,1; x"), "only tiles on the grid")
-		assert(Inventory.buy(rich, "rack_frame") and Inventory.placeRack(rich, "rack_frame", "7,7", false), "a cleared tile takes a rack")
+		assert(Inventory.buy(rich, "rack_frame") and Inventory.placeRack(rich, "rack_frame", "7,7", 0), "a cleared tile takes a rack")
 	end)
 
 	check("racks: placing on cleared land, picking up, selling", function()
 		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(8), tool = "axe_hand" } -- tiles 1,1..7,1 and 1,2
 		assert(Inventory.buy(data, "rack_frame") and next(data.placements) == nil, "a bought rack waits in the inventory")
-		local _, message = Inventory.placeRack(data, "rack_small", "1,1", false)
+		local _, message = Inventory.placeRack(data, "rack_small", "1,1", 0)
 		assert(message == "None in inventory", "none to place")
-		_, message = Inventory.placeRack(data, "rack_frame", "4,4", false)
+		_, message = Inventory.placeRack(data, "rack_frame", "4,4", 0)
 		assert(message == "Clear the trees first", "uncleared tile")
-		_, message = Inventory.placeRack(data, "rack_frame", "8,1", false)
+		_, message = Inventory.placeRack(data, "rack_frame", "8,1", 0)
 		assert(message == "Doesn't fit there", "off the grid")
-		assert(Inventory.placeRack(data, "rack_frame", "1,1", false), "place on cleared land")
+		assert(Inventory.placeRack(data, "rack_frame", "1,1", 0), "place on cleared land")
 		assert(Inventory.buy(data, "rack_standard"), "buy a 1x2")
-		_, message = Inventory.placeRack(data, "rack_standard", "1,1", true)
+		_, message = Inventory.placeRack(data, "rack_standard", "1,1", 1)
 		assert(message == "Something's already there", "overlap")
-		_, message = Inventory.placeRack(data, "rack_standard", "2,1", false)
+		_, message = Inventory.placeRack(data, "rack_standard", "2,1", 0)
 		assert(message == "Clear the trees first", "2,2 isn't cleared")
-		assert(Inventory.placeRack(data, "rack_standard", "2,1", true), "turned fits 2,1 and 3,1")
+		_, message = Inventory.placeRack(data, "rack_standard", "2,1", 5)
+		assert(message == "Doesn't fit there", "forged facing")
+		assert(Inventory.placeRack(data, "rack_standard", "2,1", 3), "a quarter turn fits 2,1 and 3,1")
+		assert(data.placements["2,1"].facing == 3, "facing kept")
 		data.items.gen_gas, data.placements.p1 = 1, "gen_gas" -- power for the GPU
 		assert(Inventory.buy(data, "srv_gpu") and Inventory.placeServer(data, "srv_gpu", "2,1", 1), "fill it")
 		assert(Inventory.pickUpRack(data, "2,1") and data.placements["2,1"] == nil, "pick up")
@@ -193,7 +202,7 @@ function SelfChecks.run()
 		local data = { cash = 1e6, items = { gen_gas = 1 }, placements = { p1 = "gen_gas" }, clearedTiles = land(8), tool = "axe_hand" }
 		assert(Inventory.buy(data, "rack_dense"), "buy a T4 rack")
 		-- land(8) clears 1,1..7,1 and 1,2, so a 1x2 at 1,1 (covers 1,1 and 1,2) fits:
-		assert(Inventory.placeRack(data, "rack_dense", "1,1", false), "T4 rack placed")
+		assert(Inventory.placeRack(data, "rack_dense", "1,1", 0), "T4 rack placed")
 		for _ = 1, 4 do assert(Inventory.buy(data, "srv_basic")) end
 		for slot = 1, 4 do assert(Inventory.placeServer(data, "srv_basic", "1,1", slot), `basic in slot {slot}`) end
 		assert(near(Config.ComputeStats(data.placements).income, 4), "four T1 in a T4 rack earn 1 each")
@@ -219,7 +228,7 @@ function SelfChecks.run()
 			placements = {
 				p1 = "gen_diesel",
 				["1,1"] = { rack = "rack_frame", servers = { "srv_basic" } }, -- an old array: the server goes to the inventory
-				["2,1"] = { rack = "rack_standard", turned = true, servers = { ["1"] = "srv_basic" } }, -- covers 2,1 and 3,1
+				["2,1"] = { rack = "rack_standard", turned = true, servers = { ["1"] = "srv_basic" } }, -- saved before facing: covers 2,1 and 3,1
 				["3,1"] = { rack = "rack_frame", servers = {} }, -- overlaps the rack above: back to the inventory
 				["5,5"] = { rack = "rack_frame", servers = {} }, -- uncleared
 			},
@@ -228,7 +237,9 @@ function SelfChecks.run()
 		assert(data.placements["1,1"] and next(data.placements["1,1"].servers) == nil, "rack kept, array server taken out")
 		assert(data.placements["3,1"] == nil and data.placements["5,5"] == nil, "overlapping and uncleared racks unplaced")
 		assert(Inventory.unplaced(data).rack_frame == 1 and Inventory.unplaced(data).srv_basic == 2, "nothing deleted")
-		data.placements["2,1"].servers = { ["1"] = "srv_basic", ["2"] = "srv_basic", ["3"] = "srv_basic" }
+		assert(data.placements["2,1"].facing == 1 and data.placements["2,1"].turned == nil, "turned becomes facing 1")
+		assert(data.placements["1,1"].facing == 0, "no turn becomes facing 0")
+		data.placements["2,1"].servers ={ ["1"] = "srv_basic", ["2"] = "srv_basic", ["3"] = "srv_basic" }
 		data.items.srv_basic, data.placements.p1, data.items.gen_diesel = 3, nil, 0
 		Inventory.repair(data)
 		assert(next(data.placements["2,1"].servers) == nil, "no power: servers out, highest slot first")
@@ -239,14 +250,14 @@ function SelfChecks.run()
 		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(49), tool = "axe_hand" }
 		Inventory.setupNewPlayer(data)
 		data.cash = 1e6
-		assert(Inventory.buy(data, "rack_quantum") and Inventory.placeRack(data, "rack_quantum", "3,3", false), "a 20-slot rack")
+		assert(Inventory.buy(data, "rack_quantum") and Inventory.placeRack(data, "rack_quantum", "3,3", 0), "a 20-slot rack")
 		for _ = 1, 6 do
 			assert(Inventory.buy(data, "srv_basic"), "buy server")
 		end
 		for slot = 1, 5 do
 			assert(Inventory.placeServer(data, "srv_basic", "3,3", slot), "5 power runs 5 Basic Servers")
 		end
-		assert(Inventory.buy(data, "rack_frame") and Inventory.placeRack(data, "rack_frame", "1,1", false), "a second rack")
+		assert(Inventory.buy(data, "rack_frame") and Inventory.placeRack(data, "rack_frame", "1,1", 0), "a second rack")
 		local _, message = Inventory.placeServer(data, "srv_basic", "1,1", 1)
 		assert(message == "Not enough power", "not enough power")
 		_, message = Inventory.sell(data, "gen_diesel")
