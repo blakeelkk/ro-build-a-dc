@@ -17,6 +17,8 @@ export type Item = {
 	heat: number?, -- servers
 	powerOutput: number?, -- generators
 	coolingOutput: number?, -- cooling
+	damage: number?, -- tools: health taken per hit
+	cooldown: number?, -- tools: seconds between hits
 }
 
 -- A slot's contents: a rack slot holds a rack and its servers; a wall slot holds an item id.
@@ -36,7 +38,7 @@ Config.DataStoreName = "DataCenter_test" -- "DataCenter_live" from v0.4; DataSer
 Config.SaveVersion = 1 -- the save layout version this code knows
 
 ----- New players (given once, by Inventory.setupNewPlayer) -----
-Config.StartingCash = 40
+Config.StartingCash = 0 -- the first money comes from wood (v0.3)
 Config.StartingItems = { gen_diesel = 1, cool_fan = 1 }
 
 ----- Economy -----
@@ -47,18 +49,21 @@ Config.OfflineRate = 0.2
 Config.OfflineMaxHours = 8
 Config.MaxPerSupportCategory = 12 -- generators, and cooling units
 Config.PowerAndHeat = true -- the power limit and the overheat slowdown, on from v0.2 (review C11)
-Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true }
+Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true }
 
------ Floor space (v0.1 to v0.2 only; replaced by forest clearing in v0.3) -----
-Config.BaseRackSlots = 8
-Config.SlotsPerExpansion = 8
-Config.MaxExpansions = 3 -- 8 + 3 x 8 = 32 rack slots
-Config.ExpansionBaseCost = 200
-Config.ExpansionCostMultiplier = 10 -- $200, $2,000, $20,000
-
-function Config.GetExpansionCost(expansionsOwned: number): number
-	return math.floor(Config.ExpansionBaseCost * Config.ExpansionCostMultiplier ^ expansionsOwned)
-end
+----- Forest (v0.3): each plot is a 7 x 7 grid of tiles keyed "x,y"; each cleared tile holds one rack -----
+Config.StartingTiles = { "4,4" } -- the middle tile: room for one rack
+Config.StartingTool = "axe_hand"
+-- Trees per tile by ring (tiles out from the clearing): count, hits per tree, wood per tree.
+-- Ring 1 alternates 1 and 2 trees per tile; ring 3 also covers anything further out.
+Config.TreeRings = {
+	{ trees = { 1, 2 }, hits = 3, wood = 2 },
+	{ trees = { 2 }, hits = 5, wood = 4 },
+	{ trees = { 3 }, hits = 8, wood = 8 },
+}
+Config.WoodValue = 5 -- $ per wood at the stand
+Config.ChopRange = 10 -- studs from the character to a tree
+Config.StandRange = 12 -- studs from the character to their wood stand
 
 ----- Plots: 6 plots in a 3 x 2 layout, each 7 x 7 tiles of 12 studs -----
 Config.MaxPlots = 6
@@ -103,10 +108,15 @@ Config.Items = {
 	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, coolingOutput = 50, color = Color3.fromRGB(120, 200, 255) },
 	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 6000, coolingOutput = 500, color = Color3.fromRGB(40, 140, 255) },
 	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 100000, coolingOutput = 6000, color = Color3.fromRGB(0, 230, 230) },
+
+	-- Tools (v0.3): buying one sets data.tool; never sold
+	{ id = "axe_hand", category = "Tool", name = "Hand Axe", cost = 0, damage = 1, cooldown = 0.4, color = Color3.fromRGB(140, 100, 60) },
+	{ id = "axe_steel", category = "Tool", name = "Steel Axe", cost = 500, damage = 2, cooldown = 0.35, color = Color3.fromRGB(170, 175, 185) },
+	{ id = "chainsaw", category = "Tool", name = "Chainsaw", cost = 5000, damage = 4, cooldown = 0.25, color = Color3.fromRGB(230, 120, 20) },
 } :: { Item }
 
 ----- Load-time checks -----
-local CATEGORIES = { Rack = true, Server = true, Power = true, Cooling = true }
+local CATEGORIES = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true }
 
 Config.ItemsById = {} :: { [string]: Item }
 local rackTiers: { [number]: boolean } = {}
@@ -120,6 +130,8 @@ for _, item in Config.Items do
 		assert(item.tier and item.spaces, `{item.id}: rack needs a tier and spaces`)
 		assert(not rackTiers[item.tier], `{item.id}: two racks of tier {item.tier}`)
 		rackTiers[item.tier] = true
+	elseif item.category == "Tool" then
+		assert(item.damage and item.cooldown, `{item.id}: tool needs damage and a cooldown`)
 	end
 	Config.ItemsById[item.id] = item
 end
@@ -129,8 +141,36 @@ end
 for id in Config.StartingItems do
 	assert(Config.ItemsById[id], `unknown starting item {id}`)
 end
+assert(Config.ItemsById[Config.StartingTool], "unknown starting tool")
 
 ----- Shared maths -----
+
+-- A tile's grid position from its key, or nil if the key isn't a tile on the grid.
+function Config.TileXY(key: string): (number?, number?)
+	local x, y = string.match(key, "^(%d+),(%d+)$")
+	local tx, ty = tonumber(x), tonumber(y)
+	if tx and ty and tx >= 1 and ty >= 1 and tx <= Config.GridSize and ty <= Config.GridSize then
+		return tx, ty
+	end
+	return nil, nil
+end
+
+-- Every tile key, row by row: "1,1", "2,1", ... "7,7". Lowest first, for picking a free rack tile.
+Config.TileKeys = {} :: { string }
+for y = 1, Config.GridSize do
+	for x = 1, Config.GridSize do
+		table.insert(Config.TileKeys, `{x},{y}`)
+	end
+end
+
+-- The trees a tile starts with: count, hits each and wood each, by its ring out from the centre tile.
+function Config.TreesFor(key: string): (number, number, number)
+	local x, y = Config.TileXY(key)
+	local centre = (Config.GridSize + 1) / 2
+	local ring = math.max(math.abs((x :: number) - centre), math.abs((y :: number) - centre))
+	local rule = Config.TreeRings[math.clamp(ring, 1, #Config.TreeRings)]
+	return rule.trees[((x :: number) + (y :: number)) % #rule.trees + 1], rule.hits, rule.wood
+end
 
 -- Income, power and heat from what is placed. Items in the inventory count for nothing.
 function Config.ComputeStats(placements: { [string]: Placement }): Stats

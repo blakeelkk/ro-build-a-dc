@@ -25,12 +25,9 @@ local FLOOR_TOP = 1
 local WALL_INSET = 3
 local SLOT_GAP = 6.5
 local ITEM_SIZE = Vector3.new(4, 4, 4)
-local SPAWN_OFFSET = Vector3.new(0, FLOOR_TOP + 3, HALF - 10) -- front middle, clear of the cooling row
--- Rack slots r1..r32 in rows of 8 between the walls, facing the spawn point.
+local SPAWN_OFFSET = Vector3.new(2.5, FLOOR_TOP + 3, 4.5) -- in the starting clearing, in front of its rack
+-- One rack per tile, on the tile's centre, facing +Z.
 local RACK_SIZE = Vector3.new(5, 9, 3)
-local RACK_COLUMNS = 8
-local RACK_GAP_X = 9.5
-local RACK_GAP_Z = 13
 local EMPTY_SPACE_COLOR = Color3.fromRGB(30, 30, 35)
 local OVERHEAT_COLOR = Color3.fromRGB(255, 40, 40) -- server panels while efficiency is below 1 (v0.2)
 
@@ -56,14 +53,28 @@ local function wallSlotOffset(slot: string): Vector3?
 	return Vector3.new(x, FLOOR_TOP + ITEM_SIZE.Y / 2, z)
 end
 
--- A rack slot's position relative to the plot centre.
-local function rackSlotOffset(slot: string): Vector3?
-	local number = tonumber(string.match(slot, "^r(%d+)$"))
-	if not number then
+-- A tile's centre relative to the plot centre, on the floor. Nil if the key isn't a tile.
+function PlotService.tileOffset(key: string): Vector3?
+	local x, y = Config.TileXY(key)
+	if not x or not y then
 		return nil
 	end
-	local column, row = (number - 1) % RACK_COLUMNS, (number - 1) // RACK_COLUMNS
-	return Vector3.new(-HALF + 8 + column * RACK_GAP_X, FLOOR_TOP + RACK_SIZE.Y / 2, -HALF + 12 + row * RACK_GAP_Z)
+	local centre = (Config.GridSize + 1) / 2
+	return Vector3.new((x - centre) * Config.TileSize, FLOOR_TOP, (y - centre) * Config.TileSize)
+end
+
+local function rackSlotOffset(slot: string): Vector3?
+	local offset = PlotService.tileOffset(slot)
+	return if offset then offset + Vector3.new(0, RACK_SIZE.Y / 2, 0) else nil
+end
+
+-- The player's plot model and its centre at ground level, or nil before they have one.
+function PlotService.plotOf(player: Player): (Model?, Vector3?)
+	local state = plots[player]
+	if not state then
+		return nil, nil
+	end
+	return state.model, Config.PlotOrigins[state.index]
 end
 
 -- A rack, with one panel per server space on its front, lit in the colour of the server in it.

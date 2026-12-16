@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local TextChatService = game:GetService("TextChatService")
 
+local Config = require(game:GetService("ReplicatedStorage").DataCenterConfig)
 local Inventory = require(script.Parent.Parent.Inventory)
 local Log = require(script.Parent.Parent.Log)
 local EconomyService = require(script.Parent.EconomyService)
@@ -20,8 +21,9 @@ local COMMANDS: { [string]: (Player, any, number?) -> () } = {
 	end,
 	-- /resetplot: back to a new player's save
 	resetplot = function(player, data)
-		data.items, data.placements, data.expansions = {}, {}, 0
+		data.items, data.placements, data.clearedTiles, data.wood, data.tool = {}, {}, {}, 0, Config.StartingTool
 		Inventory.setupNewPlayer(data)
+		Inventory.repair(data) -- reopens the starting tiles
 		EconomyService.changed(player)
 	end,
 	-- /away hours: pays offline earnings as if away that long, and shows the popup.

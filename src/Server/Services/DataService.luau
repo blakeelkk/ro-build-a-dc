@@ -20,8 +20,18 @@ export type SaveData = {
 	lastSeen: number, -- os.time() when last seen; 0 = never loaded before (a new player)
 	items: { [string]: number },
 	placements: { [string]: Config.Placement },
-	expansions: number, -- bought floor space, v0.1 to v0.2 only
+	clearedTiles: { [string]: boolean }, -- "x,y" -> true; each cleared tile holds one rack (v0.3)
+	wood: number, -- held, not yet sold (v0.3)
+	tool: string, -- best axe owned (v0.3)
 }
+
+local function startingTiles(): { [string]: boolean }
+	local tiles = {}
+	for _, key in Config.StartingTiles do
+		tiles[key] = true
+	end
+	return tiles
+end
 
 local function newSave(): SaveData
 	return {
@@ -31,7 +41,9 @@ local function newSave(): SaveData
 		lastSeen = 0,
 		items = {},
 		placements = {},
-		expansions = 0,
+		clearedTiles = startingTiles(), -- Reconcile also gives these to saves from before v0.3
+		wood = 0,
+		tool = Config.StartingTool,
 	}
 end
 

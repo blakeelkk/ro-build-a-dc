@@ -142,8 +142,8 @@ The project file maps the repo folders into the game like this (new mappings in 
    │   │    in step)                                             │
    │   ├─ EconomyService ── 1 s income tick, shop checks,  ◄──── ShopRequest  ─── UIController
    │   │    power/heat, offline earnings, leaderstats      ────► StateUpdate  ──► UIController
-   │   ├─ ForestService (v0.3) ── trees, chopping, axes,   ◄──── ChopRequest  ─── axe Tool
-   │   │    wood, wood stand                                     │
+   │   ├─ ForestService (v0.3) ── trees, chopping, axes,   ◄──── Tool.Activated ─ axe Tool
+   │   │    wood, wood stand                       ◄──── ProximityPrompt ─ wood stand
    │   ├─ TutorialService (v0.4) ── step triggers, flags   ────► TutorialStep ──► TutorialController
    │   │                                                   ◄──── TutorialStep (skip)
    │   ├─ DebugService ── owner-only commands                   │
@@ -276,9 +276,9 @@ The design doc's five tiers become servers. Racks are a new item. Every number b
 ### Forest (v0.3)
 
 *   **Tiles and trees.** Config sets the grid size, which tiles start cleared, and, for each ring of tiles out from the clearing, the number of trees per tile (1 to 3), hits per tree and wood per tree. Outer rings have tougher trees that give more wood. Trees on tiles in `clearedTiles` are never built.
-*   **Chopping.** The axe is a Tool built by code and given on spawn. Clicking or tapping fires `ChopRequest` with no arguments. The server finds the nearest standing tree on the player's own plot within `Config.ChopRange` of their character, checks the tool's cooldown, removes the tool's damage from the tree's health, and if it reaches zero, fells it: adds its wood, plays the fall, and if it was the tile's last tree, adds the tile to `clearedTiles` and opens its rack slot. Because the server picks the tree, a client can't chop a tree it names.
+*   **Chopping.** The axe is a Tool built by code and given on spawn. Clicking or tapping fires the Tool's `Activated` event, which Roblox also fires on the server, so no remote is needed and the client sends no arguments. The server finds the nearest standing tree on the player's own plot within `Config.ChopRange` of their character, checks the tool's cooldown, removes the tool's damage from the tree's health, and if it reaches zero, fells it: adds its wood, plays the fall, and if it was the tile's last tree, adds the tile to `clearedTiles` and opens its rack slot. Because the server picks the tree, a client can't chop a tree it names.
 *   **Axes.** Hand Axe, Steel Axe and Chainsaw are items with category `Tool` in config (cost, damage per hit, cooldown). Buying one sets `tool`. Harvester is outside this document.
-*   **Wood stand.** Built by code on each plot. Selling sends `ShopRequest("sellWood")`; the server checks the stand is the player's own and within `Config.StandRange`, then pays `wood × Config.WoodValue` and sets `wood` to 0.
+*   **Wood stand.** Built by code on each plot. Selling is a `ProximityPrompt` on the stand (works the same on a phone); the server checks the stand is the player's own and within `Config.StandRange`, then pays `wood × Config.WoodValue` and sets `wood` to 0.
 *   **Chopping feel.** Hit sound, wood chip particles, the tree tipping over and a "tile cleared" pop. Effects only play for plots near the player.
 
 ### Tutorial (v0.4)
@@ -306,8 +306,7 @@ All created by `Main` at startup in `ReplicatedStorage.Remotes`; clients wait fo
 | Remote | Kind | Direction | Arguments | Rate limit |
 | --- | --- | --- | --- | --- |
 | `StateUpdate` | RemoteEvent | server → client | state table | — |
-| `ShopRequest` | RemoteFunction | client → server | `action` (`"buy"`, `"sell"`, `"place"`, `"unplace"`, `"buyExpansion"` (v0.1–v0.2), `"sellWood"` (v0.3)), `itemId` (string or nil), `slot` (rack slot key, for `place` and `unplace`), `index` (server space number, for `unplace`) | 10 per second |
-| `ChopRequest` | RemoteEvent | client → server | none | the axe's cooldown |
+| `ShopRequest` | RemoteFunction | client → server | `action` (`"buy"`, `"sell"`, `"place"`, `"unplace"`, `"buyExpansion"` (v0.1–v0.2 only)), `itemId` (string or nil), `slot` (rack slot key, for `place` and `unplace`), `index` (server space number, for `unplace`) | 10 per second |
 | `TutorialStep` | RemoteEvent | both | server → client: step id; client → server: `"skip"` | 2 per second |
 
 Every handler runs inside `pcall`; an error is logged with the player's UserId and the request, and the request is refused. The server never calls a client and waits for an answer. `ProgressionRequest` from the design doc arrives with prestige in v0.6.
@@ -564,7 +563,7 @@ Files are listed in build order. Each entry says which version adds or changes i
 
 *   **Type / Scope**: Server ModuleScript.
 *   **Proposed Changes**:
-    *   **`Net.setup()`**: creates `ReplicatedStorage.Remotes` with `StateUpdate`, `ShopRequest`, `ChopRequest` (v0.3) and `TutorialStep` (v0.4).
+    *   **`Net.setup()`**: creates `ReplicatedStorage.Remotes` with `StateUpdate`, `ShopRequest` and `TutorialStep` (v0.4). Chopping and selling wood need no remote (see ForestService).
     *   **`Net.handle(remoteName, limitPerSecond, handler)`**: connects a handler that:
         *   drops calls over the per-player rate limit (`Log.refuse("<remote>.rate")`)
         *   runs `handler(player, ...)` inside `pcall`
@@ -641,7 +640,6 @@ Files are listed in build order. Each entry says which version adds or changes i
         *   **`"place"`** (`itemId`, `slot`): checks the id is a server and `slot` is one of the player's rack slots; v0.2: spare power covers the server's draw ("Not enough power"); then calls `placeServer`.
         *   **`"unplace"`** (`slot`, `index`): checks the slot holds a server at that index, then calls `unplaceServer`.
         *   **`"buyExpansion"`** (v0.1 to v0.2): `GetExpansionCost`.
-        *   **`"sellWood"`** (v0.3): delegates to `ForestService.sellWood`.
         *   **Return value**: always `(ok, message)`. Each refusal calls `Log.refuse` with its reason.
     *   **Leaderstats**: `Cash` for v0.1 to v0.3, renamed to `Earned` (lifetime earnings) at v0.4.
     *   **Analytics** (v0.4): `AnalyticsService` economy events for each source (`servers`, `offline`, `wood`) and each sink (purchase).
@@ -652,19 +650,19 @@ Files are listed in build order. Each entry says which version adds or changes i
 *   **Type / Scope**: Server ModuleScript.
 *   **Proposed Changes**:
     *   **Trees**: health per tree in a server table keyed by tile and index.
-    *   **Axe**: gives the player their axe tool on each spawn. The tool is built in code: a `Tool` with a `Handle` part, `RequiresHandle = true`.
-    *   **`ChopRequest`** (rate limited by the tool's cooldown):
+    *   **Axe**: gives the player their axe tool on each spawn, and swaps it when a better one is bought. The tool is built in code: a `Tool` with a `Handle` and a coloured head.
+    *   **Chopping** (as built: the axe's server-side `Activated` event, not a `ChopRequest` remote; refused faster than the tool's cooldown):
         1. Finds the nearest standing tree on the player's plot within `ChopRange`.
         2. Subtracts the tool's damage from that tree's health.
-        3. At zero: removes the tree with a tip-over tween, adds its wood, and plays the hit sound and chip particles.
-        4. If it was the last tree on its tile: calls `PlotService.clearTile` and plays the "tile cleared" pop.
+        3. Plays the hit sound (a `Sound`: a 3D Audio API emitter needs `SoundService.DefaultListenerLocation`, which a script can't set) and chip particles on every hit. At zero: tips the tree over and adds its wood.
+        4. If it was the last tree on its tile: calls `Inventory.clearTile` and plays the "tile cleared" pop.
         5. (v0.4) The first time `wood` goes above 0, calls `TutorialService.trigger(player, "sellWood")`.
-    *   **`sellWood(player)`**:
+    *   **`sellWood`**, from the stand's `ProximityPrompt`:
         *   checks the stand is the player's own and within `StandRange`
         *   pays `wood × WoodValue`
         *   sets `wood = 0`
         *   (v0.4) calls `TutorialService.trigger(player, "buyRack")` if the player owns no rack
-    *   **Refusals**: each refusal reason is counted (`chop.noTree`, `chop.notOwner`, `wood.tooFar`).
+    *   **Refusals**: each refusal reason is counted (`chop.noTree`, `chop.cooldown`, `wood.notOwner`, `wood.tooFar`, `wood.none`).
 
 #### 14. `src/Server/Services/TutorialService.luau` (Create, v0.4)
 
@@ -750,7 +748,7 @@ Files are listed in build order. Each entry says which version adds or changes i
 *   **Type / Scope**: Client LocalScript.
 *   **Proposed Changes**:
     *   Replaces the hello-world print.
-    *   Waits for `ReplicatedStorage.Remotes`, then starts `UIController`, `ChopController` (v0.3) and `TutorialController` (v0.4).
+    *   Waits for `ReplicatedStorage.Remotes`, then starts `UIController` and `TutorialController` (v0.4).
 
 #### 20. `src/Client/UIController.luau` (Create v0.1, changed in v0.2, v0.3, v0.4)
 
@@ -764,16 +762,12 @@ Files are listed in build order. Each entry says which version adds or changes i
     *   **Inventory** (v0.1): an Inventory button opens a list of unplaced servers. Choosing one lists the player's racks with a free space, each marked "Match +50%" when its tier equals the server's; choosing a rack calls `ShopRequest("place", id, slot)`. The same panel lists each rack's servers with a "Take out" button that calls `ShopRequest("unplace", nil, slot, index)`. Everything shown comes from `StateUpdate`.
         *   Buttons call `ShopRequest` and show the returned message as a toast.
         *   v0.1 to v0.2 also has a "Buy floor space" button.
-    *   **Popups and buttons**: an offline-earnings popup when the first `StateUpdate` has `offlineEarned > 0`. A "Sell wood" button appears when the player is near their stand (v0.3).
+    *   **Popups and buttons**: an offline-earnings popup when the first `StateUpdate` has `offlineEarned > 0`. Selling wood is the stand's own prompt (v0.3), and its result arrives as a toast in `StateUpdate.message`.
     *   **Source of state**: reads only `StateUpdate`, never parts in the Workspace.
 
-#### 21. `src/Client/ChopController.luau` (Create, v0.3)
+#### 21. `src/Client/ChopController.luau` (Not created)
 
-*   **Type / Scope**: Client ModuleScript.
-*   **Proposed Changes**:
-    *   **Firing chops**: when the character holds an axe, its `Activated` event (a click, or a tap on mobile) fires `ChopRequest` with no arguments.
-    *   **Swing**: plays a local swing animation or tween.
-    *   **No checks here**: every rule is checked on the server.
+*   **Dropped at v0.3**: a Tool's `Activated` event already fires on the server for a click or a tap, and the default `Animate` script plays the swing when the server adds a `toolanim` value, so this file had nothing left to do.
 
 #### 22. `src/Client/TutorialController.luau` (Create, v0.4)
 

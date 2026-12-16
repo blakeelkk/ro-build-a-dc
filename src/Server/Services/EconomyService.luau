@@ -24,6 +24,7 @@ type State = {
 
 local states: { [Player]: State } = {}
 local stateUpdate: RemoteEvent
+local changedListeners: { (Player, any) -> () } = {}
 
 local function statsFor(state: State): Config.Stats
 	if not state.stats then
@@ -37,7 +38,7 @@ local function efficiencyOf(stats: Config.Stats): number
 	return if Config.PowerAndHeat then stats.efficiency else 1
 end
 
-local function send(player: Player)
+local function send(player: Player, message: string?)
 	local state = states[player]
 	local data = state.data
 	local stats = statsFor(state)
@@ -49,7 +50,6 @@ local function send(player: Player)
 			table.insert(racks, { slot = slot, id = contents.rack, servers = contents.servers })
 		end
 	end
-	local expansions = data.expansions or 0
 	stateUpdate:FireClient(player, {
 		cash = data.cash,
 		income = stats.income * efficiency,
@@ -62,7 +62,9 @@ local function send(player: Player)
 		inventory = Inventory.unplaced(data),
 		racks = racks,
 		rackSlots = #Inventory.rackSlots(data),
-		expansionCost = if expansions < Config.MaxExpansions then Config.GetExpansionCost(expansions) else nil,
+		wood = data.wood,
+		tool = data.tool,
+		message = message, -- a toast for changes that don't come from ShopRequest, such as selling wood
 		offlineEarned = state.offlineEarned,
 		offlineSeconds = state.offlineSeconds,
 	})
@@ -81,7 +83,22 @@ function EconomyService.changed(player: Player)
 	if state then
 		state.stats = nil
 		PlotService.build(player, state.data)
+		for _, listener in changedListeners do
+			listener(player, state.data)
+		end
 		send(player)
+	end
+end
+
+-- Runs after every changed(), once the plot is rebuilt. ForestService uses it to swap axes and regrow trees.
+function EconomyService.onChanged(listener: (Player, any) -> ())
+	table.insert(changedListeners, listener)
+end
+
+-- Sends fresh state, with an optional toast, when only cash or wood changed (no rebuild needed).
+function EconomyService.sync(player: Player, message: string?)
+	if states[player] then
+		send(player, message)
 	end
 end
 
@@ -124,8 +141,6 @@ local function onShopRequest(player: Player, action: any, itemId: any, slot: any
 		ok, message = Inventory.placeServer(data, itemId, slot)
 	elseif action == "unplace" and type(slot) == "string" and type(index) == "number" then
 		ok, message = Inventory.unplaceServer(data, slot, index)
-	elseif action == "buyExpansion" then
-		ok, message = Inventory.buyExpansion(data)
 	else
 		return refuse("bad", "Bad request")
 	end
