@@ -108,6 +108,8 @@ local function buildMeshRack(template: Model, model: Model, contents: any, cfram
 	local mesh = template:Clone()
 	local turn = if contents.turned == true then math.pi / 2 else 0
 	mesh:PivotTo(cframe * CFrame.Angles(0, math.pi + turn, 0)) -- open front faces +Z, like the slot panels did
+	-- centre by the visible box, not the pivot: imported meshes often keep a pivot off their centre
+	mesh:PivotTo(mesh:GetPivot() + (cframe.Position - mesh:GetBoundingBox().Position))
 	mesh.Parent = model
 	local serverSize = template:GetAttribute("ServerSize") :: Vector3
 	for key, serverId in contents.servers do
