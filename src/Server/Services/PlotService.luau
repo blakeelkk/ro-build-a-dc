@@ -4,7 +4,7 @@
 -- so a rejoining player's base is built on whichever plot is free.
 --
 -- World layout (review C2): Workspace.Plots.Plot<n>, each with an OwnerUserId attribute
--- (0 when free) and an Items folder holding one part per filled slot.
+-- (0 when free) and an Items folder holding one part per wall slot and one Model per rack.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -25,9 +25,8 @@ local FLOOR_TOP = 1
 local WALL_INSET = 3
 local SLOT_GAP = 6.5
 local ITEM_SIZE = Vector3.new(4, 4, 4)
-local SPAWN_OFFSET = Vector3.new(2.5, FLOOR_TOP + 3, 4.5) -- in the starting clearing, in front of its rack
--- One rack per tile, on the tile's centre, facing +Z.
-local RACK_SIZE = Vector3.new(5, 9, 3)
+-- Just outside the plot's front edge, past the wood stand, so no rack footprint can cover it.
+local SPAWN_OFFSET = Vector3.new(0, FLOOR_TOP + 3, HALF + 9)
 local EMPTY_SPACE_COLOR = Color3.fromRGB(30, 30, 35)
 local OVERHEAT_COLOR = Color3.fromRGB(255, 40, 40) -- server panels while efficiency is below 1 (v0.2)
 
@@ -53,11 +52,6 @@ local function wallSlotOffset(slot: string): Vector3?
 	return Vector3.new(x, FLOOR_TOP + ITEM_SIZE.Y / 2, z)
 end
 
-local function rackSlotOffset(slot: string): Vector3?
-	local offset = Config.TileOffset(slot)
-	return if offset then offset + Vector3.new(0, FLOOR_TOP + RACK_SIZE.Y / 2, 0) else nil
-end
-
 -- True if the position is over the player's own plot (v0.4: refusals on a neighbour's plot are logged as such).
 function PlotService.owns(player: Player, position: Vector3): boolean
 	local state = plots[player]
@@ -77,27 +71,98 @@ function PlotService.plotOf(player: Player): (Model?, Vector3?)
 	return state.model, Config.PlotOrigins[state.index]
 end
 
--- A rack, with one panel per server space on its front, lit in the colour of the server in it.
-local function buildRack(slot: string, contents: any, cframe: CFrame, parent: Instance, overheated: boolean)
+local pickUpListeners: { (owner: Player, anchorKey: string) -> () } = {}
+
+-- Calls listener when a plot's owner holds a rack's "Pick up" prompt. Triggers by others are ignored.
+function PlotService.onPickUp(listener: (owner: Player, anchorKey: string) -> ())
+	table.insert(pickUpListeners, listener)
+end
+
+-- The world centre of the player's rack anchored at anchorKey, or nil.
+function PlotService.rackPosition(player: Player, anchorKey: string): Vector3?
+	local state = plots[player]
+	local model = if state and type(anchorKey) == "string" then state.items:FindFirstChild(anchorKey) else nil
+	if model and model:IsA("Model") and model.PrimaryPart then
+		return model.PrimaryPart.Position
+	end
+	return nil
+end
+
+local function makePrompt(action: string, objectText: string, key: Enum.KeyCode, hold: number, parent: Instance): ProximityPrompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = action
+	prompt.ObjectText = objectText
+	prompt.KeyboardKeyCode = key
+	prompt.HoldDuration = hold
+	prompt.MaxActivationDistance = Config.RackRange
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = parent
+	return prompt
+end
+
+-- A rack Model named after its anchor: a body sized by footprint, one panel per slot on its +Z face
+-- (slot 1 at the top), each server's panel spanning its slots in its colour. "Open rack" is
+-- handled by the client; "Pick up" by the server, for the owner only.
+local function buildRack(owner: Player, anchor: string, contents: any, origin: Vector3, parent: Instance, overheated: boolean)
 	local rack = Config.ItemsById[contents.rack]
-	makePart(slot, RACK_SIZE, cframe, rack.color, parent)
-	local spaces = rack.slots :: number
-	local height = (RACK_SIZE.Y - 1) / spaces
-	for space = 1, spaces do
-		local server = Config.ItemsById[contents.servers[space] or ""]
-		local y = -RACK_SIZE.Y / 2 + 0.5 + (space - 0.5) * height
-		local panel = makePart(
-			`{slot}_{space}`,
-			Vector3.new(RACK_SIZE.X - 1, height - 0.15, 0.2),
-			cframe * CFrame.new(0, y, RACK_SIZE.Z / 2 + 0.1),
-			if not server then EMPTY_SPACE_COLOR elseif overheated then OVERHEAT_COLOR else server.color,
-			parent
+	local centre, size = Config.RackModel(contents.rack, anchor, contents.turned == true)
+	if not rack or not centre or not size then
+		return
+	end
+	local model = Instance.new("Model")
+	model.Name = anchor
+	model:SetAttribute("Anchor", anchor)
+	model:SetAttribute("RackId", contents.rack)
+	local cframe = CFrame.new(origin + centre + Vector3.new(0, FLOOR_TOP, 0))
+	local body = makePart("Body", size, cframe, rack.color, model)
+	model.PrimaryPart = body
+
+	local slots = rack.slots :: number
+	local height = (size.Y - 1) / slots
+	local function panel(name: string, first: number, count: number, color: Color3, lit: boolean)
+		local top = size.Y / 2 - 0.5 - (first - 1) * height
+		local part = makePart(
+			name,
+			Vector3.new(size.X - 1, count * height - 0.15, 0.2),
+			cframe * CFrame.new(0, top - count * height / 2, size.Z / 2 + 0.1),
+			color,
+			model
 		)
-		panel.CanCollide = false
-		if server then
-			panel.Material = Enum.Material.Neon
+		part.CanCollide = false
+		if lit then
+			part.Material = Enum.Material.Neon
 		end
 	end
+	local covered: { [number]: boolean } = {}
+	for key, serverId in contents.servers do
+		local start, server = tonumber(key), Config.ItemsById[serverId]
+		if start and server then
+			local count = server.slots :: number
+			for slot = start, start + count - 1 do
+				covered[slot] = true
+			end
+			panel(`Slot{start}`, start, count, if overheated then OVERHEAT_COLOR else server.color, true)
+		end
+	end
+	for slot = 1, slots do
+		if not covered[slot] then
+			panel(`Slot{slot}`, slot, 1, EMPTY_SPACE_COLOR, false)
+		end
+	end
+
+	makePrompt("Open rack", rack.name, Enum.KeyCode.E, 0, body).Name = "OpenPrompt"
+	local pickUp = makePrompt("Pick up", rack.name, Enum.KeyCode.F, 1, body)
+	pickUp.Name = "PickUpPrompt"
+	pickUp.UIOffset = Vector2.new(0, 60)
+	pickUp.Triggered:Connect(function(who: Player)
+		if who ~= owner then
+			return
+		end
+		for _, listener in pickUpListeners do
+			listener(owner, anchor)
+		end
+	end)
+	model.Parent = parent
 end
 
 local function moveToPlot(player: Player, character: Model)
@@ -176,11 +241,8 @@ function PlotService.build(player: Player, data: any)
 			if item and offset then
 				makePart(slot, ITEM_SIZE, CFrame.new(origin + offset), item.color, state.items)
 			end
-		else
-			local offset = rackSlotOffset(slot)
-			if offset then
-				buildRack(slot, contents, CFrame.new(origin + offset), state.items, overheated)
-			end
+		elseif Config.TileXY(slot) then
+			buildRack(player, slot, contents, origin, state.items, overheated)
 		end
 	end
 end
