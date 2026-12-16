@@ -142,16 +142,19 @@ def join(name, parts):
 
 
 def export_fbx(obj, path):
-    """Save the palette PNG beside the FBX, then export only obj with the texture embedded."""
+    """Save each palette PNG beside the FBX, then export only obj (or a list of objects, one MeshPart each
+    in Roblox) with the textures embedded."""
+    objs = obj if isinstance(obj, list) else [obj]
     folder = os.path.dirname(path)
     os.makedirs(folder, exist_ok=True)
-    img = obj.data.materials[0].node_tree.nodes["Palette"].image
-    img.filepath_raw = os.path.join(folder, img.name + ".png")
-    img.file_format = "PNG"
-    img.save()
     bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
+    for o in objs:
+        img = o.data.materials[0].node_tree.nodes["Palette"].image
+        img.filepath_raw = os.path.join(folder, img.name + ".png")
+        img.file_format = "PNG"
+        img.save()
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH", "ARMATURE"},
                              path_mode="COPY", embed_textures=True, apply_scale_options="FBX_SCALE_ALL")
 
