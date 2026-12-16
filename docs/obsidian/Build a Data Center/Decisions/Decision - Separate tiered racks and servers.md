@@ -21,4 +21,4 @@ From v0.1. The original design doc's five "racks" become servers; racks are a ne
 - One-piece server racks, as in the original doc (Alternative S)
 - One server per rack, or racks without tiers (Alternative T)
 
-Refined on 2026-12-16 by [[Decision - Tier match bonus]] and [[Decision - Fifth rack tier]].
+Refined on 2026-12-16 by [[Decision - Tier match bonus]], [[Decision - Fifth rack tier]] and [[Decision - Four bays per rack]].

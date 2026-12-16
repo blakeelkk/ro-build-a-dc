@@ -12,7 +12,7 @@ tags:
   - decision
 ---
 
-# Decision: any server fits any rack; matching tiers earn a bonus
+# Decision: matching tiers earn a bonus
 
 A server in a rack of its own tier earns **1.5×** (starting value). Mismatched servers earn their listed income.
 
@@ -23,3 +23,6 @@ A server in a rack of its own tier earns **1.5×** (starting value). Mismatched 
 **Chosen over:** a per-tier-gap penalty. Same incentive, framed as a reward.
 
 **Replaces:** the earlier rule where each rack had a highest server tier it accepted.
+
+> [!note] Fit since 2026-12-16
+> Not every server fits every rack: a server needs slots in one bay, and a bay is as tall as the rack's tier, so a server only fits a rack of its tier or higher. See [[Decision - Four bays per rack]].
