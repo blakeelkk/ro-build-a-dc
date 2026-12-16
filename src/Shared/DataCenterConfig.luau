@@ -11,7 +11,9 @@ export type Item = {
 	cost: number,
 	color: Color3,
 	tier: number?, -- racks and servers
-	spaces: number?, -- racks
+	spaces: number?, -- racks (removed once Inventory uses slots)
+	slots: number?, -- racks and servers: a tier-N rack has N slots, a tier-N server fills N
+	size: { number }?, -- racks: tiles covered, { x, y }
 	income: number?, -- servers, $/s
 	powerDraw: number?, -- servers
 	heat: number?, -- servers
@@ -21,8 +23,10 @@ export type Item = {
 	cooldown: number?, -- tools: seconds between hits
 }
 
--- A slot's contents: a rack slot holds a rack and its servers; a wall slot holds an item id.
-export type Placement = string | { rack: string, servers: { string } }
+-- A rack, keyed by its anchor tile (lowest x, lowest y). servers maps a start slot ("1".."5") to a server id.
+export type RackPlacement = { rack: string, turned: boolean?, servers: { [string]: string } }
+-- A wall slot holds an item id; a tile holds a rack.
+export type Placement = string | RackPlacement
 
 export type Stats = {
 	income: number,
@@ -64,6 +68,7 @@ Config.TreeRings = {
 Config.WoodValue = 5 -- $ per wood at the stand
 Config.ChopRange = 10 -- studs from the character to a tree
 Config.StandRange = 12 -- studs from the character to their wood stand
+Config.RackRange = 12 -- studs from the character to the centre of a rack model
 
 ----- Plots: 6 plots in a 3 x 2 layout, each 7 x 7 tiles of 12 studs -----
 Config.MaxPlots = 6
@@ -84,18 +89,18 @@ end
 ----- Items -----
 Config.Items = {
 	-- Racks: hold servers; a server in a rack of its own tier earns MatchBonus
-	{ id = "rack_frame", category = "Rack", name = "Open Frame Rack", cost = 10, tier = 1, spaces = 2, color = Color3.fromRGB(120, 120, 125) },
-	{ id = "rack_small", category = "Rack", name = "Small Rack", cost = 100, tier = 2, spaces = 3, color = Color3.fromRGB(95, 95, 105) },
-	{ id = "rack_standard", category = "Rack", name = "Standard Rack", cost = 1000, tier = 3, spaces = 4, color = Color3.fromRGB(70, 70, 85) },
-	{ id = "rack_dense", category = "Rack", name = "High-Density Rack", cost = 12000, tier = 4, spaces = 6, color = Color3.fromRGB(50, 50, 65) },
-	{ id = "rack_quantum", category = "Rack", name = "Quantum Rack", cost = 150000, tier = 5, spaces = 8, color = Color3.fromRGB(35, 30, 55) },
+	{ id = "rack_frame", category = "Rack", name = "Open Frame Rack", cost = 10, tier = 1, spaces = 2, slots = 1, size = { 1, 1 }, color = Color3.fromRGB(120, 120, 125) },
+	{ id = "rack_small", category = "Rack", name = "Small Rack", cost = 100, tier = 2, spaces = 3, slots = 2, size = { 1, 1 }, color = Color3.fromRGB(95, 95, 105) },
+	{ id = "rack_standard", category = "Rack", name = "Standard Rack", cost = 1000, tier = 3, spaces = 4, slots = 3, size = { 1, 2 }, color = Color3.fromRGB(70, 70, 85) },
+	{ id = "rack_dense", category = "Rack", name = "High-Density Rack", cost = 12000, tier = 4, spaces = 6, slots = 4, size = { 1, 2 }, color = Color3.fromRGB(50, 50, 65) },
+	{ id = "rack_quantum", category = "Rack", name = "Quantum Rack", cost = 150000, tier = 5, spaces = 8, slots = 5, size = { 2, 2 }, color = Color3.fromRGB(35, 30, 55) },
 
 	-- Servers: the design doc's five tiers
-	{ id = "srv_basic", category = "Server", name = "Basic Server", cost = 25, tier = 1, income = 1, powerDraw = 1, heat = 1, color = Color3.fromRGB(0, 170, 255) },
-	{ id = "srv_blade", category = "Server", name = "Blade Server", cost = 250, tier = 2, income = 8, powerDraw = 5, heat = 6, color = Color3.fromRGB(0, 255, 140) },
-	{ id = "srv_gpu", category = "Server", name = "GPU Cluster", cost = 2500, tier = 3, income = 60, powerDraw = 30, heat = 40, color = Color3.fromRGB(170, 90, 255) },
-	{ id = "srv_ai", category = "Server", name = "AI Supercomputer", cost = 30000, tier = 4, income = 500, powerDraw = 200, heat = 260, color = Color3.fromRGB(255, 200, 0) },
-	{ id = "srv_quantum", category = "Server", name = "Quantum Core", cost = 400000, tier = 5, income = 5000, powerDraw = 1500, heat = 1800, color = Color3.fromRGB(255, 80, 200) },
+	{ id = "srv_basic", category = "Server", name = "Basic Server", cost = 25, tier = 1, slots = 1, income = 1, powerDraw = 1, heat = 1, color = Color3.fromRGB(0, 170, 255) },
+	{ id = "srv_blade", category = "Server", name = "Blade Server", cost = 250, tier = 2, slots = 2, income = 8, powerDraw = 5, heat = 6, color = Color3.fromRGB(0, 255, 140) },
+	{ id = "srv_gpu", category = "Server", name = "GPU Cluster", cost = 2500, tier = 3, slots = 3, income = 60, powerDraw = 30, heat = 40, color = Color3.fromRGB(170, 90, 255) },
+	{ id = "srv_ai", category = "Server", name = "AI Supercomputer", cost = 30000, tier = 4, slots = 4, income = 500, powerDraw = 200, heat = 260, color = Color3.fromRGB(255, 200, 0) },
+	{ id = "srv_quantum", category = "Server", name = "Quantum Core", cost = 400000, tier = 5, slots = 5, income = 5000, powerDraw = 1500, heat = 1800, color = Color3.fromRGB(255, 80, 200) },
 
 	-- Power
 	{ id = "gen_diesel", category = "Power", name = "Diesel Generator", cost = 20, powerOutput = 5, color = Color3.fromRGB(200, 160, 60) },
@@ -125,9 +130,13 @@ for _, item in Config.Items do
 	assert(CATEGORIES[item.category], `{item.id}: unknown category {item.category}`)
 	assert(item.cost >= 0, `{item.id}: negative cost`)
 	if item.category == "Server" then
-		assert(item.tier, `{item.id}: server has no tier`)
+		assert(item.tier and item.slots == item.tier, `{item.id}: server needs a tier and slots == tier`)
 	elseif item.category == "Rack" then
 		assert(item.tier and item.spaces, `{item.id}: rack needs a tier and spaces`)
+		assert(item.slots == item.tier, `{item.id}: rack slots must equal its tier`)
+		local size = item.size or {}
+		local footprint = `{size[1]}x{size[2]}`
+		assert(footprint == "1x1" or footprint == "1x2" or footprint == "2x2", `{item.id}: unknown footprint {footprint}`)
 		assert(not rackTiers[item.tier], `{item.id}: two racks of tier {item.tier}`)
 		rackTiers[item.tier] = true
 	elseif item.category == "Tool" then
@@ -161,6 +170,104 @@ for y = 1, Config.GridSize do
 	for x = 1, Config.GridSize do
 		table.insert(Config.TileKeys, `{x},{y}`)
 	end
+end
+
+-- A tile's centre relative to the plot centre, at y = 0. Nil if the key isn't a tile.
+function Config.TileOffset(key: string): Vector3?
+	local x, y = Config.TileXY(key)
+	if not x or not y then
+		return nil
+	end
+	local centre = (Config.GridSize + 1) / 2
+	return Vector3.new((x - centre) * Config.TileSize, 0, (y - centre) * Config.TileSize)
+end
+
+-- The tiles a rack covers from its anchor, in grid order. Nil if the id isn't a rack, the anchor
+-- isn't a tile, or any covered tile is off the grid. Turned swaps x and y (no change for square racks).
+function Config.RackTiles(rackId: string, anchorKey: string, turned: boolean): { string }?
+	local item = if type(rackId) == "string" then Config.ItemsById[rackId] else nil
+	local ax, ay
+	if type(anchorKey) == "string" then
+		ax, ay = Config.TileXY(anchorKey)
+	end
+	if not item or item.category ~= "Rack" or not ax or not ay then
+		return nil
+	end
+	local size = item.size :: { number }
+	local w, h = size[1], size[2]
+	if turned == true then
+		w, h = h, w
+	end
+	if ax + w - 1 > Config.GridSize or ay + h - 1 > Config.GridSize then
+		return nil
+	end
+	local tiles = {}
+	for y = ay, ay + h - 1 do
+		for x = ax, ax + w - 1 do
+			table.insert(tiles, `{x},{y}`)
+		end
+	end
+	return tiles
+end
+
+-- Each tile covered by a rack, mapped to that rack's anchor. Racks with invalid tiles are skipped.
+function Config.TakenTiles(placements: { [string]: Placement }): { [string]: string }
+	local taken = {}
+	for anchor, contents in placements do
+		if type(contents) == "table" then
+			for _, tile in Config.RackTiles(contents.rack, anchor, contents.turned == true) or {} do
+				taken[tile] = anchor
+			end
+		end
+	end
+	return taken
+end
+
+-- True if the server can start at startSlot: a whole number, the server ends inside the rack,
+-- and no server already in the rack covers any of its slots.
+function Config.ServerFits(contents: RackPlacement, serverId: string, startSlot: number): boolean
+	local rack = Config.ItemsById[contents.rack]
+	local server = if type(serverId) == "string" then Config.ItemsById[serverId] else nil
+	if not rack or not server or server.category ~= "Server" then
+		return false
+	end
+	if type(startSlot) ~= "number" or startSlot % 1 ~= 0 or startSlot < 1 then
+		return false
+	end
+	local last = startSlot + (server.slots :: number) - 1
+	if last > (rack.slots :: number) then
+		return false
+	end
+	for key, id in contents.servers do
+		local start = tonumber(key)
+		local other = Config.ItemsById[id]
+		if start and other and other.slots then
+			local otherLast = start + other.slots - 1
+			if start <= last and otherLast >= startSlot then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- The rack model's centre (relative to the plot centre; y measured up from the floor top) and size.
+local RACK_SIZES = { ["1x1"] = Vector3.new(5, 9, 3), ["1x2"] = Vector3.new(5, 10, 15), ["2x2"] = Vector3.new(15, 12, 15) }
+function Config.RackModel(rackId: string, anchorKey: string, turned: boolean): (Vector3?, Vector3?)
+	local tiles = Config.RackTiles(rackId, anchorKey, turned)
+	if not tiles then
+		return nil, nil
+	end
+	local size = Config.ItemsById[rackId].size :: { number }
+	local modelSize = RACK_SIZES[`{size[1]}x{size[2]}`]
+	if turned == true and size[1] ~= size[2] then
+		modelSize = Vector3.new(modelSize.Z, modelSize.Y, modelSize.X)
+	end
+	local sum = Vector3.zero
+	for _, tile in tiles do
+		sum += Config.TileOffset(tile) :: Vector3
+	end
+	return sum / #tiles + Vector3.new(0, modelSize.Y / 2, 0), modelSize
 end
 
 -- The trees a tile starts with: count, hits each and wood each, by its ring out from the centre tile.

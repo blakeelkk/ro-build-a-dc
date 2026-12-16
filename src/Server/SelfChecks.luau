@@ -49,6 +49,22 @@ function SelfChecks.run()
 		assert(stats.heat == 3 and stats.cooling == 5 and stats.efficiency == 1, "heat")
 	end)
 
+	check("rack footprints and server slots", function()
+		assert(table.concat(Config.RackTiles("rack_frame", "4,4", false) :: any, ";") == "4,4", "1x1")
+		assert(table.concat(Config.RackTiles("rack_standard", "4,4", false) :: any, ";") == "4,4;4,5", "1x2 runs along y")
+		assert(table.concat(Config.RackTiles("rack_standard", "4,4", true) :: any, ";") == "4,4;5,4", "turned runs along x")
+		assert(table.concat(Config.RackTiles("rack_quantum", "3,3", false) :: any, ";") == "3,3;4,3;3,4;4,4", "2x2")
+		assert(Config.RackTiles("rack_quantum", "7,7", false) == nil and Config.RackTiles("rack_dense", "7,1", true) == nil, "off the grid")
+		assert(Config.RackTiles("srv_basic", "4,4", false) == nil and Config.RackTiles("rack_frame", "r1", false) == nil, "bad ids")
+		local taken = Config.TakenTiles({ ["4,4"] = { rack = "rack_dense", turned = true, servers = {} }, p1 = "gen_diesel" })
+		assert(taken["4,4"] == "4,4" and taken["5,4"] == "4,4" and taken["4,5"] == nil, "taken tiles point at the anchor")
+		local dense = { rack = "rack_dense", servers = { ["1"] = "srv_basic", ["3"] = "srv_basic" } }
+		assert(Config.ServerFits(dense, "srv_basic", 2) and Config.ServerFits(dense, "srv_basic", 4), "single gaps")
+		assert(not Config.ServerFits(dense, "srv_blade", 1) and not Config.ServerFits(dense, "srv_blade", 4), "a T2 needs two free slots")
+		assert(not Config.ServerFits(dense, "srv_basic", 0) and not Config.ServerFits(dense, "srv_basic", 1.5) and not Config.ServerFits(dense, "srv_basic", 5), "forged slots")
+		assert(Config.ServerFits({ rack = "rack_dense", servers = {} }, "srv_ai", 1), "one T4 fills a T4 rack")
+	end)
+
 	check("efficiency and its 20% floor", function()
 		local six = { "srv_basic", "srv_basic", "srv_basic", "srv_basic", "srv_basic", "srv_basic" }
 		local warm = Config.ComputeStats({ [T1] = { rack = "rack_dense", servers = six }, c1 = "cool_fan" })

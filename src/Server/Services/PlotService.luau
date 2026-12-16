@@ -53,19 +53,9 @@ local function wallSlotOffset(slot: string): Vector3?
 	return Vector3.new(x, FLOOR_TOP + ITEM_SIZE.Y / 2, z)
 end
 
--- A tile's centre relative to the plot centre, on the floor. Nil if the key isn't a tile.
-function PlotService.tileOffset(key: string): Vector3?
-	local x, y = Config.TileXY(key)
-	if not x or not y then
-		return nil
-	end
-	local centre = (Config.GridSize + 1) / 2
-	return Vector3.new((x - centre) * Config.TileSize, FLOOR_TOP, (y - centre) * Config.TileSize)
-end
-
 local function rackSlotOffset(slot: string): Vector3?
-	local offset = PlotService.tileOffset(slot)
-	return if offset then offset + Vector3.new(0, RACK_SIZE.Y / 2, 0) else nil
+	local offset = Config.TileOffset(slot)
+	return if offset then offset + Vector3.new(0, FLOOR_TOP + RACK_SIZE.Y / 2, 0) else nil
 end
 
 -- True if the position is over the player's own plot (v0.4: refusals on a neighbour's plot are logged as such).
