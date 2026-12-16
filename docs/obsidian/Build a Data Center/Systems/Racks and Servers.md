@@ -14,15 +14,29 @@ The original design doc's five "racks" became **servers**. **Racks** are a new i
 
 ## Racks
 
-| Rack | Tier | Cost ($) | Server spaces |
-| --- | --- | --- | --- |
-| Open Frame Rack | 1 | 10 | 2 |
-| Small Rack | 2 | 100 | 3 |
-| Standard Rack | 3 | 1,000 | 4 |
-| High-Density Rack | 4 | 12,000 | 6 |
-| Quantum Rack | 5 | 150,000 | 8 |
+| Rack | Tier | Cost ($) | Slots | Tiles | Collider (studs, W × H × D) |
+| --- | --- | --- | --- | --- | --- |
+| Open Frame Rack | 1 | 10 | 4 | 1 × 1 | 5 × 9 × 3 |
+| Small Rack | 2 | 100 | 8 | 1 × 1 | 5 × 9 × 3 |
+| Standard Rack | 3 | 1,000 | 12 | 1 × 2 | 5 × 10 × 15 |
+| High-Density Rack | 4 | 12,000 | 16 | 1 × 2 | 5.83 × 10 × 15.83 |
+| Quantum Rack | 5 | 150,000 | 20 | 2 × 2 | 15 × 12 × 15 |
+
+The collider is the invisible body used for placing and clicking (`RACK_SIZES`, plus `RACK_SIZE_BY_ID` for a rack whose mesh is a different size, in `DataCenterConfig.luau`). A tile is 12 studs.
 
 Open Frame Rack was added so each server tier has a matching rack ([[Decision - Fifth rack tier]]). Names and costs are starting values.
+
+## Bays and slots
+
+Every rack has **4 bays** side by side (`Config.RackBays`). Each bay is one slot per tier tall, so a tier-N rack has 4 × N slots ([[Decision - Four bays per rack]]).
+
+- A tier-N server fills N slots, all in one bay. **No server spans two bays.**
+- So a rack holds four servers of its own tier: a Quantum Rack fits 4 Quantum Cores, or 20 Basic Servers, or any mix that fits the bays.
+- A server only fits a rack of its own tier or higher: a lower-tier rack's bays are too short.
+- Slots are numbered down bay 1 (slot 1 at the top), then bay 2, and so on (`Config.SlotBay`). A Quantum Rack's slot 7 is bay 2, shelf 2.
+- Saves keep each server by its start slot (`"1"`–`"20"`). Saves from before bays only used slots 1 to tier, which is bay 1, so they still load unchanged.
+
+On the 3D rack models, each shelf (`Slot<n>` attachment, one per tier) is split into 4 bays along its longer side, and a server is drawn on its shelf in its bay. Its height depends on the rack; see each template's `ServerSize` attribute in `ServerStorage.RackModels`.
 
 ## Servers
 
@@ -38,7 +52,7 @@ Racks draw no power and make no heat.
 
 ## Tier match
 
-Any server fits in any rack. A server in a rack of **its own tier** earns **1.5×** (`Config.MatchBonus`); anywhere else it earns its listed income. A tier 4 rack full of tier 1 servers earns less than one full of tier 4 servers, so players gain most by upgrading both together ([[Decision - Tier match bonus]]).
+A server fits any rack of its tier or higher (see [[#Bays and slots]]). A server in a rack of **its own tier** earns **1.5×** (`Config.MatchBonus`); anywhere else it earns its listed income. A tier 4 rack full of tier 1 servers earns less than one full of tier 4 servers, so players gain most by upgrading both together ([[Decision - Tier match bonus]]).
 
 ## Buying and selling
 

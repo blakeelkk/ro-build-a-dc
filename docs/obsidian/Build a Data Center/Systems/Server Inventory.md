@@ -23,8 +23,9 @@ Owned servers that aren't in any rack.
 ## What it does
 
 - Inventory servers earn nothing, draw no power and make no heat.
-- You place them yourself: Inventory button → pick a server → pick a rack with a free space (racks of the matching tier are marked "Match +50%").
-- Refusals: "None in inventory", "Rack is full", "Not enough power" (v0.2).
+- You place them yourself: open a rack → pick an empty slot → pick a server. The panel lists the rack's slots under a "Bay N" heading per bay, shows "Fits" or "Doesn't fit" for each server, and marks servers of the rack's tier "Match +50%".
+- A server needs enough free slots below the one you pick, all in the same bay ([[Racks and Servers#Bays and slots]]).
+- Refusals: "None in inventory", "Doesn't fit there", "No rack there", "Not enough power" (v0.2).
 
 ## Why
 

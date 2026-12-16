@@ -14,6 +14,10 @@ tags:
   - `src/Shared` → ReplicatedStorage
   - `src/Server` → ServerScriptService
   - `src/Client` → StarterPlayerScripts
+  - Run it with `argon serve` from the repo root (serves on `localhost:8000`), then Connect in Studio's Argon plugin.
+
+> [!warning] Argon can miss changes
+> On 2026-12-16 Argon missed a file edit, and later missed the files a branch switch and merge changed back. Studio kept running old scripts, so a self-check failed even though the code on disk was right. After switching branches or merging, check that Studio has the new code; if it doesn't, save the file again or restart `argon serve` and reconnect.
 - **Packages:** Wally. ProfileStore goes in `[server-dependencies]` → `ServerPackages` ([[Decision - Use ProfileStore]])
 - **PDF reader:** Poppler, installed 2026-12-16 so Claude can read PDF pages as images.
 
