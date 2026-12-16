@@ -1,0 +1,66 @@
+filters:
+  and:
+    - file.inFolder("Build a Data Center")
+    - file.ext == "md"
+properties:
+  note.type:
+    displayName: Type
+  note.status:
+    displayName: Status
+  note.version:
+    displayName: Version
+  note.decided:
+    displayName: Decided
+  note.stage:
+    displayName: Stage
+  note.affects:
+    displayName: Affects
+  note.players:
+    displayName: Players
+views:
+  - type: table
+    name: Everything
+    groupBy:
+      property: type
+      direction: ASC
+    order:
+      - file.name
+      - status
+      - version
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Decisions
+    filters: type == "decision"
+    order:
+      - file.name
+      - decided
+      - stage
+      - affects
+    sort:
+      - property: decided
+        direction: ASC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Versions
+    filters: type == "version"
+    order:
+      - file.name
+      - players
+      - status
+    sort:
+      - property: order
+        direction: ASC
+  - type: cards
+    name: Systems
+    filters: type == "system"
+    order:
+      - file.name
+      - version
+      - status
+    sort:
+      - property: version
+        direction: ASC

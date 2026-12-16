@@ -1,0 +1,25 @@
+---
+type: decision
+status: decided
+decided: 2026-12-16
+stage: review
+affects:
+  - "[[Racks and Servers]]"
+  - "[[Economy]]"
+updated: 2026-12-16
+tags:
+  - build-a-data-center
+  - decision
+---
+
+# Decision: any server fits any rack; matching tiers earn a bonus
+
+A server in a rack of its own tier earns **1.5×** (starting value). Mismatched servers earn their listed income.
+
+> Your example: a t4 rack with lots of t1 servers is not efficient; a t4 rack with t4 servers is more efficient.
+
+**Why:** pushes players to spread upgrades across racks and servers instead of upgrading only one.
+
+**Chosen over:** a per-tier-gap penalty. Same incentive, framed as a reward.
+
+**Replaces:** the earlier rule where each rack had a highest server tier it accepted.
