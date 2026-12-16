@@ -7,6 +7,7 @@
 -- (0 when free) and an Items folder holding one part per wall slot and one Model per rack.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.DataCenterConfig)
@@ -100,23 +101,38 @@ local function makePrompt(action: string, objectText: string, key: Enum.KeyCode,
 	return prompt
 end
 
--- A rack Model named after its anchor: a body sized by footprint, one panel per slot on its +Z face
--- (slot 1 at the top), each server's panel spanning its slots in its colour. "Open rack" is
--- handled by the client; "Pick up" by the server, for the owner only.
-local function buildRack(owner: Player, anchor: string, contents: any, origin: Vector3, parent: Instance, overheated: boolean)
-	local rack = Config.ItemsById[contents.rack]
-	local centre, size = Config.RackModel(contents.rack, anchor, contents.turned == true)
-	if not rack or not centre or not size then
-		return
+-- A rack with a mesh template in ServerStorage.RackModels (named by rack id, open front facing -Z,
+-- an Attachment "Slot<n>" where slot n's server sits, a ServerSize attribute): the mesh replaces the
+-- placeholder look, and each server is a box on its slot. The body stays as the invisible collider.
+local function buildMeshRack(template: Model, model: Model, contents: any, cframe: CFrame, overheated: boolean)
+	local mesh = template:Clone()
+	local turn = if contents.turned == true then math.pi / 2 else 0
+	mesh:PivotTo(cframe * CFrame.Angles(0, math.pi + turn, 0)) -- open front faces +Z, like the slot panels did
+	mesh.Parent = model
+	local serverSize = template:GetAttribute("ServerSize") :: Vector3
+	for key, serverId in contents.servers do
+		local server = Config.ItemsById[serverId]
+		local slot = mesh:FindFirstChild(`Slot{key}`, true) :: Attachment?
+		if server and slot then
+			local size = Vector3.new(serverSize.X, serverSize.Y * (server.slots :: number), serverSize.Z)
+			local box = makePart(`Slot{key}`, size, slot.WorldCFrame * CFrame.new(0, size.Y / 2, 0), server.color, model)
+			box.CanCollide = false
+			local light = makePart( -- lit front strip, red while overheated
+				"Light",
+				Vector3.new(size.X - 0.4, 0.2, 0.1),
+				box.CFrame * CFrame.new(0, size.Y / 2 - 0.25, -size.Z / 2 - 0.05),
+				if overheated then OVERHEAT_COLOR else Color3.fromRGB(110, 255, 140),
+				model
+			)
+			light.CanCollide = false
+			light.Material = Enum.Material.Neon
+		end
 	end
-	local model = Instance.new("Model")
-	model.Name = anchor
-	model:SetAttribute("Anchor", anchor)
-	model:SetAttribute("RackId", contents.rack)
-	local cframe = CFrame.new(origin + centre + Vector3.new(0, FLOOR_TOP, 0))
-	local body = makePart("Body", size, cframe, rack.color, model)
-	model.PrimaryPart = body
+end
 
+-- The placeholder look: one panel per slot on the body's +Z face (slot 1 at the top), each server's
+-- panel spanning its slots in its colour.
+local function buildPanels(model: Model, rack: any, contents: any, cframe: CFrame, size: Vector3, overheated: boolean)
 	local slots = rack.slots :: number
 	local height = (size.Y - 1) / slots
 	local function panel(name: string, first: number, count: number, color: Color3, lit: boolean)
@@ -148,6 +164,33 @@ local function buildRack(owner: Player, anchor: string, contents: any, origin: V
 		if not covered[slot] then
 			panel(`Slot{slot}`, slot, 1, EMPTY_SPACE_COLOR, false)
 		end
+	end
+end
+
+-- A rack Model named after its anchor: a body sized by footprint, dressed with its mesh template when
+-- ServerStorage.RackModels has one, else with placeholder panels. "Open rack" is handled by the
+-- client; "Pick up" by the server, for the owner only.
+local function buildRack(owner: Player, anchor: string, contents: any, origin: Vector3, parent: Instance, overheated: boolean)
+	local rack = Config.ItemsById[contents.rack]
+	local centre, size = Config.RackModel(contents.rack, anchor, contents.turned == true)
+	if not rack or not centre or not size then
+		return
+	end
+	local model = Instance.new("Model")
+	model.Name = anchor
+	model:SetAttribute("Anchor", anchor)
+	model:SetAttribute("RackId", contents.rack)
+	local cframe = CFrame.new(origin + centre + Vector3.new(0, FLOOR_TOP, 0))
+	local body = makePart("Body", size, cframe, rack.color, model)
+	model.PrimaryPart = body
+
+	local templates = ServerStorage:FindFirstChild("RackModels")
+	local template = templates and templates:FindFirstChild(contents.rack)
+	if template and template:IsA("Model") then
+		body.Transparency = 1
+		buildMeshRack(template, model, contents, cframe, overheated)
+	else
+		buildPanels(model, rack, contents, cframe, size, overheated)
 	end
 
 	makePrompt("Open rack", rack.name, Enum.KeyCode.E, 0, body).Name = "OpenPrompt"
