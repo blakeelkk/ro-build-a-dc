@@ -20,7 +20,7 @@ TutorialService.STEPS = {
 	{ id = "buyServer", target = "shop", text = "Buy a server to start earning." },
 	{ id = "placeServer", target = "rack", text = "Walk to your rack and open it to place your server." },
 	{ id = "power", target = "shop", text = "Your servers need power. Buy a generator in the Power tab." },
-	{ id = "heat", target = "shop", text = "It's getting hot! Heat slows your servers. Buy cooling in the Cooling tab." },
+	{ id = "heat", target = "shop", text = "It's getting hot! Heat slows your servers. Buy cooling in the Cooling tab, then fit it to a rack." },
 	{ id = "expand", target = "tree", text = "Clear more forest to make room for racks." },
 }
 local ORDER: { [string]: number } = {}
