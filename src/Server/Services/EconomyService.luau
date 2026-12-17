@@ -44,6 +44,11 @@ local function efficiencyOf(stats: Config.Stats): number
 	return if Config.PowerAndHeat then stats.efficiency else 1
 end
 
+-- Income per second: already scaled rack by rack for heat (Config.ComputeStats), so never multiply it by efficiency.
+local function incomeOf(stats: Config.Stats): number
+	return if Config.PowerAndHeat then stats.income else stats.rawIncome
+end
+
 local function send(player: Player, message: string?)
 	local state = states[player]
 	local data = state.data
@@ -52,11 +57,21 @@ local function send(player: Player, message: string?)
 	local racks = {}
 	for _, anchor in Inventory.rackAnchors(data) do
 		local contents = data.placements[anchor]
-		table.insert(racks, { anchor = anchor, id = contents.rack, facing = contents.facing, servers = contents.servers })
+		local rackStats = stats.racks[anchor]
+		table.insert(racks, {
+			anchor = anchor,
+			id = contents.rack,
+			facing = contents.facing,
+			servers = contents.servers,
+			coolers = Config.RackCoolers(contents),
+			heat = rackStats.heat,
+			cooling = rackStats.cooling,
+			efficiency = if Config.PowerAndHeat then rackStats.efficiency else 1,
+		})
 	end
 	stateUpdate:FireClient(player, {
 		cash = data.cash,
-		income = stats.income * efficiency,
+		income = incomeOf(stats),
 		efficiency = efficiency,
 		powerUsed = stats.powerUsed,
 		powerCap = stats.powerCap,
@@ -120,7 +135,7 @@ end
 function EconomyService.payOffline(player: Player, secondsAway: number)
 	local state = states[player]
 	local stats = statsFor(state)
-	local amount, seconds = Config.OfflineEarnings(secondsAway, stats.income, efficiencyOf(stats))
+	local amount, seconds = Config.OfflineEarnings(secondsAway, incomeOf(stats), 1)
 	if amount > 0 then
 		earn(state, amount)
 		Analytics.source(player, amount, state.data.cash, Enum.AnalyticsEconomyTransactionType.Gameplay, "offline")
@@ -209,6 +224,15 @@ local function onShopRequest(player: Player, action: any, itemId: any, a: any, b
 		else
 			ok, message = Inventory.unplaceServer(data, a, b)
 		end
+	elseif (action == "fitCooler" and type(itemId) == "string" and b == nil or action == "removeCooler" and itemId == nil and type(b) == "number") and type(a) == "string" then
+		if not nearRack(player, a) then
+			return refuse(action, "Walk closer to the rack")
+		end
+		if action == "fitCooler" then
+			ok, message = Inventory.fitCooler(data, itemId, a)
+		else
+			ok, message = Inventory.removeCooler(data, a, b)
+		end
 	else
 		return refuse("bad", "Bad request")
 	end
@@ -263,7 +287,7 @@ function EconomyService.start()
 			ticks += 1
 			for player, state in states do
 				local stats = statsFor(state)
-				local income = stats.income * efficiencyOf(stats)
+				local income = incomeOf(stats)
 				earn(state, income)
 				state.unloggedIncome += income
 				if ticks % 60 == 0 then

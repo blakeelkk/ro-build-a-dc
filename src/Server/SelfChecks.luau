@@ -45,14 +45,53 @@ local NEXT_TO_MIDDLE = `{(G + 1) / 2},{(G + 1) / 2 + 1}` -- ring 1
 function SelfChecks.run()
 	check("stats count only placed items, with the match bonus", function()
 		local stats = Config.ComputeStats({
-			[T1] = { rack = "rack_frame", servers = { ["1"] = "srv_basic", ["2"] = "srv_basic" } }, -- tier 1 in tier 1: 1.5 each
-			[T2] = { rack = "rack_small", servers = { ["1"] = "srv_basic" } }, -- tier 1 in tier 2: 1
+			[T1] = { rack = "rack_frame", servers = { ["1"] = "srv_basic", ["2"] = "srv_basic" }, coolers = { "cool_fan" } }, -- tier 1 in tier 1: 1.5 each
+			[T2] = { rack = "rack_small", servers = { ["1"] = "srv_basic" } }, -- tier 1 in tier 2: 1, no cooler: runs at the floor
 			p1 = "gen_diesel",
-			c1 = "cool_fan",
 		})
-		assert(near(stats.income, 4), `income {stats.income}`)
+		assert(near(stats.rawIncome, 4), `raw income {stats.rawIncome}`)
+		assert(near(stats.income, 3 + 1 * Config.MinEfficiency), `income {stats.income}`)
+		assert(near(stats.efficiency, stats.income / stats.rawIncome), "overall efficiency")
 		assert(stats.powerUsed == 3 and stats.powerCap == 5, "power")
-		assert(stats.heat == 3 and stats.cooling == 5 and stats.efficiency == 1, "heat")
+		assert(stats.heat == 3 and stats.cooling == 5, "heat")
+		assert(stats.racks[T1].efficiency == 1 and stats.racks[T2].efficiency == Config.MinEfficiency, "per rack")
+		assert(stats.racks[T1].heat == 2 and stats.racks[T1].cooling == 5, "rack heat and cooling")
+		local empty = Config.ComputeStats({ [T1] = { rack = "rack_frame", servers = {} } })
+		assert(empty.racks[T1].efficiency == 1 and empty.efficiency == 1, "an empty rack with no cooler isn't hot")
+	end)
+
+	check("cooling: tier matching and spots on a rack", function()
+		-- full output on its own tier or lower, half per tier the rack is above the cooler
+		assert(Config.CoolerOutput("cool_fan", "rack_frame") == 5 and near(Config.CoolerOutput("cool_fan", "rack_quantum"), 5 / 16), "fan")
+		assert(Config.CoolerOutput("cool_liquid", "rack_dense") == 4000 and Config.CoolerOutput("cool_liquid", "rack_quantum") == 2000, "liquid")
+		assert(Config.CoolerOutput("cool_thermo", "rack_quantum") == 16000 and Config.CoolerOutput("cool_thermo", "rack_frame") == 16000, "thermonuclear")
+		local two = Config.ComputeStats({ [T1] = { rack = "rack_quantum", servers = {}, coolers = { "cool_liquid", "cool_liquid" } } })
+		assert(two.racks[T1].cooling == 4000, `two loops on a quantum rack: {two.racks[T1].cooling}`)
+		-- a 1 x 1 rack: two fans on top, one side cooler on each side, one tank behind
+		assert(Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan" }) and not Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan", "cool_fan" }), "two fans fit on top")
+		local sides = Config.CoolerLayout("rack_frame", { "cool_ac", "cool_ac" }) :: any
+		assert(sides and sides[1].face == "+X" and sides[2].face == "-X", "the sides fill +X then -X")
+		assert(not Config.CoolerLayout("rack_frame", { "cool_ac", "cool_ac", "cool_ac" }), "no third side cooler")
+		-- sizes grow with tier, liquid the largest: too long for a 1 x 1 side, two a side on a 1 x 2
+		local function volume(id: string): number
+			local u = Config.ItemsById[id].unit :: Vector3
+			return u.X * u.Y * u.Z
+		end
+		assert(volume("cool_fan") < volume("cool_immersion") and volume("cool_ac") < volume("cool_immersion"), "the tank is bigger than tiers 1-2")
+		local liquid = Config.ItemsById.cool_liquid.unit :: Vector3
+		for _, id in { "cool_fan", "cool_ac", "cool_immersion", "cool_thermo" } do
+			local u = Config.ItemsById[id].unit :: Vector3
+			assert(math.max(u.X, u.Y) < math.min(liquid.X, liquid.Y), `liquid is bigger than {id}`)
+		end
+		assert(not Config.CoolerLayout("rack_frame", { "cool_liquid" }), "liquid doesn't fit a 1 x 1 side")
+		local loops = Config.CoolerLayout("rack_dense", { "cool_liquid", "cool_liquid", "cool_liquid", "cool_liquid" }) :: any
+		assert(loops and loops[1].face == "+X" and loops[3].face == "-X", "two loops a side on a 1 x 2")
+		assert(Config.CoolerLayout("rack_frame", { "cool_thermo" }) and not Config.CoolerLayout("rack_frame", { "cool_immersion", "cool_thermo" }), "one back cooler on a 1 x 1")
+		assert(Config.CoolerLayout("rack_quantum", { "cool_immersion", "cool_immersion", "cool_immersion" }), "three tanks behind a quantum rack")
+		assert(not Config.CoolerLayout("rack_quantum", { "cool_thermo", "cool_thermo", "cool_thermo", "cool_fan", "cool_thermo" }), "four thermonuclear don't")
+		local fans = Config.CoolerLayout("rack_quantum", { "cool_fan", "cool_fan" }) :: any
+		assert(fans[1].offset.Y > 6 and fans[1].offset ~= fans[2].offset and fans[1].size == Config.ItemsById.cool_fan.unit, "fans sit side by side on top")
+		assert(Config.CoolerLayout("rack_frame", {}) and not Config.CoolerLayout("rack_frame", { "srv_basic" }), "only coolers")
 	end)
 
 	check("rack footprints and server slots", function()
@@ -92,10 +131,12 @@ function SelfChecks.run()
 
 	check("efficiency and its 20% floor", function()
 		local six = { ["1"] = "srv_basic", ["2"] = "srv_basic", ["3"] = "srv_basic", ["4"] = "srv_basic", ["5"] = "srv_basic", ["6"] = "srv_basic" }
-		local warm = Config.ComputeStats({ [T1] = { rack = "rack_dense", servers = six }, c1 = "cool_fan" })
-		assert(near(warm.efficiency, 5 / 6), `6 heat vs 5 cooling gave {warm.efficiency}`)
-		local hot = Config.ComputeStats({ [T1] = { rack = "rack_standard", servers = { ["1"] = "srv_gpu" } }, c1 = "cool_fan" })
-		assert(hot.efficiency == Config.MinEfficiency, `40 heat vs 5 cooling gave {hot.efficiency}`)
+		local warm = Config.ComputeStats({ [T1] = { rack = "rack_small", servers = six, coolers = { "cool_ac" } } })
+		assert(warm.racks[T1].efficiency == 1, "6 heat vs 50 cooling")
+		warm = Config.ComputeStats({ [T1] = { rack = "rack_frame", servers = six, coolers = { "cool_fan" } } })
+		assert(near(warm.racks[T1].efficiency, 5 / 6), `6 heat vs 5 cooling gave {warm.racks[T1].efficiency}`)
+		local hot = Config.ComputeStats({ [T1] = { rack = "rack_standard", servers = { ["1"] = "srv_gpu" }, coolers = { "cool_fan" } } })
+		assert(hot.racks[T1].efficiency == Config.MinEfficiency, `40 heat vs 5 cooling gave {hot.racks[T1].efficiency}`)
 	end)
 
 	check("day cycle: time of day from the server clock", function()
@@ -116,27 +157,47 @@ function SelfChecks.run()
 		assert(near(amount, 576000) and seconds == 8 * 3600, "3 days caps at 8 hours")
 	end)
 
-	check("new player gets starting cash and items, placed", function()
+	check("new player gets starting cash and items: the generator placed, the fan in the inventory", function()
 		local data = { cash = 0, items = {}, placements = {} }
 		Inventory.setupNewPlayer(data)
 		assert(data.cash == Config.StartingCash, "cash")
 		assert(data.items.gen_diesel == 1 and data.placements.p1 == "gen_diesel", "generator")
-		assert(data.items.cool_fan == 1 and data.placements.c1 == "cool_fan", "fan")
-		assert(next(Inventory.unplaced(data)) == nil, "nothing left in the inventory")
+		assert(data.items.cool_fan == 1 and data.placements.c1 == nil and Inventory.unplaced(data).cool_fan == 1, "fan in the inventory")
 	end)
 
 	check("repair: counts win", function()
 		local data = {
-			items = { gen_diesel = 2, cool_fan = 0 },
-			placements = { p1 = "gen_diesel", c1 = "cool_fan", p5 = "not_an_item" },
+			items = { gen_diesel = 2, cool_fan = 1 },
+			placements = { p1 = "gen_diesel", c1 = "cool_fan", p5 = "not_an_item" }, -- c1: the old cooling wall
 			clearedTiles = { [MIDDLE] = true },
 			tool = "axe_hand",
 		}
 		local fixes = Inventory.repair(data)
 		assert(data.placements.p2 == "gen_diesel", "missing generator placed in lowest free slot")
-		assert(data.placements.c1 == nil, "fan with count 0 removed")
+		assert(data.placements.c1 == nil and Inventory.unplaced(data).cool_fan == 1, "a fan on the old cooling wall goes to the inventory")
 		assert(data.placements.p5 == nil, "unknown id removed")
 		assert(#fixes == 3, `expected 3 fixes, got {#fixes}`)
+
+		local cooled = {
+			items = { rack_frame = 2, cool_fan = 0 },
+			placements = { [T1] = { rack = "rack_frame", servers = {}, coolers = { "srv_basic" } }, [T2] = { rack = "rack_frame", servers = {}, coolers = { "cool_fan" } } },
+			clearedTiles = { [T1] = true, [T2] = true },
+			tool = "axe_hand",
+		}
+		Inventory.repair(cooled)
+		assert(#cooled.placements[T1].coolers == 0, "a cooler that isn't a Cooling item is removed")
+		assert(#cooled.placements[T2].coolers == 0, "a cooler that isn't owned is removed")
+		assert(cooled.placements[T1] and cooled.placements[T2], "the racks stay")
+
+		local old = {
+			items = { rack_frame = 2, cool_fan = 4, cool_ac = 1 },
+			placements = { [T1] = { rack = "rack_frame", servers = {}, cooler = "cool_ac" }, [T2] = { rack = "rack_frame", servers = {}, coolers = { "cool_fan", "cool_fan", "cool_fan" } } },
+			clearedTiles = { [T1] = true, [T2] = true },
+			tool = "axe_hand",
+		}
+		Inventory.repair(old)
+		assert(old.placements[T1].cooler == nil and old.placements[T1].coolers[1] == "cool_ac", "an old single cooler becomes a list")
+		assert(#old.placements[T2].coolers == 2 and Inventory.unplaced(old).cool_fan == 2, "a fan with no spot goes to the inventory")
 
 		local full = { items = { gen_diesel = 13 }, placements = {}, clearedTiles = {}, tool = "axe_hand" }
 		Inventory.repair(full)
@@ -220,7 +281,7 @@ function SelfChecks.run()
 		assert(Inventory.placeRack(data, "rack_dense", "1,1", 0), "T4 rack placed")
 		for _ = 1, 4 do assert(Inventory.buy(data, "srv_basic")) end
 		for slot = 1, 4 do assert(Inventory.placeServer(data, "srv_basic", "1,1", slot), `basic in slot {slot}`) end
-		assert(near(Config.ComputeStats(data.placements).income, 4), "four T1 in a T4 rack earn 1 each")
+		assert(near(Config.ComputeStats(data.placements).rawIncome, 4), "four T1 in a T4 rack earn 1 each")
 		assert(Inventory.unplaceServer(data, "1,1", 2), "take one out")
 		assert(data.placements["1,1"].servers["3"] == "srv_basic", "a gap is kept")
 		assert(Inventory.buy(data, "srv_blade"))
@@ -232,7 +293,7 @@ function SelfChecks.run()
 		assert(message == "No rack there", "no rack")
 		for slot = 1, 4 do Inventory.unplaceServer(data, "1,1", slot) end
 		assert(Inventory.buy(data, "srv_ai") and Inventory.placeServer(data, "srv_ai", "1,1", 1), "one T4 fills it")
-		assert(near(Config.ComputeStats(data.placements).income, 750), "T4 in T4: 500 × 1.5")
+		assert(near(Config.ComputeStats(data.placements).rawIncome, 750), "T4 in T4: 500 × 1.5")
 		assert(Inventory.sell(data, "srv_basic") and data.items.srv_basic == 3, "selling a server takes from the inventory first")
 	end)
 
@@ -258,6 +319,42 @@ function SelfChecks.run()
 		data.items.srv_basic, data.placements.p1, data.items.gen_diesel = 3, nil, 0
 		Inventory.repair(data)
 		assert(next(data.placements["2,1"].servers) == nil, "no power: servers out, highest slot first")
+	end)
+
+	check("cooling: fit, swap, take off, sell, pick up", function()
+		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(8), tool = "axe_hand" }
+		assert(Inventory.buy(data, "rack_frame") and Inventory.placeRack(data, "rack_frame", "1,1", 0), "a rack")
+		assert(Inventory.buy(data, "cool_fan") and data.placements.c1 == nil and Inventory.unplaced(data).cool_fan == 1, "a bought cooler goes to the inventory")
+		local _, message = Inventory.fitCooler(data, "cool_ac", "1,1")
+		assert(message == "None in inventory", "none to fit")
+		_, message = Inventory.fitCooler(data, "srv_basic", "1,1")
+		assert(message == "Unknown item", "a server isn't a cooler")
+		_, message = Inventory.fitCooler(data, "nope", "1,1")
+		assert(message == "Unknown item", "unknown id")
+		_, message = Inventory.fitCooler(data, "cool_fan", "2,1")
+		assert(message == "No rack there", "no rack")
+		local coolers = function()
+			return table.concat(data.placements["1,1"].coolers or {}, " ")
+		end
+		assert(Inventory.fitCooler(data, "cool_fan", "1,1") and coolers() == "cool_fan", "fitted")
+		assert(Inventory.unplaced(data).cool_fan == nil, "the fitted fan is placed")
+		assert(Inventory.buy(data, "cool_fan") and Inventory.fitCooler(data, "cool_fan", "1,1") and coolers() == "cool_fan cool_fan", "a second fan beside it")
+		assert(Inventory.buy(data, "cool_fan"), "a third fan")
+		_, message = Inventory.fitCooler(data, "cool_fan", "1,1")
+		assert(message == "No room on this rack" and coolers() == "cool_fan cool_fan" and Inventory.unplaced(data).cool_fan == 1, "no room for a third")
+		assert(Inventory.buy(data, "cool_ac") and Inventory.fitCooler(data, "cool_ac", "1,1") and coolers() == "cool_fan cool_fan cool_ac", "an ac on the side")
+		assert(Inventory.removeCooler(data, "1,1", 1) and coolers() == "cool_fan cool_ac" and Inventory.unplaced(data).cool_fan == 2, "take off the first")
+		_, message = Inventory.removeCooler(data, "1,1", 3)
+		assert(message == "No cooler there", "nothing in that spot")
+		_, message = Inventory.removeCooler(data, "1,1", 1.5)
+		assert(message == "No cooler there", "not a spot")
+		assert(Inventory.sell(data, "cool_fan") and coolers() == "cool_fan cool_ac", "an unfitted cooler sells first")
+		assert(Inventory.sell(data, "cool_fan") and Inventory.sell(data, "cool_ac"), "sell the rest of the unfitted and the ac")
+		assert(coolers() == "cool_fan" and (data.items.cool_ac or 0) == 0, "selling the last ac takes it off the rack")
+		assert(Inventory.pickUpRack(data, "1,1") and Inventory.unplaced(data).cool_fan == 1, "picking up the rack returns its coolers")
+		for _ = 1, Config.MaxPerSupportCategory + 1 do
+			assert(Inventory.buy(data, "cool_fan"), "coolers have no limit")
+		end
 	end)
 
 	check("power: placing, the 12 limit, and selling a needed generator", function()
@@ -329,12 +426,22 @@ function SelfChecks.run()
 				count += 1
 				local fixture = require(module) :: any
 				local data = {}
-				local fixes = DataService.loadFixture(data, fixture)
+				local fixes = {}
+				for _, fix in DataService.loadFixture(data, fixture) do
+					if not string.match(fix, "^removed cool_%a+ from c%d+$") then -- the old cooling wall: those go to the inventory
+						table.insert(fixes, fix)
+					end
+				end
 				assert(#fixes == 0, `{module.Name}: repair changed it: {table.concat(fixes, "; ")}`)
 				assert(data.version == Config.SaveVersion, `{module.Name}: upgraded to the current version`)
 				assert(type(data.tutorialDone) == "table" and type(data.clearedTiles) == "table", `{module.Name}: every template key present`)
 				local stats = Config.ComputeStats(data.placements)
 				assert(stats.powerUsed <= stats.powerCap and stats.income > 0, `{module.Name}: a working base`)
+				for id, count in fixture.items do
+					if string.sub(id, 1, 5) == "cool_" then
+						assert(Inventory.unplaced(data)[id] == count, `{module.Name}: {id} back in the inventory`)
+					end
+				end
 				data.items.srv_basic = 99
 				assert(fixture.items.srv_basic ~= 99, `{module.Name}: loading copies the fixture`)
 			end

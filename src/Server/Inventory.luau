@@ -13,8 +13,8 @@ local Config = require(ReplicatedStorage.DataCenterConfig)
 
 local Inventory = {}
 
--- Wall slots: generators along the back wall (p1..p12), cooling along the front (c1..c12).
-local WALL_PREFIX: { [string]: string } = { Power = "p", Cooling = "c" }
+-- Wall slots: generators along the back wall (p1..p12). Coolers are fitted to racks (contents.coolers).
+local WALL_PREFIX: { [string]: string } = { Power = "p" }
 
 -- The wall slot keys for a category, in order.
 function Inventory.slotsFor(category: string): { string }
@@ -50,7 +50,6 @@ end
 -- Every filled slot, wall slots first, then rack anchors in grid order.
 local function allSlots(data: any): { string }
 	local slots = table.clone(Inventory.slotsFor("Power"))
-	table.move(Inventory.slotsFor("Cooling"), 1, Config.MaxPerSupportCategory, #slots + 1, slots)
 	local racks = Inventory.rackAnchors(data)
 	table.move(racks, 1, #racks, #slots + 1, slots)
 	return slots
@@ -71,7 +70,7 @@ local function startSlotsDescending(contents: any): { number }
 	return starts
 end
 
--- How many of an item are placed, counting racks and the servers inside them.
+-- How many of an item are placed, counting racks and the servers and coolers on them.
 function Inventory.placedCount(data: any, id: string): number
 	local count = 0
 	for _, contents in data.placements do
@@ -80,6 +79,11 @@ function Inventory.placedCount(data: any, id: string): number
 		elseif type(contents) == "table" then
 			if contents.rack == id then
 				count += 1
+			end
+			for _, coolerId in Config.RackCoolers(contents) do
+				if coolerId == id then
+					count += 1
+				end
 			end
 			for _, serverId in contents.servers do
 				if serverId == id then
@@ -105,7 +109,7 @@ function Inventory.unplaced(data: any): { [string]: number }
 	return result
 end
 
--- Puts one generator or cooling unit in its lowest free wall slot. items is not changed.
+-- Puts one generator in its lowest free wall slot. items is not changed.
 local function placeFree(data: any, id: string): string?
 	local item = Config.ItemsById[id]
 	for _, slot in Inventory.slotsFor(item.category) do
@@ -117,16 +121,17 @@ local function placeFree(data: any, id: string): string?
 	return nil
 end
 
--- Adds one generator or cooling unit, placed in the lowest free wall slot. Nil if none is free.
+-- Adds one item: a generator goes in the lowest free wall slot (nil if none is free, and nothing
+-- is added); anything else goes to the inventory.
 function Inventory.addItem(data: any, id: string): string?
-	local slot = placeFree(data, id)
+	local slot = if WALL_PREFIX[Config.ItemsById[id].category] then placeFree(data, id) else "inventory"
 	if slot then
 		data.items[id] = (data.items[id] or 0) + 1
 	end
 	return slot
 end
 
--- Removes one placed rack, generator or cooling unit from the last slot holding it.
+-- Removes one placed rack or generator from the last slot holding it.
 -- A rack's servers stay counted in items, so they move to the inventory.
 function Inventory.removeItem(data: any, id: string): boolean
 	local slots = allSlots(data)
@@ -179,6 +184,39 @@ function Inventory.pickUpRack(data: any, anchorKey: string): (boolean, string)
 		return false, "No rack there"
 	end
 	data.placements[anchorKey] = nil
+	return true, "Moved to inventory"
+end
+
+-- Fits a cooler from the inventory to the next free spot of its kind on the rack at anchorKey.
+function Inventory.fitCooler(data: any, coolerId: string, anchorKey: string): (boolean, string)
+	local item = if type(coolerId) == "string" then Config.ItemsById[coolerId] else nil
+	if not item or item.category ~= "Cooling" then
+		return false, "Unknown item"
+	end
+	if (Inventory.unplaced(data)[coolerId] or 0) < 1 then
+		return false, "None in inventory"
+	end
+	local contents = if type(anchorKey) == "string" then data.placements[anchorKey] else nil
+	if type(contents) ~= "table" then
+		return false, "No rack there"
+	end
+	local coolers = table.clone(Config.RackCoolers(contents))
+	table.insert(coolers, coolerId)
+	if not Config.CoolerLayout(contents.rack, coolers) then
+		return false, "No room on this rack"
+	end
+	contents.coolers = coolers
+	return true, `Fitted {item.name}`
+end
+
+-- Moves the index-th cooler on the rack at anchorKey back to the inventory; the ones after it move up a spot.
+function Inventory.removeCooler(data: any, anchorKey: string, index: number): (boolean, string)
+	local contents = if type(anchorKey) == "string" then data.placements[anchorKey] else nil
+	local coolers = if type(contents) == "table" then Config.RackCoolers(contents) else {}
+	if type(index) ~= "number" or coolers[index] == nil then
+		return false, "No cooler there"
+	end
+	table.remove(coolers, index)
 	return true, "Moved to inventory"
 end
 
@@ -261,7 +299,7 @@ function Inventory.categoryCount(data: any, category: string): number
 	return count
 end
 
--- Buys one item. Racks and servers go to the inventory; generators and cooling go on the wall.
+-- Buys one item. Generators go on the wall; everything else goes to the inventory.
 function Inventory.buy(data: any, id: string): (boolean, string)
 	local item = Config.ItemsById[id]
 	if not item or not Config.ShopCategories[item.category] then
@@ -310,9 +348,21 @@ function Inventory.sell(data: any, id: string): (boolean, string)
 	local removed
 	if item.category == "Server" then
 		removed = Inventory.removeServer(data, id)
-	elseif item.category == "Rack" and Inventory.unplaced(data)[id] then
+	elseif (item.category == "Rack" or item.category == "Cooling") and Inventory.unplaced(data)[id] then
 		data.items[id] -= 1
 		removed = true
+	elseif item.category == "Cooling" then
+		local racks = Inventory.rackAnchors(data)
+		for i = #racks, 1, -1 do
+			local coolers = Config.RackCoolers(data.placements[racks[i]])
+			for j = #coolers, 1, -1 do
+				if not removed and coolers[j] == id then
+					table.remove(coolers, j)
+					data.items[id] -= 1
+					removed = true
+				end
+			end
+		end
 	else
 		removed = Inventory.removeItem(data, id)
 	end
@@ -441,6 +491,23 @@ function Inventory.repair(data: any): { string }
 			end
 		end
 		contents.servers = kept.servers
+		-- coolers: an old single cooler becomes a list; keep coolers in order while each still has a spot
+		local listed = if type(contents.coolers) == "table" then contents.coolers else {}
+		if contents.cooler ~= nil then
+			listed = { contents.cooler }
+			contents.cooler = nil
+		end
+		local coolers = {}
+		for _, id in listed do
+			local candidate = table.clone(coolers)
+			table.insert(candidate, id)
+			if type(id) == "string" and Config.CoolerLayout(contents.rack, candidate) then
+				coolers = candidate
+			else
+				table.insert(fixes, `removed cooler {tostring(id)} from rack {anchor}`)
+			end
+		end
+		contents.coolers = coolers
 	end
 
 	-- 2. More placed than owned: take out from the last slot down
@@ -449,6 +516,9 @@ function Inventory.repair(data: any): { string }
 	for _, contents in data.placements do
 		if type(contents) == "table" then
 			placedIds[contents.rack] = true
+			for _, coolerId in Config.RackCoolers(contents) do
+				placedIds[coolerId] = true
+			end
 			for _, serverId in contents.servers do
 				placedIds[serverId] = true
 			end
@@ -468,6 +538,14 @@ function Inventory.repair(data: any): { string }
 				extra -= 1
 				table.insert(fixes, `removed extra {id} from {slots[i]}`)
 			elseif type(contents) == "table" then
+				local coolers = Config.RackCoolers(contents)
+				for j = #coolers, 1, -1 do
+					if extra > 0 and coolers[j] == id then
+						table.remove(coolers, j)
+						extra -= 1
+						table.insert(fixes, `removed extra {id} from rack {slots[i]}`)
+					end
+				end
 				for _, start in startSlotsDescending(contents) do
 					if extra > 0 and contents.servers[tostring(start)] == id then
 						contents.servers[tostring(start)] = nil
@@ -479,7 +557,7 @@ function Inventory.repair(data: any): { string }
 		end
 	end
 
-	-- 3. Generators and cooling owned but not placed: fill free wall slots; with none free they stay in the inventory
+	-- 3. Generators owned but not placed: fill free wall slots; with none free they stay in the inventory
 	for id, spare in Inventory.unplaced(data) do
 		if WALL_PREFIX[Config.ItemsById[id].category] then
 			for _ = 1, spare do
