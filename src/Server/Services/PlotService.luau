@@ -208,54 +208,53 @@ local function buildPanels(model: Model, rack: any, contents: any, cframe: CFram
 	end
 end
 
--- Where a cooler sits, in the rack's own frame (front -Z, see buildMeshRack) for a rack w wide, h tall
--- and d deep: one or two (offset, size) boxes, all inside the rack's tiles.
-local function coolerBoxes(mount: string, w: number, h: number, d: number): { { offset: Vector3, size: Vector3 } }
-	if mount == "top" then
-		return { { offset = Vector3.new(0, h / 2 + 1, 0), size = Vector3.new(w * 0.8, 2, d * 0.8) } }
-	elseif mount == "side" then
-		return { { offset = Vector3.new(w / 2 + 1.25, 0, 0), size = Vector3.new(2.5, h * 0.6, d * 0.7) } }
-	elseif mount == "back" then
-		return { { offset = Vector3.new(0, -h / 2 + 2, d / 2 + 2), size = Vector3.new(w * 0.9, 4, 3.5) } }
-	end
-	local size = Vector3.new(0.5, h * 0.9, d * 0.9) -- "sides": a loop up each side
-	return { { offset = Vector3.new(-(w / 2 + 0.3), 0, 0), size = size }, { offset = Vector3.new(w / 2 + 0.3, 0, 0), size = size } }
-end
+local GLOWING_COOLERS = { cool_liquid = true, cool_thermo = true } -- get a PointLight in their colour
 
--- The rack's cooler at its mount: the template in ServerStorage.CoolerModels (named by item id, centred, outer
--- face +X for "side", -X for "sides", +Z for "back") stretched into each box, or placeholder parts in its colour.
-local function buildCooler(model: Model, contents: any, cframe: CFrame, size: Vector3)
-	local cooler = if type(contents.cooler) == "string" then Config.ItemsById[contents.cooler] else nil
-	if not cooler then
-		return
-	end
-	local facing = contents.facing or 0
-	local frame = cframe * CFrame.Angles(0, math.pi + facing * math.pi / 2, 0)
-	local w, d = size.X, size.Z
-	if facing % 2 == 1 then -- size is already turned; the rack's own frame isn't
-		w, d = size.Z, size.X
-	end
+-- One cooler in its spot: the template scaled evenly (never stretched) to fit the spot, resting on its
+-- bottom, or a placeholder part in the cooler's colour.
+local function buildCoolerUnit(spot: any, at: CFrame, holder: Model, name: string)
+	local cooler = Config.ItemsById[spot.id]
 	local templates = ServerStorage:FindFirstChild("CoolerModels")
-	local template = templates and templates:FindFirstChild(cooler.id)
-	local holder = Instance.new("Model")
-	holder.Name = "Cooler"
-	for i, box in coolerBoxes(Config.CoolerMount(cooler.id, contents.rack), w, size.Y, d) do
-		-- the right-hand loop of "sides" is the left one turned half round
-		local at = frame * CFrame.new(box.offset) * (if i == 2 then CFrame.Angles(0, math.pi, 0) else CFrame.identity)
-		if template and template:IsA("Model") then
-			fitServer(template, at, box.size, holder, `Unit{i}`)
-		else
-			local part = makePart(`Unit{i}`, box.size, at, cooler.color, holder)
-			part.CanCollide = false
-			if cooler.id == "cool_liquid" then
-				part.Material = Enum.Material.Neon
-			end
+	local template = templates and templates:FindFirstChild(spot.id)
+	local unit: Instance
+	if template and template:IsA("Model") then
+		local copy = template:Clone()
+		local _, extent = copy:GetBoundingBox()
+		local scale = math.min(spot.size.X / extent.X, spot.size.Y / extent.Y, spot.size.Z / extent.Z)
+		copy:ScaleTo(copy:GetScale() * scale)
+		copy:PivotTo(at * CFrame.new(0, (extent.Y * scale - spot.size.Y) / 2, 0))
+		copy.Name = name
+		copy.Parent = holder
+		unit = copy
+	else
+		local part = makePart(name, spot.size, at, cooler.color, holder)
+		part.CanCollide = false
+		if GLOWING_COOLERS[spot.id] then
+			part.Material = Enum.Material.Neon
 		end
+		unit = part
 	end
-	if cooler.id == "cool_liquid" then -- the coolant's glow, like a gaming PC's loop
+	if GLOWING_COOLERS[spot.id] then -- the coolant's or the plasma's glow
 		local light = Instance.new("PointLight")
 		light.Color, light.Range, light.Brightness = cooler.color, 8, 1.5
-		light.Parent = holder:FindFirstChildWhichIsA("BasePart", true)
+		light.Parent = if unit:IsA("BasePart") then unit else unit:FindFirstChildWhichIsA("BasePart", true)
+	end
+end
+
+-- The rack's coolers in their spots (Config.CoolerLayout), from the templates in ServerStorage.CoolerModels:
+-- named by item id, centred, with the outer face +X for side coolers and +Z for back ones. Side coolers on
+-- -X are turned half round.
+local function buildCooler(model: Model, contents: any, cframe: CFrame)
+	local spots = Config.CoolerLayout(contents.rack, Config.RackCoolers(contents))
+	if not spots or #spots == 0 then
+		return
+	end
+	local frame = cframe * CFrame.Angles(0, math.pi + (contents.facing or 0) * math.pi / 2, 0)
+	local holder = Instance.new("Model")
+	holder.Name = "Cooler"
+	for i, spot in spots do
+		local at = frame * CFrame.new(spot.offset) * (if spot.face == "-X" then CFrame.Angles(0, math.pi, 0) else CFrame.identity)
+		buildCoolerUnit(spot, at, holder, `Unit{i}`)
 	end
 	holder.Parent = model
 end
@@ -285,7 +284,7 @@ local function buildRack(owner: Player, anchor: string, contents: any, origin: V
 	else
 		buildPanels(model, rack, contents, cframe, size, overheated)
 	end
-	buildCooler(model, contents, cframe, size)
+	buildCooler(model, contents, cframe)
 
 	makePrompt("Open rack", rack.name, Enum.KeyCode.E, 0, body).Name = "OpenPrompt"
 	local pickUp = makePrompt("Pick up", rack.name, Enum.KeyCode.F, 1, body)

@@ -113,9 +113,52 @@ def liquid_loop():
     MODELS[name] = finish(name, P, parts, SIZE)
 
 
-SPLIT = {"Cooler_LiquidLoop": ("Glow",), "Cooler_ImmersionTank": ("Coolant",)}  # own meshes, so Roblox can set them to Neon
+def thermonuclear():
+    """Thermonuclear Cooling (behind the rack; the rack is towards -y): a retro-future fusion reactor, 20 x 12 x 20
+    voxels (5 x 3 x 5 studs). Dark steel casing on a plinth, yellow and black hazard bands, side vents, pipes to
+    the rack, and a round violet plasma window facing out (+y) with a beacon on top, in their own Glow mesh."""
+    name = "Cooler_Thermonuclear"
+    P = {"A": "#14191E", "B": "#2E3D49", "C": "#4A5B68", "D": "#8C9BA6", "H": "#F2C230", "K": "#1B1F23",
+         "E": "#6A2BB8", "F": "#B455FF", "G": "#F5D6FF"}
+    parts = {k: {} for k in ("Casing", "Details", "Glow")}
+    g = parts["Casing"]
+    box(g, 0, 0, 0, 19, 11, 1, "A")  # plinth
+    box(g, 1, 1, 2, 18, 10, 15, "B")  # reactor body
+    for v in [v for v in g if v[2] in (3, 4) and (v[0] in (1, 18) or v[1] in (1, 10))]:
+        g[v] = "H" if (v[0] + v[1] + v[2]) // 2 % 2 else "K"  # hazard band round the body
+    for v in [v for v in g if v[2] == 15]:
+        g[v] = "C"  # lid
+    box(g, 4, 3, 16, 15, 8, 17, "C")  # top housing
+    g = parts["Details"]
+    for x in (0, 19):
+        for z in range(6, 14, 2):
+            box(g, x, 3, z, x, 8, z, "A")  # side vents
+    for z in (6, 11):
+        box(g, 3, 0, z, 16, 0, z, "D")  # coolant pipes along the rack side
+    for x in (3, 16):
+        box(g, x, 0, 5, x, 0, 12, "D")
+    for x in range(5, 15, 3):
+        box(g, x, 4, 18, x, 7, 18, "D")  # cooling fins on top
+    cx, cz = 9.5, 9
+    for x in range(3, 17):
+        for z in range(3, 16):
+            r = ((x - cx) ** 2 + (z - cz) ** 2) ** 0.5
+            if 3.5 <= r < 4.6:
+                g[(x, 11, z)] = "D"  # window rim, standing proud of the face
+    g = parts["Glow"]
+    for x in range(3, 17):
+        for z in range(3, 16):
+            r = ((x - cx) ** 2 + (z - cz) ** 2) ** 0.5
+            if r < 3.5:
+                g[(x, 11, z)] = "G" if r < 1.3 else "F" if r < 2.5 else "E"  # plasma: white-hot core, violet rings
+    box(g, 9, 5, 18, 10, 6, 19, "F")  # beacon on top
+    MODELS[name] = finish(name, P, parts, SIZE)
+
+
+SPLIT = {"Cooler_LiquidLoop": ("Glow",), "Cooler_ImmersionTank": ("Coolant",), "Cooler_Thermonuclear": ("Glow",)}  # own meshes, so Roblox can set them to Neon
 
 for _name, _builder in (("Cooler_BoxFan", box_fan), ("Cooler_AirConditioner", air_conditioner),
-                        ("Cooler_ImmersionTank", immersion_tank), ("Cooler_LiquidLoop", liquid_loop)):
+                        ("Cooler_ImmersionTank", immersion_tank), ("Cooler_LiquidLoop", liquid_loop),
+                        ("Cooler_Thermonuclear", thermonuclear)):
     if not globals().get("ONLY") or ONLY == _name:
         _builder()

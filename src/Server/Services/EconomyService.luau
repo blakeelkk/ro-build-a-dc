@@ -63,7 +63,7 @@ local function send(player: Player, message: string?)
 			id = contents.rack,
 			facing = contents.facing,
 			servers = contents.servers,
-			cooler = contents.cooler,
+			coolers = Config.RackCoolers(contents),
 			heat = rackStats.heat,
 			cooling = rackStats.cooling,
 			efficiency = if Config.PowerAndHeat then rackStats.efficiency else 1,
@@ -224,14 +224,14 @@ local function onShopRequest(player: Player, action: any, itemId: any, a: any, b
 		else
 			ok, message = Inventory.unplaceServer(data, a, b)
 		end
-	elseif (action == "fitCooler" and type(itemId) == "string" or action == "removeCooler" and itemId == nil) and type(a) == "string" and b == nil then
+	elseif (action == "fitCooler" and type(itemId) == "string" and b == nil or action == "removeCooler" and itemId == nil and type(b) == "number") and type(a) == "string" then
 		if not nearRack(player, a) then
 			return refuse(action, "Walk closer to the rack")
 		end
 		if action == "fitCooler" then
 			ok, message = Inventory.fitCooler(data, itemId, a)
 		else
-			ok, message = Inventory.removeCooler(data, a)
+			ok, message = Inventory.removeCooler(data, a, b)
 		end
 	else
 		return refuse("bad", "Bad request")

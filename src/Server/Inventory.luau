@@ -13,7 +13,7 @@ local Config = require(ReplicatedStorage.DataCenterConfig)
 
 local Inventory = {}
 
--- Wall slots: generators along the back wall (p1..p12). Coolers are fitted to racks (contents.cooler).
+-- Wall slots: generators along the back wall (p1..p12). Coolers are fitted to racks (contents.coolers).
 local WALL_PREFIX: { [string]: string } = { Power = "p" }
 
 -- The wall slot keys for a category, in order.
@@ -77,8 +77,13 @@ function Inventory.placedCount(data: any, id: string): number
 		if contents == id then
 			count += 1
 		elseif type(contents) == "table" then
-			if contents.rack == id or contents.cooler == id then
+			if contents.rack == id then
 				count += 1
+			end
+			for _, coolerId in Config.RackCoolers(contents) do
+				if coolerId == id then
+					count += 1
+				end
 			end
 			for _, serverId in contents.servers do
 				if serverId == id then
@@ -182,7 +187,7 @@ function Inventory.pickUpRack(data: any, anchorKey: string): (boolean, string)
 	return true, "Moved to inventory"
 end
 
--- Fits a cooler from the inventory to the rack at anchorKey. A cooler already fitted goes back to the inventory.
+-- Fits a cooler from the inventory to the next free spot of its kind on the rack at anchorKey.
 function Inventory.fitCooler(data: any, coolerId: string, anchorKey: string): (boolean, string)
 	local item = if type(coolerId) == "string" then Config.ItemsById[coolerId] else nil
 	if not item or item.category ~= "Cooling" then
@@ -195,17 +200,23 @@ function Inventory.fitCooler(data: any, coolerId: string, anchorKey: string): (b
 	if type(contents) ~= "table" then
 		return false, "No rack there"
 	end
-	contents.cooler = coolerId
+	local coolers = table.clone(Config.RackCoolers(contents))
+	table.insert(coolers, coolerId)
+	if not Config.CoolerLayout(contents.rack, coolers) then
+		return false, "No room on this rack"
+	end
+	contents.coolers = coolers
 	return true, `Fitted {item.name}`
 end
 
--- Moves the cooler on the rack at anchorKey back to the inventory.
-function Inventory.removeCooler(data: any, anchorKey: string): (boolean, string)
+-- Moves the index-th cooler on the rack at anchorKey back to the inventory; the ones after it move up a spot.
+function Inventory.removeCooler(data: any, anchorKey: string, index: number): (boolean, string)
 	local contents = if type(anchorKey) == "string" then data.placements[anchorKey] else nil
-	if type(contents) ~= "table" or contents.cooler == nil then
+	local coolers = if type(contents) == "table" then Config.RackCoolers(contents) else {}
+	if type(index) ~= "number" or coolers[index] == nil then
 		return false, "No cooler there"
 	end
-	contents.cooler = nil
+	table.remove(coolers, index)
 	return true, "Moved to inventory"
 end
 
@@ -343,11 +354,13 @@ function Inventory.sell(data: any, id: string): (boolean, string)
 	elseif item.category == "Cooling" then
 		local racks = Inventory.rackAnchors(data)
 		for i = #racks, 1, -1 do
-			local contents = data.placements[racks[i]]
-			if not removed and contents.cooler == id then
-				contents.cooler = nil
-				data.items[id] -= 1
-				removed = true
+			local coolers = Config.RackCoolers(data.placements[racks[i]])
+			for j = #coolers, 1, -1 do
+				if not removed and coolers[j] == id then
+					table.remove(coolers, j)
+					data.items[id] -= 1
+					removed = true
+				end
 			end
 		end
 	else
@@ -478,11 +491,23 @@ function Inventory.repair(data: any): { string }
 			end
 		end
 		contents.servers = kept.servers
-		local cooler = if type(contents.cooler) == "string" then Config.ItemsById[contents.cooler] else nil
-		if contents.cooler ~= nil and not (cooler and cooler.category == "Cooling") then
-			table.insert(fixes, `removed cooler {tostring(contents.cooler)} from rack {anchor}`)
+		-- coolers: an old single cooler becomes a list; keep coolers in order while each still has a spot
+		local listed = if type(contents.coolers) == "table" then contents.coolers else {}
+		if contents.cooler ~= nil then
+			listed = { contents.cooler }
 			contents.cooler = nil
 		end
+		local coolers = {}
+		for _, id in listed do
+			local candidate = table.clone(coolers)
+			table.insert(candidate, id)
+			if type(id) == "string" and Config.CoolerLayout(contents.rack, candidate) then
+				coolers = candidate
+			else
+				table.insert(fixes, `removed cooler {tostring(id)} from rack {anchor}`)
+			end
+		end
+		contents.coolers = coolers
 	end
 
 	-- 2. More placed than owned: take out from the last slot down
@@ -491,8 +516,8 @@ function Inventory.repair(data: any): { string }
 	for _, contents in data.placements do
 		if type(contents) == "table" then
 			placedIds[contents.rack] = true
-			if contents.cooler then
-				placedIds[contents.cooler] = true
+			for _, coolerId in Config.RackCoolers(contents) do
+				placedIds[coolerId] = true
 			end
 			for _, serverId in contents.servers do
 				placedIds[serverId] = true
@@ -513,10 +538,13 @@ function Inventory.repair(data: any): { string }
 				extra -= 1
 				table.insert(fixes, `removed extra {id} from {slots[i]}`)
 			elseif type(contents) == "table" then
-				if contents.cooler == id then
-					contents.cooler = nil
-					extra -= 1
-					table.insert(fixes, `removed extra {id} from rack {slots[i]}`)
+				local coolers = Config.RackCoolers(contents)
+				for j = #coolers, 1, -1 do
+					if extra > 0 and coolers[j] == id then
+						table.remove(coolers, j)
+						extra -= 1
+						table.insert(fixes, `removed extra {id} from rack {slots[i]}`)
+					end
 				end
 				for _, start in startSlotsDescending(contents) do
 					if extra > 0 and contents.servers[tostring(start)] == id then

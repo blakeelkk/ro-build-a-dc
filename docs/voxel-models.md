@@ -30,9 +30,11 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
   - Racks keep their palette for each tier (`racks.py`).
   - Servers stay grey and black with small status lights (`servers.py`).
   - Coolers (`coolers.py`) sit on a rack: retro beige for the fan and air conditioner, dark steel and cyan Neon
-    for the immersion tank and liquid loop. Roblox stretches each one into its mount box, so match its proportions.
+    for the immersion tank and liquid loop, violet plasma and hazard bands for the Thermonuclear reactor. Roblox
+    scales each one evenly to its item's `unit` size, so match those proportions.
     Templates: `ServerStorage.CoolerModels` (`cool_fan` 94102612599271, `cool_ac` 97587468265591,
-    `cool_immersion` 109226900407486, `cool_liquid` 139141743746320), centred, glow meshes set to Neon.
+    `cool_immersion` 109226900407486, `cool_liquid` 139141743746320), centred, glow meshes set to Neon,
+    outer face +X for side coolers and +Z for back coolers.
   - Gallery models are often far denser (2k–60k voxels, up to 15 colours). Simplify them to our grid with about 12 colours or fewer.
 
 ## Making a model

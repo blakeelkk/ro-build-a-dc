@@ -18,14 +18,16 @@ export type Item = {
 	heat: number?, -- servers
 	powerOutput: number?, -- generators
 	coolingOutput: number?, -- cooling
-	mount: string?, -- cooling: "top", "side", "back" or "sides" of the rack it's fitted to (see CoolerMount)
+	mount: string?, -- cooling: "top", "side" or "back" of the rack it's fitted to (see CoolerLayout)
+	unit: Vector3?, -- cooling: its fixed size in studs (width along its row, height, depth out from the rack)
 	damage: number?, -- tools: health taken per hit
 	cooldown: number?, -- tools: seconds between hits
 }
 
 -- A rack, keyed by its anchor tile (lowest x, lowest y). servers maps a start slot ("1".."20") to a server id.
--- cooler is the Cooling item fitted to the rack, if any.
-export type RackPlacement = { rack: string, facing: number?, servers: { [string]: string }, cooler: string? } -- facing: see ValidFacing
+-- coolers lists the Cooling items fitted to the rack, in the order they were fitted (see CoolerLayout).
+-- cooler is the old single cooler, turned into coolers by Inventory.repair.
+export type RackPlacement = { rack: string, facing: number?, servers: { [string]: string }, coolers: { string }?, cooler: string? } -- facing: see ValidFacing
 -- A wall slot holds an item id; a tile holds a rack.
 export type Placement = string | RackPlacement
 
@@ -58,7 +60,7 @@ Config.RackBays = 4
 Config.MatchBonus = 1.5 -- income multiplier for a server in a rack of its own tier
 Config.OfflineRate = 0.2
 Config.OfflineMaxHours = 8
-Config.MaxPerSupportCategory = 12 -- generators (coolers have no limit: one fits each rack)
+Config.MaxPerSupportCategory = 12 -- generators (coolers have no limit: the room on each rack limits them)
 Config.PowerAndHeat = true -- the power limit and the overheat slowdown, on from v0.2 (review C11)
 Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true }
 
@@ -126,12 +128,14 @@ Config.Items = {
 	{ id = "gen_nuclear", category = "Power", name = "Mini Reactor", cost = 80000, powerOutput = 5000, color = Color3.fromRGB(90, 220, 90) },
 
 	-- Cooling
-	-- Cooling: one cooler fits each rack and cools only that rack. A full rack of matching servers makes
-	-- about 4, 24, 160, 1040 and 7200 heat by tier; Liquid Cooling covers tiers 4 and 5 until there's a tier 5 cooler.
-	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, tier = 1, coolingOutput = 5, mount = "top", color = Color3.fromRGB(200, 220, 235) },
-	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, mount = "side", color = Color3.fromRGB(220, 205, 170) },
-	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, mount = "back", color = Color3.fromRGB(40, 60, 80) },
-	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 8000, mount = "sides", color = Color3.fromRGB(0, 230, 255) },
+	-- Cooling: fitted to racks, side by side, and cools only its rack (CoolerOutput: full on its own tier or
+	-- lower, half per tier above). A full rack of matching servers makes about 4, 24, 160, 1040 and 7200 heat by
+	-- tier; each tier's cooler covers that with about a quarter to spare.
+	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, tier = 1, coolingOutput = 5, mount = "top", unit = Vector3.new(2.5, 0.9, 2.5), color = Color3.fromRGB(200, 220, 235) },
+	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, mount = "side", unit = Vector3.new(3, 2.25, 0.95), color = Color3.fromRGB(220, 205, 170) },
+	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, mount = "back", unit = Vector3.new(4, 4, 3.5), color = Color3.fromRGB(40, 60, 80) },
+	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 1300, mount = "side", unit = Vector3.new(3, 4.1, 0.55), color = Color3.fromRGB(0, 230, 255) },
+	{ id = "cool_thermo", category = "Cooling", name = "Thermonuclear Cooling", cost = 1500000, tier = 5, coolingOutput = 9000, mount = "back", unit = Vector3.new(5, 5, 3), color = Color3.fromRGB(190, 90, 255) },
 
 	-- Tools (v0.3): buying one sets data.tool; never sold
 	{ id = "axe_hand", category = "Tool", name = "Hand Axe", cost = 0, damage = 1, cooldown = 0.4, color = Color3.fromRGB(140, 100, 60) },
@@ -159,7 +163,8 @@ for _, item in Config.Items do
 		assert(not rackTiers[item.tier], `{item.id}: two racks of tier {item.tier}`)
 		rackTiers[item.tier] = true
 	elseif item.category == "Cooling" then
-		assert(item.coolingOutput and item.mount, `{item.id}: cooler needs coolingOutput and a mount`)
+		assert(item.tier and item.coolingOutput and item.unit, `{item.id}: cooler needs a tier, coolingOutput and a unit`)
+		assert(item.mount == "top" or item.mount == "side" or item.mount == "back", `{item.id}: unknown mount`)
 	elseif item.category == "Tool" then
 		assert(item.damage and item.cooldown, `{item.id}: tool needs damage and a cooldown`)
 	end
@@ -343,18 +348,77 @@ function Config.TreesFor(key: string): (number, number, number)
 	return rule.trees[((x :: number) + (y :: number)) % #rule.trees + 1], rule.hits, rule.wood
 end
 
--- Where a cooler sits on a rack: its item's mount, except an Air Conditioner sits on top of a 1 x 1 rack.
-function Config.CoolerMount(coolerId: string, rackId: string): string
-	local size = Config.ItemsById[rackId].size :: { number }
-	if coolerId == "cool_ac" and size[1] == 1 and size[2] == 1 then
-		return "top"
+-- A cooler's cooling on a rack: full on a rack of its own tier or lower, half as much per tier above.
+function Config.CoolerOutput(coolerId: string, rackId: string): number
+	local cooler, rack = Config.ItemsById[coolerId], Config.ItemsById[rackId]
+	if not cooler or cooler.category ~= "Cooling" then
+		return 0
 	end
-	return Config.ItemsById[coolerId].mount :: string
+	local gap = if rack and rack.tier then math.max(0, rack.tier - (cooler.tier :: number)) else 0
+	return (cooler.coolingOutput :: number) * 0.5 ^ gap
+end
+
+export type CoolerSpot = { id: string, face: string, offset: Vector3, size: Vector3 }
+
+local TOP_ROW = 2.5 -- depth of each row of coolers across the rack's top
+-- Where each of a rack's coolers sits, in fitting order: every face is one or more rows that fill from one end.
+-- Tops take rows across the rack, sides fill +X then -X, the back fills along the rack. offset is from the
+-- rack model's centre in its own frame (front -Z, back +Z) and size is the spot's box in that frame. nil when
+-- one isn't a cooler or there's no room left for it.
+function Config.CoolerLayout(rackId: string, coolers: { string }): { CoolerSpot }?
+	local rack = Config.ItemsById[rackId]
+	if not rack or rack.category ~= "Rack" then
+		return nil
+	end
+	local footprint = rack.size :: { number }
+	local rackSize = RACK_SIZE_BY_ID[rackId] or RACK_SIZES[`{footprint[1]}x{footprint[2]}`]
+	local w, h, d = rackSize.X, rackSize.Y, rackSize.Z
+	local rows: any = { top = {}, side = { { face = "+X", length = d, used = 0 }, { face = "-X", length = d, used = 0 } }, back = { { face = "back", length = w, used = 0 } } }
+	local topRows = math.floor(d / TOP_ROW + 1e-6)
+	for i = 1, topRows do
+		table.insert(rows.top, { face = "top", length = w, used = 0, z = -topRows * TOP_ROW / 2 + (i - 0.5) * TOP_ROW })
+	end
+	local spots = {}
+	for _, id in coolers do
+		local cooler = Config.ItemsById[id]
+		if not cooler or cooler.category ~= "Cooling" then
+			return nil
+		end
+		local u = cooler.unit :: Vector3
+		local row
+		for _, candidate in rows[cooler.mount :: string] do
+			if candidate.used + u.X <= candidate.length + 1e-6 then
+				row = candidate
+				break
+			end
+		end
+		if not row then
+			return nil
+		end
+		local along = -row.length / 2 + row.used + u.X / 2
+		row.used += u.X
+		local spot: CoolerSpot
+		if row.face == "top" then
+			spot = { id = id, face = "top", offset = Vector3.new(along, h / 2 + u.Y / 2, row.z), size = u }
+		elseif row.face == "back" then
+			spot = { id = id, face = "back", offset = Vector3.new(along, -h / 2 + u.Y / 2, d / 2 + u.Z / 2), size = u }
+		else
+			local sign = if row.face == "+X" then 1 else -1
+			spot = { id = id, face = row.face, offset = Vector3.new(sign * (w / 2 + u.Z / 2), -h / 2 + u.Y / 2, along), size = Vector3.new(u.Z, u.Y, u.X) }
+		end
+		table.insert(spots, spot)
+	end
+	return spots
+end
+
+-- The coolers fitted to a rack placement (an empty list for none).
+function Config.RackCoolers(contents: any): { string }
+	return if type(contents.coolers) == "table" then contents.coolers else {}
 end
 
 -- Income, power and heat from what is placed. Items in the inventory count for nothing.
--- Each rack's heat is checked against its own cooler: a hot rack earns at cooling / heat (never below
--- MinEfficiency); a rack with servers and no cooler earns at MinEfficiency.
+-- Each rack's heat is checked against its own coolers (CoolerOutput, added up): a hot rack earns at
+-- cooling / heat (never below MinEfficiency); a rack with servers and no cooler earns at MinEfficiency.
 function Config.ComputeStats(placements: { [string]: Placement }): Stats
 	local stats: Stats = { income = 0, rawIncome = 0, powerUsed = 0, powerCap = 0, heat = 0, cooling = 0, efficiency = 1, racks = {} }
 	for anchor, contents in placements do
@@ -365,8 +429,10 @@ function Config.ComputeStats(placements: { [string]: Placement }): Stats
 			end
 		else
 			local rack = Config.ItemsById[contents.rack]
-			local cooler = if type(contents.cooler) == "string" then Config.ItemsById[contents.cooler] else nil
-			local rackStats: RackStats = { heat = 0, cooling = if cooler then cooler.coolingOutput or 0 else 0, efficiency = 1 }
+			local rackStats: RackStats = { heat = 0, cooling = 0, efficiency = 1 }
+			for _, coolerId in Config.RackCoolers(contents) do
+				rackStats.cooling += Config.CoolerOutput(coolerId, contents.rack)
+			end
 			local income = 0
 			for _, serverId in contents.servers do
 				local server = Config.ItemsById[serverId]
