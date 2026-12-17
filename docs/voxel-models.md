@@ -29,6 +29,10 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
   - Trees share the palette in `tools/blender/models/trees.py`.
   - Racks keep their palette for each tier (`racks.py`).
   - Servers stay grey and black with small status lights (`servers.py`).
+  - Coolers (`coolers.py`) sit on a rack: retro beige for the fan and air conditioner, dark steel and cyan Neon
+    for the immersion tank and liquid loop. Roblox stretches each one into its mount box, so match its proportions.
+    Templates: `ServerStorage.CoolerModels` (`cool_fan` 94102612599271, `cool_ac` 97587468265591,
+    `cool_immersion` 109226900407486, `cool_liquid` 139141743746320), centred, glow meshes set to Neon.
   - Gallery models are often far denser (2k–60k voxels, up to 15 colours). Simplify them to our grid with about 12 colours or fewer.
 
 ## Making a model
@@ -47,7 +51,8 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
    - One MeshPart; the palette texture arrives on its own as `TextureID`, crisp.
    - Scale lands at 1 m = 1 stud, so scale by 1 / 0.28 ≈ 3.57 for real size.
    - It arrives unanchored and turned at a random yaw: anchor it and square it to the axes.
-   - Model the front facing Blender −Y; it then faces Roblox −Z (forward).
+   - Model the front facing Blender −Y; it then faces Roblox −Z (forward). Blender +X then lands on Roblox −X
+     (seen 2026-12-18 with the coolers), so check a one-sided detail and turn the model half round if needed.
    - It inserts as a package, so fixes made in Studio live only on that copy.
 
 ## Build prompt

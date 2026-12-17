@@ -222,8 +222,8 @@ local function coolerBoxes(mount: string, w: number, h: number, d: number): { { 
 	return { { offset = Vector3.new(-(w / 2 + 0.3), 0, 0), size = size }, { offset = Vector3.new(w / 2 + 0.3, 0, 0), size = size } }
 end
 
--- The rack's cooler at its mount: the template in ServerStorage.CoolerModels (named by item id, front -Z,
--- pipes towards +Z) stretched into each box, or placeholder parts in the cooler's colour.
+-- The rack's cooler at its mount: the template in ServerStorage.CoolerModels (named by item id, centred, outer
+-- face +X for "side", -X for "sides", +Z for "back") stretched into each box, or placeholder parts in its colour.
 local function buildCooler(model: Model, contents: any, cframe: CFrame, size: Vector3)
 	local cooler = if type(contents.cooler) == "string" then Config.ItemsById[contents.cooler] else nil
 	if not cooler then
