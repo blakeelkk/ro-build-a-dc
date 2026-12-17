@@ -1,8 +1,8 @@
 ---
 type: system
-status: designed
+status: built
 version: v0.3
-updated: 2026-12-16
+updated: 2026-12-18
 tags:
   - build-a-data-center
   - system
@@ -12,8 +12,8 @@ tags:
 
 ## Tiles and trees
 
-- The plot is a 7 × 7 grid of 12-stud tiles. One rack per cleared tile ([[Plots and Slots]]).
-- New players start with only the middle tile cleared.
+- The plot is an 11 × 11 grid of 12-stud tiles (132 studs a side). One rack per cleared tile ([[Plots and Slots]]).
+- New players start with only the middle tile (`6,6`) cleared.
 - Trees get tougher further out:
 
 | Ring | Trees per tile | Hits per tree | Wood per tree |
@@ -22,9 +22,19 @@ tags:
 | 2 | 2 | 5 | 4 |
 | 3+ | 3 | 8 | 8 |
 
+Plus **1–2 filler trees** per uncleared tile: smaller trees that thicken the forest. They're chopped like the rest, for half the tile's hits and wood.
+
+## How the forest looks
+
+- **Models:** ten voxel trees built in Blender ([[Voxel Models]]), in `ServerStorage.TreeModels`. Each is picked at random, turned at random and scaled to its height.
+- **Heights:** about 30 studs at the middle, 6 more per ring out, each tree ×0.6–1.4. Fillers are 0.35–0.75 of their ring's height. The outer rings feel like a real forest.
+- **Seeded:** each tile's trees come from `Random.new(UserId * 64 + tile index)`, so a player's forest looks the same every join (review item C17, fixed).
+- **Spacing:** every trunk keeps 2 studs of floor around its roots (`ForestService.hasRoom`, tested by a self-check). Main trees try a few spots near their own and keep their own spot if none is free; fillers with no room are skipped. A plot has about 270 trees.
+- **Walking:** players walk through leaves and branches; an invisible `Trunk` collider stops them at the trunk.
+
 ## Chopping
 
-Click or tap with the axe → `ChopRequest` (no arguments). The **server** picks the nearest standing tree on your own plot within range, so a client can't name a tree to cheat. When a tile's last tree falls, the tile is cleared and a rack slot opens.
+Click or tap with the axe. The axe's `Activated` fires on the server, which picks the nearest standing tree on your own plot within range, so a client can't name a tree to cheat. Every hit plays the hit effect (review item C15, fixed). When a tile's last tree falls, the tile is cleared and a rack can go there.
 
 | Axe | Cost | Damage | Cooldown |
 | --- | --- | --- | --- |
@@ -32,12 +42,10 @@ Click or tap with the axe → `ChopRequest` (no arguments). The **server** picks
 | Steel Axe | $500 | 2 | 0.35 s |
 | Chainsaw | $5,000 | 4 | 0.25 s |
 
+## Trees and rack placement
+
+A cleared tile can still have a neighbour's canopy hanging over it. A rack can't be placed where any part of a standing tree is inside the rack's own box (0.5 studs smaller on each side), tested against the trees' real shapes with `GetPartsInPart`. The server refuses with "A tree is in the way"; the placement preview turns red for the same reason.
+
 ## Selling wood
 
 Wood is kept and sold at a stand on your plot: $5 per wood ([[Decision - Sell wood at a stand]]). The first rack and server ($35) cost about four ring-1 trees.
-
-> [!warning] Open review items
-> - **C15:** hit effects only play when the tree falls; they should play every hit.
-> - **C17:** tree counts must be repeatable (seeded by tile), not re-rolled each join.
->
-> See [[Design Review]].

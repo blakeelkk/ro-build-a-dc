@@ -1,7 +1,7 @@
 ---
 type: workflow
 status: active
-updated: 2026-12-16
+updated: 2026-12-18
 tags:
   - build-a-data-center
   - workflow
@@ -9,28 +9,27 @@ tags:
 
 # Repo and Tooling
 
-- **Repo:** `C:\Users\Dee\BuildADataCentre` · GitHub `blakeelkk/ro-build-a-dc` · main branch `dev`
-- **Sync:** Argon/Rojo syncs `src/` into Studio ([[Decision - Repo is the source of truth]])
+- **Repo:** GitHub `blakeelkk/ro-build-a-dc` · main branch `dev`. Work on a `feat/...` branch, merge into `dev` with `--no-ff`, delete the branch. Push only when asked.
+- **Studio place:** "Build a Data Centre [DEV]" (Team Create, place 106851535833226).
+- **Sync:** Argon syncs `src/` into Studio ([[Decision - Repo is the source of truth]])
   - `src/Shared` → ReplicatedStorage
   - `src/Server` → ServerScriptService
   - `src/Client` → StarterPlayerScripts
-  - Run it with `argon serve` from the repo root (serves on `localhost:8000`), then Connect in Studio's Argon plugin.
+  - Run `wally install`, then `argon serve` from the repo root (serves on `localhost:8000`), then Connect in Studio's Argon plugin.
 
-> [!warning] Argon can miss changes
-> On 2026-12-16 Argon missed a file edit, and later missed the files a branch switch and merge changed back. Studio kept running old scripts, so a self-check failed even though the code on disk was right. After switching branches or merging, check that Studio has the new code; if it doesn't, save the file again or restart `argon serve` and reconnect.
-- **Packages:** Wally. ProfileStore goes in `[server-dependencies]` → `ServerPackages` ([[Decision - Use ProfileStore]])
-- **PDF reader:** Poppler, installed 2026-12-16 so Claude can read PDF pages as images.
+> [!warning] Argon can miss changes, or sync backwards
+> Argon has missed file edits and branch switches, so Studio kept running old scripts. It has also synced from Studio back to disk and undone edits. After editing, check the script's `Source` in Studio matches the file; if not, save the file again or restart `argon serve` and reconnect.
 
-## Current state (2026-12-16)
+- **Packages:** Wally. ProfileStore goes in `[server-dependencies]` → `ServerPackages` ([[Decision - Use ProfileStore]]).
+- **Models:** Blender 5.3 with the Blender MCP; scripts in `tools/blender/` ([[Voxel Models]]).
+- **Studio MCP:** Claude drives Studio (run Luau, playtest, screenshots, Open Cloud uploads, save the place). Testing tips are in the latest handover in `docs/handovers/`.
+- **PDF reader:** Poppler, so Claude can read PDF pages as images.
 
-- Code is still the Argon template (hello-world prints). Nothing built yet.
-- The design PDF was merged into `dev` (PR #3).
-- On branch `docs/game-design-doc` (already merged), **uncommitted**:
-  - `docs/designs/build-a-data-center-v0.4.md`
-  - `concepts_brief.md`, `design_draft.md`
-  - the six review reports
-- `wally.lock` is missing, though a commit says it's tracked.
+## Current state (2026-12-18)
+
+- v0.0–v0.4, manual rack placement, voxel racks, servers and trees, and eight 11 × 11 forest plots are all merged into `dev`.
+- v0.4 isn't published yet. Before publishing: set Max Players to 8 and turn on API access in Studio, then run the README's release checklist.
+- Leftover design-stage files sit in the repo root: `concepts_brief.md` and the six `*_report.md` review reports.
 
 > [!todo] To do
-> - Commit the design doc on a fresh branch from `dev`.
-> - Delete `design_draft.md` and the review reports once the doc is fixed; move `concepts_brief.md` to `docs/designs/` (C29).
+> - Delete the review reports once the design doc is final; move `concepts_brief.md` to `docs/designs/` (C29).

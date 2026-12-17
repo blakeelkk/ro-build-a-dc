@@ -15,7 +15,7 @@
 
 **Tech Stack:** Luau `--!strict`, Argon sync into Studio, ProfileStore, Studio MCP for playtests.
 
-**Spec:** `docs/superpowers/specs/2026-12-16-manual-placement-design.md`. Read it and `docs/HANDOFF.md` before Task 1.
+**Spec:** `docs/superpowers/specs/2026-12-16-manual-placement-design.md`. Read it and `docs/handovers/2026-12-16-handoff.md` before Task 1.
 
 ## Global Constraints
 
@@ -415,7 +415,7 @@ print(r:InvokeServer("place", "srv_basic", "4,4", 0))          -- false (range o
 ### Task 7: Full run and docs
 
 **Files:**
-- Modify: `docs/CHANGELOG.md`, `docs/HANDOFF.md`, `docs/designs/build-a-data-center-v0.4.md` (the save-layout and Inventory sections, to the new rack format)
+- Modify: `docs/CHANGELOG.md`, `docs/handovers/2026-12-16-handoff.md`, `docs/designs/build-a-data-center-v0.4.md` (the save-layout and Inventory sections, to the new rack format)
 
 - [ ] **Step 1: Play the tutorial from `/resetplot` to the end.** Expected: the nine steps fire in order (chop, sellWood, buyRack, placeRack, buyServer, placeServer, power, heat, expand), and Output has no errors.
 - [ ] **Step 2: Run `/loadsave save_v1`.** Expected: power 36 of 45, the three racks drawn as described in Task 2, and `all passed`.
