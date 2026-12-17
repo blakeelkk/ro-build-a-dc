@@ -71,6 +71,15 @@ Config.ChopRange = 10 -- studs from the character to a tree
 Config.StandRange = 12 -- studs from the character to their wood stand
 Config.RackRange = 12 -- studs from the character to the centre of a rack model
 
+----- Day and night -----
+Config.DayCycleMinutes = 20 -- one full day and night
+Config.DayStartClockTime = 6 -- the time of day at server time 0 (sunrise)
+
+-- The time of day (0-24) at a server time. Every player uses workspace:GetServerTimeNow(), so all see the same sun.
+function Config.ClockTimeAt(serverTime: number): number
+	return (Config.DayStartClockTime + serverTime / (Config.DayCycleMinutes * 60) * 24) % 24
+end
+
 ----- Plots: 8 plots (one per player) in a 4 x 2 layout, each 11 x 11 tiles of 12 studs, all forest -----
 Config.MaxPlots = 8
 Config.TileSize = 12

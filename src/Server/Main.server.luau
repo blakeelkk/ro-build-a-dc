@@ -14,6 +14,7 @@ local EconomyService = require(script.Parent.Services.EconomyService)
 local ForestService = require(script.Parent.Services.ForestService)
 local TutorialService = require(script.Parent.Services.TutorialService)
 local DebugService = require(script.Parent.Services.DebugService)
+local LightingService = require(script.Parent.Services.LightingService)
 
 Log.start()
 Net.setup()
@@ -21,6 +22,7 @@ if RunService:IsStudio() then
 	require(script.Parent.SelfChecks).run()
 end
 PlotService.init()
+LightingService.apply()
 TutorialService.start()
 EconomyService.start()
 ForestService.start()

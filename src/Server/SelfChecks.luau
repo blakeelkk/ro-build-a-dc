@@ -98,6 +98,15 @@ function SelfChecks.run()
 		assert(hot.efficiency == Config.MinEfficiency, `40 heat vs 5 cooling gave {hot.efficiency}`)
 	end)
 
+	check("day cycle: time of day from the server clock", function()
+		local day = Config.DayCycleMinutes * 60
+		assert(near(Config.ClockTimeAt(0), Config.DayStartClockTime), "start of the day")
+		assert(near(Config.ClockTimeAt(day / 4), (Config.DayStartClockTime + 6) % 24), "a quarter day is six hours")
+		assert(near(Config.ClockTimeAt(day * 3), Config.DayStartClockTime), "wraps every day")
+		local t = Config.ClockTimeAt(1797000000.5)
+		assert(t >= 0 and t < 24, "always 0-24")
+	end)
+
 	check("offline earnings", function()
 		assert(Config.OfflineEarnings(0, 100, 1) == 0, "zero gap")
 		assert(Config.OfflineEarnings(-100, 100, 1) == 0, "negative gap")
