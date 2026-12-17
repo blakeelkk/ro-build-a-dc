@@ -12,9 +12,28 @@ and Roblox Studio MCP, with our own prompt and helper (`tools/blender/voxel.py`)
    (it listens on `localhost:9876`).
 3. Ask Claude to "check the Blender connection". It should list the scene objects.
 
+## References
+
+Look for references in the VoxelAI Studio community gallery, https://voxelai.studio/gallery, before you build.
+- **Search:** by word (`/gallery?q=oak`, `?q=computer`) or by category (`?category=nature`, `?category=scifi`).
+  - Each model page shows a preview image, the voxel count and the number of colours. The 3D view needs a sign-in.
+- **Coverage, checked 2026-12-18:**
+  - Many trees, plants, rocks and grass.
+  - No servers or racks. The nearest are retro computers, terminals and neon rooms.
+- **Retro and future tech is welcome** (Dee, 2026-12-18). For servers, racks and other tech, borrow ideas where they fit: from retro computers (beige cases, CRTs, chunky keys and switches, tape reels) or from futuristic tech (holograms, neon trim, glowing panels). Give the ideas our palettes and voxel size.
+- **Look only:**
+  - The licence is "free to view and remix under the VoxelAI Studio Terms".
+  - Take shape, outline and detail ideas from it.
+  - Never download, import or upload its models or colours.
+- **Keep our style:** build the model with the steps below, at voxel size 0.25, in flat colours with no outlines.
+  - Trees share the palette in `tools/blender/models/trees.py`.
+  - Racks keep their palette for each tier (`racks.py`).
+  - Servers stay grey and black with small status lights (`servers.py`).
+  - Gallery models are often far denser (2k–60k voxels, up to 15 colours). Simplify them to our grid with about 12 colours or fewer.
+
 ## Making a model
 
-1. **Reference sheet.** Ask an image model (ChatGPT etc.) for one:
+1. **Reference sheet.** Use the gallery references above, or ask an image model (ChatGPT etc.) for one:
    > Voxel-art character reference sheet of <idea>. Front, side, back and 3/4 views on a plain white background,
    > same scale in every view, chunky cube voxels, limited flat palette of about 8 colours, no shading or outlines.
    > Make the proportions readable as a block grid about 24 voxels tall.
