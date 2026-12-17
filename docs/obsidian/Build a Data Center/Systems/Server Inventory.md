@@ -1,8 +1,8 @@
 ---
 type: system
-status: designed
+status: built
 version: v0.1
-updated: 2026-12-16
+updated: 2026-12-18
 tags:
   - build-a-data-center
   - system
@@ -23,7 +23,7 @@ Owned servers that aren't in any rack.
 ## What it does
 
 - Inventory servers earn nothing, draw no power and make no heat.
-- You place them yourself: open a rack → pick an empty slot → pick a server. The panel lists the rack's slots under a "Bay N" heading per bay, shows "Fits" or "Doesn't fit" for each server, and marks servers of the rack's tier "Match +50%".
+- You place them yourself: open a rack → pick a bay's Place button → pick a server. Each bay lists the servers in it, then "N of M slots free". Servers of the rack's tier are marked "Match +50%".
 - A server needs enough free slots below the one you pick, all in the same bay ([[Racks and Servers#Bays and slots]]).
 - Refusals: "None in inventory", "Doesn't fit there", "No rack there", "Not enough power" (v0.2).
 

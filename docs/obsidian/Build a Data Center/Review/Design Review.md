@@ -12,7 +12,7 @@ tags:
 
 # Design Review
 
-Full EGM review (stages 5–9) of the design doc, consolidated on 2026-12-16. Full text: [consolidated_review_report.md](file:///C:/Users/Dee/BuildADataCentre/consolidated_review_report.md).
+Full EGM review (stages 5–9) of the design doc, consolidated on 2026-12-16. Full text: `consolidated_review_report.md` (repo root).
 
 **Verdict: not ready to implement.** The game design holds up; the implementation plan leaves too many decisions to the builder.
 

@@ -1,7 +1,7 @@
 ---
 type: hub
-status: in design
-updated: 2026-12-16
+status: built, v0.4 not published
+updated: 2026-12-18
 tags:
   - build-a-data-center
 aliases:
@@ -13,10 +13,11 @@ aliases:
 A Roblox tycoon. You spawn in a forest plot, chop trees and sell the wood, buy racks and fill them with servers that earn money every second, then spend that money on generators and cooling so you can add more. Chopping also clears floor space for more racks.
 
 > [!info] Source of truth
-> The repo is the source of truth; this vault is a map of it, written on 2026-12-16. If the two disagree, the repo wins.
-> - Design doc: [build-a-data-center-v0.4.md](file:///C:/Users/Dee/BuildADataCentre/docs/designs/build-a-data-center-v0.4.md) (Status: Proposed)
-> - Original game design doc: [Build a Data Center Game Design Doc.pdf](file:///C:/Users/Dee/BuildADataCentre/docs/Build%20a%20Data%20Center%20Game%20Design%20Doc.pdf)
-> - Review: [consolidated_review_report.md](file:///C:/Users/Dee/BuildADataCentre/consolidated_review_report.md)
+> The repo is the source of truth; this vault is a map of it, last updated 2026-12-18. If the two disagree, the repo wins. Paths are from the repo root.
+> - Design doc: `docs/designs/build-a-data-center-v0.4.md`
+> - Original game design doc: `docs/Build a Data Center Game Design Doc.pdf`
+> - Review: `consolidated_review_report.md`
+> - Latest handover for a new teammate (or their Claude): `docs/handovers/` (newest file)
 
 Visual map: [[Build a Data Center Map.canvas|Build a Data Center Map]] · Tables: ![[BuildADataCentre.base#Everything]]
 
@@ -43,9 +44,9 @@ graph LR
 | [[v0.1 Core Loop]] | Racks + servers, $/s, inventory, offline earnings | Private testers |
 | [[v0.2 Power and Heat]] | Generators, cooling, overheat slowdown, selling | Private testers |
 | [[v0.3 Forest]] | Tiles, trees, chopping, axes, wood stand, $0 start | Private testers |
-| [[v0.4 Tutorial and Shared Zone]] | Tutorial, 6-player server, leaderboard | **Public** |
+| [[v0.4 Tutorial and Shared Zone]] | Tutorial, 8-player server, leaderboard | **Public** (built, not published yet) |
 
-v0.5–v1.0 (leaks, prestige, skill tree, polish) are out of scope for now.
+v0.0–v0.4 are built and merged into `dev`, along with manual rack placement and voxel models for racks, servers and trees. v0.5–v1.0 (leaks, prestige, skill tree, polish) are out of scope for now.
 
 ## Systems
 
@@ -67,4 +68,5 @@ v0.5–v1.0 (leaks, prestige, skill tree, polish) are out of scope for now.
 ## How we got here
 
 - [[EGM Workflow]]: brainstorm → draft → review
-- [[Repo and Tooling]]: Argon, Wally, ProfileStore, branches, PDF reader
+- [[Repo and Tooling]]: Argon, Wally, ProfileStore, branches, Studio MCP
+- [[Voxel Models]]: Blender → FBX → Roblox templates for racks, servers and trees

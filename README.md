@@ -11,7 +11,7 @@ Release history: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 1. Install [Argon](https://argon.wiki) and [Rokit](https://github.com/rojo-rbx/rokit), then run `rokit install` (installs Wally).
 2. Run `wally install` (fetches ProfileStore into `ServerPackages`).
 3. Run `argon serve`, then connect the Argon plugin in Studio.
-4. In Studio: publish the place, turn on **Game Settings → Security → Enable Studio Access to API Services**, and set **Max Players to 6** (one per plot).
+4. In Studio: publish the place, turn on **Game Settings → Security → Enable Studio Access to API Services**, and set **Max Players to 8** (one per plot).
 
 ## Layout
 
