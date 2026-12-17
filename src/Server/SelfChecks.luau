@@ -123,27 +123,37 @@ function SelfChecks.run()
 		assert(near(amount, 576000) and seconds == 8 * 3600, "3 days caps at 8 hours")
 	end)
 
-	check("new player gets starting cash and items, placed", function()
+	check("new player gets starting cash and items: the generator placed, the fan in the inventory", function()
 		local data = { cash = 0, items = {}, placements = {} }
 		Inventory.setupNewPlayer(data)
 		assert(data.cash == Config.StartingCash, "cash")
 		assert(data.items.gen_diesel == 1 and data.placements.p1 == "gen_diesel", "generator")
-		assert(data.items.cool_fan == 1 and data.placements.c1 == "cool_fan", "fan")
-		assert(next(Inventory.unplaced(data)) == nil, "nothing left in the inventory")
+		assert(data.items.cool_fan == 1 and data.placements.c1 == nil and Inventory.unplaced(data).cool_fan == 1, "fan in the inventory")
 	end)
 
 	check("repair: counts win", function()
 		local data = {
-			items = { gen_diesel = 2, cool_fan = 0 },
-			placements = { p1 = "gen_diesel", c1 = "cool_fan", p5 = "not_an_item" },
+			items = { gen_diesel = 2, cool_fan = 1 },
+			placements = { p1 = "gen_diesel", c1 = "cool_fan", p5 = "not_an_item" }, -- c1: the old cooling wall
 			clearedTiles = { [MIDDLE] = true },
 			tool = "axe_hand",
 		}
 		local fixes = Inventory.repair(data)
 		assert(data.placements.p2 == "gen_diesel", "missing generator placed in lowest free slot")
-		assert(data.placements.c1 == nil, "fan with count 0 removed")
+		assert(data.placements.c1 == nil and Inventory.unplaced(data).cool_fan == 1, "a fan on the old cooling wall goes to the inventory")
 		assert(data.placements.p5 == nil, "unknown id removed")
 		assert(#fixes == 3, `expected 3 fixes, got {#fixes}`)
+
+		local cooled = {
+			items = { rack_frame = 2, cool_fan = 0 },
+			placements = { [T1] = { rack = "rack_frame", servers = {}, cooler = "srv_basic" }, [T2] = { rack = "rack_frame", servers = {}, cooler = "cool_fan" } },
+			clearedTiles = { [T1] = true, [T2] = true },
+			tool = "axe_hand",
+		}
+		Inventory.repair(cooled)
+		assert(cooled.placements[T1].cooler == nil, "a cooler that isn't a Cooling item is removed")
+		assert(cooled.placements[T2].cooler == nil, "a cooler that isn't owned is removed")
+		assert(cooled.placements[T1] and cooled.placements[T2], "the racks stay")
 
 		local full = { items = { gen_diesel = 13 }, placements = {}, clearedTiles = {}, tool = "axe_hand" }
 		Inventory.repair(full)
@@ -267,6 +277,35 @@ function SelfChecks.run()
 		assert(next(data.placements["2,1"].servers) == nil, "no power: servers out, highest slot first")
 	end)
 
+	check("cooling: fit, swap, take off, sell, pick up", function()
+		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(8), tool = "axe_hand" }
+		assert(Inventory.buy(data, "rack_frame") and Inventory.placeRack(data, "rack_frame", "1,1", 0), "a rack")
+		assert(Inventory.buy(data, "cool_fan") and data.placements.c1 == nil and Inventory.unplaced(data).cool_fan == 1, "a bought cooler goes to the inventory")
+		local _, message = Inventory.fitCooler(data, "cool_ac", "1,1")
+		assert(message == "None in inventory", "none to fit")
+		_, message = Inventory.fitCooler(data, "srv_basic", "1,1")
+		assert(message == "Unknown item", "a server isn't a cooler")
+		_, message = Inventory.fitCooler(data, "nope", "1,1")
+		assert(message == "Unknown item", "unknown id")
+		_, message = Inventory.fitCooler(data, "cool_fan", "2,1")
+		assert(message == "No rack there", "no rack")
+		assert(Inventory.fitCooler(data, "cool_fan", "1,1") and data.placements["1,1"].cooler == "cool_fan", "fitted")
+		assert(Inventory.unplaced(data).cool_fan == nil, "the fitted fan is placed")
+		assert(Inventory.buy(data, "cool_ac") and Inventory.fitCooler(data, "cool_ac", "1,1"), "swap")
+		assert(data.placements["1,1"].cooler == "cool_ac" and Inventory.unplaced(data).cool_fan == 1, "the fan goes back")
+		assert(Inventory.removeCooler(data, "1,1") and data.placements["1,1"].cooler == nil, "take off")
+		_, message = Inventory.removeCooler(data, "1,1")
+		assert(message == "No cooler there", "nothing to take off")
+		assert(Inventory.fitCooler(data, "cool_fan", "1,1"), "fit again")
+		assert(Inventory.sell(data, "cool_ac") and data.placements["1,1"].cooler == "cool_fan", "an unfitted cooler sells first")
+		assert(Inventory.sell(data, "cool_fan") and data.placements["1,1"].cooler == nil and (data.items.cool_fan or 0) == 0, "selling the last fan takes it off the rack")
+		assert(Inventory.buy(data, "cool_fan") and Inventory.fitCooler(data, "cool_fan", "1,1"), "fit a new one")
+		assert(Inventory.pickUpRack(data, "1,1") and Inventory.unplaced(data).cool_fan == 1, "picking up the rack returns its cooler")
+		for _ = 1, Config.MaxPerSupportCategory + 1 do
+			assert(Inventory.buy(data, "cool_fan"), "coolers have no limit")
+		end
+	end)
+
 	check("power: placing, the 12 limit, and selling a needed generator", function()
 		-- A new player: one Diesel Generator (5 power) and one Box Fan
 		local data = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(49), tool = "axe_hand" }
@@ -336,12 +375,22 @@ function SelfChecks.run()
 				count += 1
 				local fixture = require(module) :: any
 				local data = {}
-				local fixes = DataService.loadFixture(data, fixture)
+				local fixes = {}
+				for _, fix in DataService.loadFixture(data, fixture) do
+					if not string.match(fix, "^removed cool_%a+ from c%d+$") then -- the old cooling wall: those go to the inventory
+						table.insert(fixes, fix)
+					end
+				end
 				assert(#fixes == 0, `{module.Name}: repair changed it: {table.concat(fixes, "; ")}`)
 				assert(data.version == Config.SaveVersion, `{module.Name}: upgraded to the current version`)
 				assert(type(data.tutorialDone) == "table" and type(data.clearedTiles) == "table", `{module.Name}: every template key present`)
 				local stats = Config.ComputeStats(data.placements)
 				assert(stats.powerUsed <= stats.powerCap and stats.income > 0, `{module.Name}: a working base`)
+				for id, count in fixture.items do
+					if string.sub(id, 1, 5) == "cool_" then
+						assert(Inventory.unplaced(data)[id] == count, `{module.Name}: {id} back in the inventory`)
+					end
+				end
 				data.items.srv_basic = 99
 				assert(fixture.items.srv_basic ~= 99, `{module.Name}: loading copies the fixture`)
 			end
