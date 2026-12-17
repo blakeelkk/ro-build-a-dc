@@ -29,7 +29,7 @@ local ITEM_SIZE = Vector3.new(4, 4, 4)
 -- Just outside the plot's front edge, past the wood stand, so no rack footprint can cover it.
 local SPAWN_OFFSET = Vector3.new(0, FLOOR_TOP + 3, HALF + 9)
 local EMPTY_SPACE_COLOR = Color3.fromRGB(30, 30, 35)
-local OVERHEAT_COLOR = Color3.fromRGB(255, 40, 40) -- server panels while efficiency is below 1 (v0.2)
+local OVERHEAT_COLOR = Color3.fromRGB(255, 40, 40) -- server panels while their rack runs below full efficiency (too hot for its cooler)
 
 local function makePart(name: string, size: Vector3, cframe: CFrame, color: Color3, parent: Instance): Part
 	local part = Instance.new("Part")
@@ -42,15 +42,14 @@ local function makePart(name: string, size: Vector3, cframe: CFrame, color: Colo
 	return part
 end
 
--- A wall slot's position relative to the plot centre: generators on the back wall, cooling on the front.
+-- A wall slot's position relative to the plot centre: generators along the back wall.
 local function wallSlotOffset(slot: string): Vector3?
-	local prefix, number = string.match(slot, "^([pc])(%d+)$")
-	if not prefix then
+	local number = string.match(slot, "^p(%d+)$")
+	if not number then
 		return nil
 	end
 	local x = -HALF + WALL_INSET + ((tonumber(number) :: number) - 1) * SLOT_GAP
-	local z = if prefix == "p" then -HALF + WALL_INSET else HALF - WALL_INSET
-	return Vector3.new(x, FLOOR_TOP + ITEM_SIZE.Y / 2, z)
+	return Vector3.new(x, FLOOR_TOP + ITEM_SIZE.Y / 2, -HALF + WALL_INSET)
 end
 
 -- True if the position is over the player's own plot (v0.4: refusals on a neighbour's plot are logged as such).
@@ -209,6 +208,58 @@ local function buildPanels(model: Model, rack: any, contents: any, cframe: CFram
 	end
 end
 
+-- Where a cooler sits, in the rack's own frame (front -Z, see buildMeshRack) for a rack w wide, h tall
+-- and d deep: one or two (offset, size) boxes, all inside the rack's tiles.
+local function coolerBoxes(mount: string, w: number, h: number, d: number): { { offset: Vector3, size: Vector3 } }
+	if mount == "top" then
+		return { { offset = Vector3.new(0, h / 2 + 1, 0), size = Vector3.new(w * 0.8, 2, d * 0.8) } }
+	elseif mount == "side" then
+		return { { offset = Vector3.new(w / 2 + 1.25, 0, 0), size = Vector3.new(2.5, h * 0.6, d * 0.7) } }
+	elseif mount == "back" then
+		return { { offset = Vector3.new(0, -h / 2 + 2, d / 2 + 2), size = Vector3.new(w * 0.9, 4, 3.5) } }
+	end
+	local size = Vector3.new(0.5, h * 0.9, d * 0.9) -- "sides": a loop up each side
+	return { { offset = Vector3.new(-(w / 2 + 0.3), 0, 0), size = size }, { offset = Vector3.new(w / 2 + 0.3, 0, 0), size = size } }
+end
+
+-- The rack's cooler at its mount: the template in ServerStorage.CoolerModels (named by item id, front -Z,
+-- pipes towards +Z) stretched into each box, or placeholder parts in the cooler's colour.
+local function buildCooler(model: Model, contents: any, cframe: CFrame, size: Vector3)
+	local cooler = if type(contents.cooler) == "string" then Config.ItemsById[contents.cooler] else nil
+	if not cooler then
+		return
+	end
+	local facing = contents.facing or 0
+	local frame = cframe * CFrame.Angles(0, math.pi + facing * math.pi / 2, 0)
+	local w, d = size.X, size.Z
+	if facing % 2 == 1 then -- size is already turned; the rack's own frame isn't
+		w, d = size.Z, size.X
+	end
+	local templates = ServerStorage:FindFirstChild("CoolerModels")
+	local template = templates and templates:FindFirstChild(cooler.id)
+	local holder = Instance.new("Model")
+	holder.Name = "Cooler"
+	for i, box in coolerBoxes(Config.CoolerMount(cooler.id, contents.rack), w, size.Y, d) do
+		-- the right-hand loop of "sides" is the left one turned half round
+		local at = frame * CFrame.new(box.offset) * (if i == 2 then CFrame.Angles(0, math.pi, 0) else CFrame.identity)
+		if template and template:IsA("Model") then
+			fitServer(template, at, box.size, holder, `Unit{i}`)
+		else
+			local part = makePart(`Unit{i}`, box.size, at, cooler.color, holder)
+			part.CanCollide = false
+			if cooler.id == "cool_liquid" then
+				part.Material = Enum.Material.Neon
+			end
+		end
+	end
+	if cooler.id == "cool_liquid" then -- the coolant's glow, like a gaming PC's loop
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = cooler.color, 8, 1.5
+		light.Parent = holder:FindFirstChildWhichIsA("BasePart", true)
+	end
+	holder.Parent = model
+end
+
 -- A rack Model named after its anchor: a body sized by footprint, dressed with its mesh template when
 -- ServerStorage.RackModels has one, else with placeholder panels. "Open rack" is handled by the
 -- client; "Pick up" by the server, for the owner only.
@@ -234,6 +285,7 @@ local function buildRack(owner: Player, anchor: string, contents: any, origin: V
 	else
 		buildPanels(model, rack, contents, cframe, size, overheated)
 	end
+	buildCooler(model, contents, cframe, size)
 
 	makePrompt("Open rack", rack.name, Enum.KeyCode.E, 0, body).Name = "OpenPrompt"
 	local pickUp = makePrompt("Pick up", rack.name, Enum.KeyCode.F, 1, body)
@@ -324,7 +376,7 @@ function PlotService.build(player: Player, data: any)
 	end
 	state.items:ClearAllChildren()
 	local origin = Config.PlotOrigins[state.index]
-	local overheated = Config.PowerAndHeat and Config.ComputeStats(data.placements).efficiency < 1
+	local stats = Config.ComputeStats(data.placements)
 	for slot, contents in data.placements do
 		if type(contents) == "string" then
 			local item = Config.ItemsById[contents]
@@ -333,7 +385,7 @@ function PlotService.build(player: Player, data: any)
 				makePart(slot, ITEM_SIZE, CFrame.new(origin + offset), item.color, state.items)
 			end
 		elseif Config.TileXY(slot) then
-			buildRack(player, slot, contents, origin, state.items, overheated)
+			buildRack(player, slot, contents, origin, state.items, Config.PowerAndHeat and stats.racks[slot].efficiency < 1)
 		end
 	end
 end
