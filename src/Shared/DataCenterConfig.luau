@@ -18,22 +18,27 @@ export type Item = {
 	heat: number?, -- servers
 	powerOutput: number?, -- generators
 	coolingOutput: number?, -- cooling
+	mount: string?, -- cooling: "top", "side", "back" or "sides" of the rack it's fitted to (see CoolerMount)
 	damage: number?, -- tools: health taken per hit
 	cooldown: number?, -- tools: seconds between hits
 }
 
 -- A rack, keyed by its anchor tile (lowest x, lowest y). servers maps a start slot ("1".."20") to a server id.
-export type RackPlacement = { rack: string, facing: number?, servers: { [string]: string } } -- facing: see ValidFacing
+-- cooler is the Cooling item fitted to the rack, if any.
+export type RackPlacement = { rack: string, facing: number?, servers: { [string]: string }, cooler: string? } -- facing: see ValidFacing
 -- A wall slot holds an item id; a tile holds a rack.
 export type Placement = string | RackPlacement
 
+export type RackStats = { heat: number, cooling: number, efficiency: number }
 export type Stats = {
-	income: number,
+	income: number, -- after each rack's efficiency
+	rawIncome: number, -- as if every rack were cool enough
 	powerUsed: number,
 	powerCap: number,
 	heat: number,
 	cooling: number,
-	efficiency: number,
+	efficiency: number, -- income / rawIncome, for the overheat banner
+	racks: { [string]: RackStats }, -- by anchor
 }
 
 ----- Saving -----
@@ -53,7 +58,7 @@ Config.RackBays = 4
 Config.MatchBonus = 1.5 -- income multiplier for a server in a rack of its own tier
 Config.OfflineRate = 0.2
 Config.OfflineMaxHours = 8
-Config.MaxPerSupportCategory = 12 -- generators, and cooling units
+Config.MaxPerSupportCategory = 12 -- generators (coolers have no limit: one fits each rack)
 Config.PowerAndHeat = true -- the power limit and the overheat slowdown, on from v0.2 (review C11)
 Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true }
 
@@ -121,10 +126,12 @@ Config.Items = {
 	{ id = "gen_nuclear", category = "Power", name = "Mini Reactor", cost = 80000, powerOutput = 5000, color = Color3.fromRGB(90, 220, 90) },
 
 	-- Cooling
-	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, coolingOutput = 5, color = Color3.fromRGB(200, 220, 235) },
-	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, coolingOutput = 50, color = Color3.fromRGB(120, 200, 255) },
-	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 6000, coolingOutput = 500, color = Color3.fromRGB(40, 140, 255) },
-	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 100000, coolingOutput = 6000, color = Color3.fromRGB(0, 230, 230) },
+	-- Cooling: one cooler fits each rack and cools only that rack. A full rack of matching servers makes
+	-- about 4, 24, 160, 1040 and 7200 heat by tier; Liquid Cooling covers tiers 4 and 5 until there's a tier 5 cooler.
+	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, tier = 1, coolingOutput = 5, mount = "top", color = Color3.fromRGB(200, 220, 235) },
+	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, mount = "side", color = Color3.fromRGB(220, 205, 170) },
+	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, mount = "back", color = Color3.fromRGB(40, 60, 80) },
+	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 8000, mount = "sides", color = Color3.fromRGB(0, 230, 255) },
 
 	-- Tools (v0.3): buying one sets data.tool; never sold
 	{ id = "axe_hand", category = "Tool", name = "Hand Axe", cost = 0, damage = 1, cooldown = 0.4, color = Color3.fromRGB(140, 100, 60) },
@@ -151,6 +158,8 @@ for _, item in Config.Items do
 		assert(footprint == "1x1" or footprint == "1x2" or footprint == "2x2", `{item.id}: unknown footprint {footprint}`)
 		assert(not rackTiers[item.tier], `{item.id}: two racks of tier {item.tier}`)
 		rackTiers[item.tier] = true
+	elseif item.category == "Cooling" then
+		assert(item.coolingOutput and item.mount, `{item.id}: cooler needs coolingOutput and a mount`)
 	elseif item.category == "Tool" then
 		assert(item.damage and item.cooldown, `{item.id}: tool needs damage and a cooldown`)
 	end
@@ -334,31 +343,52 @@ function Config.TreesFor(key: string): (number, number, number)
 	return rule.trees[((x :: number) + (y :: number)) % #rule.trees + 1], rule.hits, rule.wood
 end
 
+-- Where a cooler sits on a rack: its item's mount, except an Air Conditioner sits on top of a 1 x 1 rack.
+function Config.CoolerMount(coolerId: string, rackId: string): string
+	local size = Config.ItemsById[rackId].size :: { number }
+	if coolerId == "cool_ac" and size[1] == 1 and size[2] == 1 then
+		return "top"
+	end
+	return Config.ItemsById[coolerId].mount :: string
+end
+
 -- Income, power and heat from what is placed. Items in the inventory count for nothing.
+-- Each rack's heat is checked against its own cooler: a hot rack earns at cooling / heat (never below
+-- MinEfficiency); a rack with servers and no cooler earns at MinEfficiency.
 function Config.ComputeStats(placements: { [string]: Placement }): Stats
-	local stats: Stats = { income = 0, powerUsed = 0, powerCap = 0, heat = 0, cooling = 0, efficiency = 1 }
-	for _, contents in placements do
+	local stats: Stats = { income = 0, rawIncome = 0, powerUsed = 0, powerCap = 0, heat = 0, cooling = 0, efficiency = 1, racks = {} }
+	for anchor, contents in placements do
 		if type(contents) == "string" then
 			local item = Config.ItemsById[contents]
 			if item then
 				stats.powerCap += item.powerOutput or 0
-				stats.cooling += item.coolingOutput or 0
 			end
 		else
 			local rack = Config.ItemsById[contents.rack]
+			local cooler = if type(contents.cooler) == "string" then Config.ItemsById[contents.cooler] else nil
+			local rackStats: RackStats = { heat = 0, cooling = if cooler then cooler.coolingOutput or 0 else 0, efficiency = 1 }
+			local income = 0
 			for _, serverId in contents.servers do
 				local server = Config.ItemsById[serverId]
 				if rack and server then
 					local bonus = if server.tier == rack.tier then Config.MatchBonus else 1
-					stats.income += (server.income or 0) * bonus
+					income += (server.income or 0) * bonus
 					stats.powerUsed += server.powerDraw or 0
-					stats.heat += server.heat or 0
+					rackStats.heat += server.heat or 0
 				end
 			end
+			if rackStats.heat > rackStats.cooling then
+				rackStats.efficiency = math.max(Config.MinEfficiency, rackStats.cooling / rackStats.heat)
+			end
+			stats.racks[anchor] = rackStats
+			stats.heat += rackStats.heat
+			stats.cooling += rackStats.cooling
+			stats.rawIncome += income
+			stats.income += income * rackStats.efficiency
 		end
 	end
-	if stats.heat > stats.cooling then
-		stats.efficiency = math.max(Config.MinEfficiency, stats.cooling / stats.heat)
+	if stats.rawIncome > 0 then
+		stats.efficiency = stats.income / stats.rawIncome
 	end
 	return stats
 end

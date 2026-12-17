@@ -45,14 +45,21 @@ local NEXT_TO_MIDDLE = `{(G + 1) / 2},{(G + 1) / 2 + 1}` -- ring 1
 function SelfChecks.run()
 	check("stats count only placed items, with the match bonus", function()
 		local stats = Config.ComputeStats({
-			[T1] = { rack = "rack_frame", servers = { ["1"] = "srv_basic", ["2"] = "srv_basic" } }, -- tier 1 in tier 1: 1.5 each
-			[T2] = { rack = "rack_small", servers = { ["1"] = "srv_basic" } }, -- tier 1 in tier 2: 1
+			[T1] = { rack = "rack_frame", servers = { ["1"] = "srv_basic", ["2"] = "srv_basic" }, cooler = "cool_fan" }, -- tier 1 in tier 1: 1.5 each
+			[T2] = { rack = "rack_small", servers = { ["1"] = "srv_basic" } }, -- tier 1 in tier 2: 1, no cooler: runs at the floor
 			p1 = "gen_diesel",
-			c1 = "cool_fan",
 		})
-		assert(near(stats.income, 4), `income {stats.income}`)
+		assert(near(stats.rawIncome, 4), `raw income {stats.rawIncome}`)
+		assert(near(stats.income, 3 + 1 * Config.MinEfficiency), `income {stats.income}`)
+		assert(near(stats.efficiency, stats.income / stats.rawIncome), "overall efficiency")
 		assert(stats.powerUsed == 3 and stats.powerCap == 5, "power")
-		assert(stats.heat == 3 and stats.cooling == 5 and stats.efficiency == 1, "heat")
+		assert(stats.heat == 3 and stats.cooling == 5, "heat")
+		assert(stats.racks[T1].efficiency == 1 and stats.racks[T2].efficiency == Config.MinEfficiency, "per rack")
+		assert(stats.racks[T1].heat == 2 and stats.racks[T1].cooling == 5, "rack heat and cooling")
+		local empty = Config.ComputeStats({ [T1] = { rack = "rack_frame", servers = {} } })
+		assert(empty.racks[T1].efficiency == 1 and empty.efficiency == 1, "an empty rack with no cooler isn't hot")
+		assert(Config.CoolerMount("cool_ac", "rack_frame") == "top" and Config.CoolerMount("cool_ac", "rack_dense") == "side", "ac mount")
+		assert(Config.CoolerMount("cool_immersion", "rack_frame") == "back" and Config.CoolerMount("cool_liquid", "rack_quantum") == "sides", "mounts")
 	end)
 
 	check("rack footprints and server slots", function()
@@ -92,10 +99,10 @@ function SelfChecks.run()
 
 	check("efficiency and its 20% floor", function()
 		local six = { ["1"] = "srv_basic", ["2"] = "srv_basic", ["3"] = "srv_basic", ["4"] = "srv_basic", ["5"] = "srv_basic", ["6"] = "srv_basic" }
-		local warm = Config.ComputeStats({ [T1] = { rack = "rack_dense", servers = six }, c1 = "cool_fan" })
-		assert(near(warm.efficiency, 5 / 6), `6 heat vs 5 cooling gave {warm.efficiency}`)
-		local hot = Config.ComputeStats({ [T1] = { rack = "rack_standard", servers = { ["1"] = "srv_gpu" } }, c1 = "cool_fan" })
-		assert(hot.efficiency == Config.MinEfficiency, `40 heat vs 5 cooling gave {hot.efficiency}`)
+		local warm = Config.ComputeStats({ [T1] = { rack = "rack_dense", servers = six, cooler = "cool_fan" } })
+		assert(near(warm.racks[T1].efficiency, 5 / 6), `6 heat vs 5 cooling gave {warm.racks[T1].efficiency}`)
+		local hot = Config.ComputeStats({ [T1] = { rack = "rack_standard", servers = { ["1"] = "srv_gpu" }, cooler = "cool_fan" } })
+		assert(hot.racks[T1].efficiency == Config.MinEfficiency, `40 heat vs 5 cooling gave {hot.racks[T1].efficiency}`)
 	end)
 
 	check("day cycle: time of day from the server clock", function()
@@ -220,7 +227,7 @@ function SelfChecks.run()
 		assert(Inventory.placeRack(data, "rack_dense", "1,1", 0), "T4 rack placed")
 		for _ = 1, 4 do assert(Inventory.buy(data, "srv_basic")) end
 		for slot = 1, 4 do assert(Inventory.placeServer(data, "srv_basic", "1,1", slot), `basic in slot {slot}`) end
-		assert(near(Config.ComputeStats(data.placements).income, 4), "four T1 in a T4 rack earn 1 each")
+		assert(near(Config.ComputeStats(data.placements).rawIncome, 4), "four T1 in a T4 rack earn 1 each")
 		assert(Inventory.unplaceServer(data, "1,1", 2), "take one out")
 		assert(data.placements["1,1"].servers["3"] == "srv_basic", "a gap is kept")
 		assert(Inventory.buy(data, "srv_blade"))
@@ -232,7 +239,7 @@ function SelfChecks.run()
 		assert(message == "No rack there", "no rack")
 		for slot = 1, 4 do Inventory.unplaceServer(data, "1,1", slot) end
 		assert(Inventory.buy(data, "srv_ai") and Inventory.placeServer(data, "srv_ai", "1,1", 1), "one T4 fills it")
-		assert(near(Config.ComputeStats(data.placements).income, 750), "T4 in T4: 500 × 1.5")
+		assert(near(Config.ComputeStats(data.placements).rawIncome, 750), "T4 in T4: 500 × 1.5")
 		assert(Inventory.sell(data, "srv_basic") and data.items.srv_basic == 3, "selling a server takes from the inventory first")
 	end)
 
