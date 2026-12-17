@@ -12,6 +12,7 @@ Release history: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 2. Run `wally install` (fetches ProfileStore into `ServerPackages`).
 3. Run `argon serve`, then connect the Argon plugin in Studio.
 4. In Studio: publish the place, turn on **Game Settings → Security → Enable Studio Access to API Services**, and set **Max Players to 8** (one per plot).
+5. In Studio, set **Lighting → Technology** to **Future** (scripts can't set it). Everything else about lighting is in `src/Server/Services/LightingService.luau`.
 
 ## Layout
 
