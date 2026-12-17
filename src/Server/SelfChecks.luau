@@ -69,9 +69,23 @@ function SelfChecks.run()
 		assert(two.racks[T1].cooling == 1300, `two loops on a quantum rack: {two.racks[T1].cooling}`)
 		-- a 1 x 1 rack: two fans on top, one side cooler on each side, one tank behind
 		assert(Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan" }) and not Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan", "cool_fan" }), "two fans fit on top")
-		local sides = Config.CoolerLayout("rack_frame", { "cool_ac", "cool_liquid" }) :: any
+		local sides = Config.CoolerLayout("rack_frame", { "cool_ac", "cool_ac" }) :: any
 		assert(sides and sides[1].face == "+X" and sides[2].face == "-X", "the sides fill +X then -X")
-		assert(not Config.CoolerLayout("rack_frame", { "cool_ac", "cool_liquid", "cool_ac" }), "no third side cooler")
+		assert(not Config.CoolerLayout("rack_frame", { "cool_ac", "cool_ac", "cool_ac" }), "no third side cooler")
+		-- sizes grow with tier, liquid the largest: too long for a 1 x 1 side, two a side on a 1 x 2
+		local function volume(id: string): number
+			local u = Config.ItemsById[id].unit :: Vector3
+			return u.X * u.Y * u.Z
+		end
+		assert(volume("cool_fan") < volume("cool_immersion") and volume("cool_ac") < volume("cool_immersion"), "the tank is bigger than tiers 1-2")
+		local liquid = Config.ItemsById.cool_liquid.unit :: Vector3
+		for _, id in { "cool_fan", "cool_ac", "cool_immersion", "cool_thermo" } do
+			local u = Config.ItemsById[id].unit :: Vector3
+			assert(math.max(u.X, u.Y) < math.min(liquid.X, liquid.Y), `liquid is bigger than {id}`)
+		end
+		assert(not Config.CoolerLayout("rack_frame", { "cool_liquid" }), "liquid doesn't fit a 1 x 1 side")
+		local loops = Config.CoolerLayout("rack_dense", { "cool_liquid", "cool_liquid", "cool_liquid", "cool_liquid" }) :: any
+		assert(loops and loops[1].face == "+X" and loops[3].face == "-X", "two loops a side on a 1 x 2")
 		assert(Config.CoolerLayout("rack_frame", { "cool_thermo" }) and not Config.CoolerLayout("rack_frame", { "cool_immersion", "cool_thermo" }), "one back cooler on a 1 x 1")
 		assert(Config.CoolerLayout("rack_quantum", { "cool_immersion", "cool_immersion", "cool_immersion" }), "three tanks behind a quantum rack")
 		assert(not Config.CoolerLayout("rack_quantum", { "cool_thermo", "cool_thermo", "cool_thermo", "cool_fan", "cool_thermo" }), "four thermonuclear don't")

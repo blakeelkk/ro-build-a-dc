@@ -82,7 +82,7 @@ There is no tier 5 cooler yet, so Liquid Cooling covers both tier 4 and tier 5 r
 | Box Fan | 1 | top | 2.5 × 0.9 × 2.5 | 15 | 5 | same |
 | Air Conditioner | 2 | side | 0.95 × 2.25 × 3 | 400 | 50 | same |
 | Immersion Tank | 3 | back | 4 × 4 × 3.5 | 6,000 | 200 | same |
-| Liquid Cooling | 4 | side | 0.55 × 4.1 × 3 | 100,000 | 1,300 | 8,000 (it covered tier 5 too) |
+| Liquid Cooling | 4 | side | 1.1 × 8 × 5.8 (the largest; too long for a 1 × 1 side) | 100,000 | 1,300 | 8,000 (it covered tier 5 too) |
 | Thermonuclear Cooling | 5 | back | 5 × 5 × 3 | 1,500,000 | 9,000 | new |
 
 * **Thermonuclear Cooling** is a retro-future fusion reactor: dark steel casing, yellow and black hazard bands, a glowing violet plasma core (its own Neon mesh) and pipes to the rack.
