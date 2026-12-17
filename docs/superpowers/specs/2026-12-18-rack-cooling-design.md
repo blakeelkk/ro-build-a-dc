@@ -1,0 +1,69 @@
+# Rack cooling: design
+
+* **Date:** 2026-12-18. Approved in chat: "Per rack, sounds right — run with it".
+* **Why:** a rack should look and feel like one complete machine with its own cooling. Today, coolers are lined up along the plot's front edge, and all heat and cooling go into one total for the plot.
+
+## What the player sees
+
+* **Buying and fitting:** you buy a cooler in the Cooling tab, and it goes to your inventory. You walk up to a rack, open its panel, and fit the cooler. The panel's new **Cooling** section shows the fitted cooler with a **Take off** button. When no cooler is fitted, it offers **Fit** for each cooler in your inventory.
+* **One cooler per rack.** Fitting a new one sends the old one back to the inventory.
+* **Heat is checked per rack.** A rack's heat (its servers' heat added up) is compared with its own cooler's output.
+  * An under-cooled rack runs at cooling ÷ heat, never below `Config.MinEfficiency`, and only that rack's servers glow red.
+  * A rack with no cooler and any servers runs at the minimum.
+  * The HUD still shows the totals for heat and cooling. The "Overheating" banner shows when any rack is too hot and gives your overall rate: income earned ÷ income possible.
+* **Any cooler fits any rack.** The numbers push you towards the cooler that matches the rack's tier.
+* **Where each cooler mounts** (the rack's front faces −Z):
+
+| Cooler | Tier | Mount | Look |
+| --- | --- | --- | --- |
+| Box Fan | 1 | on top | old-school fan in a square frame |
+| Air Conditioner | 2 | on top of 1×1 racks, on the side (+X) of 1×2 and 2×2 racks | beige retro unit with grille slats |
+| Immersion Tank | 3 | behind the rack, joined by pipes and a pump | dark tank with a coolant window |
+| Liquid Cooling | 4 | tubes running up both sides, glowing | gaming-PC coolant loop, cyan neon (a `PointLight`) |
+
+  Every mount stays inside the rack's own tiles. The gap around a rack is about 3.5 studs at the sides and 4.5 front and back, so a cooler never touches a neighbouring rack.
+* **The plot's front edge** no longer holds coolers. Generators stay on the back wall.
+
+## Numbers (tune after playtests, as agreed for v0.4)
+
+The heat of a full rack of matching servers is 4 at tier 1, 24 at tier 2, 160 at tier 3, 1,040 at tier 4 and 7,200 at tier 5.
+
+| Cooler | Cost | Cooling | Was |
+| --- | --- | --- | --- |
+| Box Fan | 15 | 5 | same |
+| Air Conditioner | 400 | 50 | same |
+| Immersion Tank | 6,000 | 200 | tier 4: 100,000 for 6,000 |
+| Liquid Cooling | 100,000 | 8,000 | tier 3: 6,000 for 500 |
+
+There is no tier 5 cooler yet, so Liquid Cooling covers both tier 4 and tier 5 racks.
+
+## Saves
+
+* **No save upgrade step.** Each rack's placement gains an optional `cooler` field (a Cooling item id). Old saves have none.
+* **Existing coolers return to the inventory.** Without the cooling wall slots, `Inventory.repair` removes the `c1..c12` placements (anything that isn't a tile or a generator slot), and the coolers stay counted in `items`. Repair also drops a `cooler` that isn't a Cooling item, or that would place more of one than the player owns.
+* **New players** start with the Box Fan in their inventory.
+
+## Models
+
+* **Built in Blender** with `tools/blender/voxel.py`, in a new `tools/blender/models/coolers.py`, exported to `assets/models/`.
+* **Style:** voxel size 0.25, flat colours with about 12 or fewer per model, as `docs/voxel-models.md` says. Ideas come from the gallery and from retro and futuristic tech.
+* **Placeholders until the meshes are in:** importing into Roblox creates permanent assets, so it waits for the owner's yes. Until then, `PlotService` draws each cooler from coloured parts at its mount point.
+* **After import:** templates go in `ServerStorage.CoolerModels`, named by item id, and are fitted to the mount box the same way server templates are fitted.
+
+## Approaches
+
+1. **Per-rack heat, coolers fitted through the rack panel. Chosen:** it's what the author asked for, and it reuses the server placement flow.
+2. **One shared heat total, with coolers mounted on racks for looks only.** Rejected by the author: a rack's cooling would mean nothing.
+3. **Coolers placed on tiles next to racks.** Rejected: it uses up tiles, and the brief asks for cooling attached to the rack.
+
+## Non-goals
+
+* A tier 5 cooler.
+* Choosing the mount side.
+* Animated fans or flowing liquid. A spinning fan could come later.
+
+## Left to the builder
+
+* Exact model shapes and palettes.
+* Placeholder part layout.
+* Wording of messages.
