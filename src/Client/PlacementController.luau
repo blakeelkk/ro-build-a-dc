@@ -103,6 +103,9 @@ local function ownPlot(): Model?
 	return nil
 end
 
+local rackProbe = Instance.new("Part") -- the space the rack would take, to test trees against; never parented
+rackProbe.Anchored = true
+
 local function fits(tiles: { string }?): boolean
 	local state = UIController.getState()
 	if not tiles or not state then
@@ -110,6 +113,22 @@ local function fits(tiles: { string }?): boolean
 	end
 	for _, tile in tiles do
 		if not state.clearedTiles[tile] or state.takenTiles[tile] then
+			return false
+		end
+	end
+	-- A neighbouring tile's tree reaching into the space the rack would take blocks it too, as the server checks
+	local plot = ownPlot()
+	local forest = plot and plot:FindFirstChild("Forest")
+	local floor = plot and plot:FindFirstChild("Floor")
+	local centre, size = Config.RackModel(rackId :: string, anchor :: string, facing)
+	if forest and floor and centre and size then
+		local params = OverlapParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { forest }
+		local origin = (floor :: BasePart).Position
+		rackProbe.Size = size - Vector3.one -- the same half-stud margin as the server
+		rackProbe.CFrame = CFrame.new(Vector3.new(origin.X, 0, origin.Z) + centre + Vector3.new(0, FLOOR_TOP, 0))
+		if #Workspace:GetPartsInPart(rackProbe, params) > 0 then -- real shapes, not bounding boxes
 			return false
 		end
 	end
