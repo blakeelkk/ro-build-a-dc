@@ -67,3 +67,23 @@ There is no tier 5 cooler yet, so Liquid Cooling covers both tier 4 and tier 5 r
 * Exact model shapes and palettes.
 * Placeholder part layout.
 * Wording of messages.
+
+## Revision: several coolers per rack, tier matching, Thermonuclear Cooling
+
+* **Approved in chat (2026-12-18):** "The next free spot." / "higher tier cooling is more efficient with higher tier racks. Eg. Spamming box fans has bad efficiency, but having two liquid coolings is highly efficient" / "Looks good - to fix the tier gap issue, lets add a new tier of cooling: Tier 5: Thermonuclear cooling."
+* **Several coolers per rack.** A rack stores a list of coolers (`coolers`). Fit adds the cooler to the next free spot of its kind; when none is left, it says "No room on this rack". The panel lists each fitted cooler with its own Take off.
+* **Fixed sizes, never stretched.** Each cooler has a fixed size in studs (`unit`) and its model is scaled evenly to it. Every cooler fits a 1×1 rack (5 wide, 3 deep).
+* **Spots.** Each face of a rack is a row that coolers fill in the order they were fitted: the top (rows of fans across the rack), the two sides (+X then −X; air conditioners and liquid loops share them) and the back (tanks and Thermonuclear share it). The 1×1 "air conditioner on top" exception is gone. One shared function (`Config.CoolerLayout`) decides the spots for the server's checks and for drawing.
+* **Tier matching.** A cooler gives its full cooling on a rack of its own tier or lower, and half as much for each tier the rack is above it. A rack's cooling is the sum of its coolers.
+* **Numbers.** By the old principle, a matching cooler covers a full rack of matching servers with about a quarter to spare.
+
+| Cooler | Tier | Mount | Size (w × h × d) | Cost | Cooling | Was |
+| --- | --- | --- | --- | --- | --- | --- |
+| Box Fan | 1 | top | 2.5 × 0.9 × 2.5 | 15 | 5 | same |
+| Air Conditioner | 2 | side | 0.95 × 2.25 × 3 | 400 | 50 | same |
+| Immersion Tank | 3 | back | 4 × 4 × 3.5 | 6,000 | 200 | same |
+| Liquid Cooling | 4 | side | 0.55 × 4.1 × 3 | 100,000 | 1,300 | 8,000 (it covered tier 5 too) |
+| Thermonuclear Cooling | 5 | back | 5 × 5 × 3 | 1,500,000 | 9,000 | new |
+
+* **Thermonuclear Cooling** is a retro-future fusion reactor: dark steel casing, yellow and black hazard bands, a glowing violet plasma core (its own Neon mesh) and pipes to the rack.
+* **Saves.** Repair turns an old `cooler` into a one-item `coolers` list, drops ids that aren't coolers or that the player doesn't own, and returns to the inventory any cooler that no longer has a spot.
