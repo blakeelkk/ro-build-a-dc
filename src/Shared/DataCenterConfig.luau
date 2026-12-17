@@ -135,7 +135,7 @@ Config.Items = {
 	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, mount = "side", unit = Vector3.new(3, 2.25, 0.95), color = Color3.fromRGB(220, 205, 170) },
 	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, mount = "back", unit = Vector3.new(4, 4, 3.5), color = Color3.fromRGB(40, 60, 80) },
 	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 4000, mount = "side", unit = Vector3.new(5.8, 8, 1.1), color = Color3.fromRGB(0, 230, 255) },
-	{ id = "cool_thermo", category = "Cooling", name = "Thermonuclear Cooling", cost = 1500000, tier = 5, coolingOutput = 9000, mount = "back", unit = Vector3.new(5, 5, 3), color = Color3.fromRGB(190, 90, 255) },
+	{ id = "cool_thermo", category = "Cooling", name = "Thermonuclear Cooling", cost = 1500000, tier = 5, coolingOutput = 16000, mount = "back", unit = Vector3.new(5, 5, 3), color = Color3.fromRGB(190, 90, 255) },
 
 	-- Tools (v0.3): buying one sets data.tool; never sold
 	{ id = "axe_hand", category = "Tool", name = "Hand Axe", cost = 0, damage = 1, cooldown = 0.4, color = Color3.fromRGB(140, 100, 60) },

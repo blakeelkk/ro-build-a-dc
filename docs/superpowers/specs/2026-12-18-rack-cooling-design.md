@@ -83,7 +83,7 @@ There is no tier 5 cooler yet, so Liquid Cooling covers both tier 4 and tier 5 r
 | Air Conditioner | 2 | side | 0.95 × 2.25 × 3 | 400 | 50 | same |
 | Immersion Tank | 3 | back | 4 × 4 × 3.5 | 6,000 | 200 | same |
 | Liquid Cooling | 4 | side | 1.1 × 8 × 5.8 (the largest; too long for a 1 × 1 side) | 100,000 | 4,000 | 8,000 (owner: 4,000, so a Quantum Rack can run on four loops before Thermonuclear) |
-| Thermonuclear Cooling | 5 | back | 5 × 5 × 3 | 1,500,000 | 9,000 | new |
+| Thermonuclear Cooling | 5 | back | 5 × 5 × 3 | 1,500,000 | 16,000 | new (owner: 16,000, so it beats four liquid loops) |
 
 * **Thermonuclear Cooling** is a retro-future fusion reactor: dark steel casing, yellow and black hazard bands, a glowing violet plasma core (its own Neon mesh) and pipes to the rack.
 * **Saves.** Repair turns an old `cooler` into a one-item `coolers` list, drops ids that aren't coolers or that the player doesn't own, and returns to the inventory any cooler that no longer has a spot.
