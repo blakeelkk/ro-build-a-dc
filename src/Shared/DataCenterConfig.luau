@@ -57,8 +57,7 @@ Config.MaxPerSupportCategory = 12 -- generators, and cooling units
 Config.PowerAndHeat = true -- the power limit and the overheat slowdown, on from v0.2 (review C11)
 Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true }
 
------ Forest (v0.3): each plot is a 7 x 7 grid of tiles keyed "x,y"; racks stand on cleared tiles -----
-Config.StartingTiles = { "4,4" } -- the middle tile: room for one small rack
+----- Forest (v0.3): each plot is a GridSize x GridSize grid of tiles keyed "x,y"; racks stand on cleared tiles -----
 Config.StartingTool = "axe_hand"
 -- Trees per tile by ring (tiles out from the clearing): count, hits per tree, wood per tree.
 -- Ring 1 alternates 1 and 2 trees per tile; ring 3 also covers anything further out.
@@ -72,21 +71,23 @@ Config.ChopRange = 10 -- studs from the character to a tree
 Config.StandRange = 12 -- studs from the character to their wood stand
 Config.RackRange = 12 -- studs from the character to the centre of a rack model
 
------ Plots: 6 plots in a 3 x 2 layout, each 7 x 7 tiles of 12 studs -----
-Config.MaxPlots = 6
+----- Plots: 8 plots (one per player) in a 4 x 2 layout, each 11 x 11 tiles of 12 studs, all forest -----
+Config.MaxPlots = 8
 Config.TileSize = 12
-Config.GridSize = 7
-Config.PlotSize = Config.TileSize * Config.GridSize -- 84 studs
-Config.PlotSpacing = 100 -- centre to centre; leaves a 16-stud path between plots
+Config.GridSize = 11 -- odd, so there's a middle tile
+Config.PlotSize = Config.TileSize * Config.GridSize -- 132 studs
+Config.PlotSpacing = Config.PlotSize + 16 -- centre to centre; leaves a 16-stud path between plots
 Config.PlotOrigins = {} :: { Vector3 } -- plot centres, at ground level
 for row = 0, 1 do
-	for column = 0, 2 do
+	for column = 0, 3 do
 		table.insert(
 			Config.PlotOrigins,
-			Vector3.new((column - 1) * Config.PlotSpacing, 0, (row - 0.5) * Config.PlotSpacing)
+			Vector3.new((column - 1.5) * Config.PlotSpacing, 0, (row - 0.5) * Config.PlotSpacing)
 		)
 	end
 end
+local middle = (Config.GridSize + 1) / 2
+Config.StartingTiles = { `{middle},{middle}` } -- the middle tile: room for one small rack
 
 ----- Items -----
 Config.Items = {

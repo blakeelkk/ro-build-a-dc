@@ -47,6 +47,6 @@ To change the layout, raise `Config.SaveVersion`, add an upgrade step to `src/Se
 ## Release checklist
 
 1. All self-checks pass, and the version's "done when" list in the design doc is done.
-2. Max players is 6.
+2. Max players is 8 (one per plot, `Config.MaxPlots`).
 3. Publish. When the save layout changed, use **Migrate to latest update** so old servers close.
 4. Tag `vX.Y.0` and add the line to `docs/CHANGELOG.md`.

@@ -3,11 +3,14 @@
 -- The server picks which tree a swing hits (the nearest standing tree on the player's own
 -- plot within Config.ChopRange), so a client can never name a tree, or one on another plot.
 -- Tree health lives only on the server and resets on rejoin; felled trees are saved as
--- cleared tiles once a tile's last tree falls.
+-- cleared tiles once a tile's last tree falls. Each tree is a random model from ServerStorage.TreeModels
+-- (built by tools/blender/models/trees.py), turned, sized and nudged at random per player.
 
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.DataCenterConfig)
 local Inventory = require(script.Parent.Parent.Inventory)
@@ -34,6 +37,26 @@ local TREE_SPOTS = {
 	{ Vector2.new(-3, -2), Vector2.new(3, 2) },
 	{ Vector2.new(-3, -3), Vector2.new(3, -1), Vector2.new(-1, 3) },
 }
+-- Tree models (ServerStorage.TreeModels, pivot at the trunk's foot) are sized like real trees next to a
+-- 5-stud player: a ring's base height, and the widest a canopy may spread by trees per tile. Canopies
+-- start well above rack height, so they may overhang cleared tiles.
+local RING_HEIGHT = { 30, 6 } -- studs at the centre, plus this much per ring out
+local CANOPY_REACH = { 34, 30, 28 }
+local SPOT_JITTER = 1.5 -- studs each tree may stray from its spot, so the rows don't show
+local HEIGHT_SPREAD = { 0.6, 1.4 } -- a tree's height, times its ring's height
+-- Fillers per uncleared tile, their heights (times the ring's height) and widest canopy: smaller trees
+-- that thicken the forest. They're chopped like the rest, for half the tile's hits and wood.
+local FILLERS = { 1, 2 }
+local FILLER_HEIGHT = { 0.35, 0.75 }
+local FILLER_REACH = 20
+local FILLER_SEED = 1000003 -- fillers' random seeds are offset from the main trees', so each pass has its own stream
+-- Spacing between trees: a trunk's foot, roots included, reaches about this times the tree's height from
+-- its centre, and two feet keep this many studs of floor between them, so trunks never pile into each
+-- other. Each tree tries this many spots near its own before giving up (a filler) or using its spot (a
+-- main tree, which is always planted).
+local FOOT_RADIUS = 0.08
+local TRUNK_GAP = 2
+local SPOT_TRIES = 8
 local FLOOR_TOP = 1 -- the plot floor's top, as in PlotService
 local WALL_MARGIN = 8 -- keeps trees off the generator and cooling rows along the plot's front and back
 -- From the plot centre: just outside the front edge, on the ground, so no rack footprint can cover it.
@@ -103,6 +126,7 @@ local function popTileCleared(position: Vector3, parent: Instance)
 	local anchor = makePart("ClearedPop", Vector3.one, CFrame.new(position + Vector3.new(0, 6, 0)), Color3.new(), parent)
 	anchor.Transparency = 1
 	anchor.CanCollide = false
+	anchor.CanQuery = false -- not a tree to the placement check
 	local billboard = Instance.new("BillboardGui")
 	billboard.Size = UDim2.fromOffset(260, 50)
 	billboard.AlwaysOnTop = true
@@ -229,6 +253,16 @@ local function giveAxe(player: Player, toolId: string)
 end
 
 -- Builds the stand and every tree on uncleared tiles. Safe to call again (after /resetplot).
+-- True when a trunk foot of this radius at `at` keeps TRUNK_GAP studs of floor from every foot already planted.
+function ForestService.hasRoom(feet: { { at: Vector3, radius: number } }, at: Vector3, radius: number): boolean
+	for _, foot in feet do
+		if (foot.at - at).Magnitude < foot.radius + radius + TRUNK_GAP then
+			return false
+		end
+	end
+	return true
+end
+
 function ForestService.build(player: Player, data: any)
 	local state = states[player]
 	local model, origin = PlotService.plotOf(player)
@@ -253,24 +287,148 @@ function ForestService.build(player: Player, data: any)
 		ForestService.sellWood(who, player, stand)
 	end)
 
+	-- A random model, turn, size and nudge for every tree, seeded by the player and the tile, so a tile's
+	-- trees are the same on every visit whatever else was cleared (rack placement checks against them).
+	-- Sorted so the same seed picks the same models on every server.
+	local templates = ServerStorage:FindFirstChild("TreeModels")
+	local kinds = if templates then templates:GetChildren() else {}
+	table.sort(kinds, function(a, b)
+		return a.Name < b.Name
+	end)
+	local random: Random
+	-- Plants a random tree model at base, about `height` tall and no wider than `reach`; returns its parts,
+	-- an invisible trunk first (it does the colliding and carries the chop effects; the mesh only shows).
+	local function plant(base: CFrame, height: number, reach: number): { BasePart }?
+		local template = kinds[random:NextInteger(1, math.max(#kinds, 1))]
+		if not template or not template:IsA("Model") then
+			return nil
+		end
+		local model = template:Clone()
+		local _, size = model:GetBoundingBox()
+		local spread = math.sqrt(size.X ^ 2 + size.Z ^ 2) -- its widest, at any turn
+		local scale = math.min(height / size.Y, reach / spread)
+		model:ScaleTo(scale)
+		model:PivotTo(base * CFrame.Angles(0, random:NextNumber(0, 2 * math.pi), 0))
+		model.Parent = state.folder
+		-- The mesh doesn't collide (players walk through leaves and branches, as in a real forest); this
+		-- trunk does, as tall and thick as the model's trunk.
+		local trunkHeight = size.Y * scale * 0.5
+		local trunkWidth = math.max(1.5, size.Y * scale * 0.055) -- the models' trunks are 1 voxel, about 1/18 of their height
+		local trunk = makePart("Trunk", Vector3.new(trunkWidth, trunkHeight, trunkWidth), base * CFrame.new(0, trunkHeight / 2, 0), TRUNK_COLOR, state.folder)
+		trunk.Transparency = 1
+		local parts: { BasePart } = { trunk }
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				table.insert(parts, part)
+			end
+		end
+		return parts
+	end
 	local half = Config.PlotSize / 2
-	for _, key in Config.TileKeys do
+	-- Trunk feet planted so far, so no two trees' trunks and roots run into each other.
+	local feet: { { at: Vector3, radius: number } } = {}
+	local function roomAt(base: CFrame, radius: number): boolean
+		return ForestService.hasRoom(feet, base.Position, radius)
+	end
+	local function tileInfo(key: string)
+		local tileCentre = (Config.TileOffset(key) :: Vector3) + Vector3.new(0, FLOOR_TOP, 0)
+		local ring = math.max(math.abs(tileCentre.X), math.abs(tileCentre.Z)) / Config.TileSize
+		local function at(dx: number, dz: number): CFrame
+			local z = math.clamp(tileCentre.Z + dz, -half + WALL_MARGIN, half - WALL_MARGIN)
+			return CFrame.new(origin + Vector3.new(tileCentre.X + dx, tileCentre.Y, z))
+		end
+		return ring, RING_HEIGHT[1] + ring * RING_HEIGHT[2], at -- taller further out, as before
+	end
+	-- First every tile's main trees, each at its spot or a jittered spot near it with room...
+	for index, key in Config.TileKeys do
 		if not data.clearedTiles[key] then
+			random = Random.new(player.UserId * 64 + index)
 			local count, hits, wood = Config.TreesFor(key)
-			local tileCentre = (Config.TileOffset(key) :: Vector3) + Vector3.new(0, FLOOR_TOP, 0)
-			local ring = math.max(math.abs(tileCentre.X), math.abs(tileCentre.Z)) / Config.TileSize
-			local height = 7 + ring * 2
+			local ring, ringHeight, at = tileInfo(key)
 			for _, spot in TREE_SPOTS[count] do
-				local z = math.clamp(tileCentre.Z + spot.Y, -half + WALL_MARGIN, half - WALL_MARGIN)
-				local base = CFrame.new(origin + Vector3.new(tileCentre.X + spot.X, tileCentre.Y, z))
-				local trunk = makePart("Trunk", Vector3.new(2, height, 2), base * CFrame.new(0, height / 2, 0), TRUNK_COLOR, state.folder)
-				local leaves = makePart("Leaves", Vector3.new(7, 7, 7), base * CFrame.new(0, height + 1.5, 0), LEAF_COLOR, state.folder)
-				leaves.Shape = Enum.PartType.Ball
-				leaves.CanCollide = false
-				table.insert(state.trees, { tile = key, parts = { trunk, leaves }, base = base, health = hits, wood = wood })
+				local height = ringHeight * random:NextNumber(HEIGHT_SPREAD[1], HEIGHT_SPREAD[2])
+				local radius = height * FOOT_RADIUS
+				local base = at(spot.X, spot.Y)
+				for _ = 1, SPOT_TRIES do
+					local try = at(spot.X + random:NextNumber(-SPOT_JITTER, SPOT_JITTER), spot.Y + random:NextNumber(-SPOT_JITTER, SPOT_JITTER))
+					if roomAt(try, radius) then
+						base = try
+						break
+					end
+				end
+				table.insert(feet, { at = base.Position, radius = radius })
+				local parts = plant(base, height, CANOPY_REACH[count])
+				if parts then
+					table.insert(state.trees, { tile = key, parts = parts, base = base, health = hits, wood = wood })
+				else
+					-- no models in this place: the plain trees
+					local plainHeight = 7 + ring * 2
+					local trunk = makePart("Trunk", Vector3.new(2, plainHeight, 2), base * CFrame.new(0, plainHeight / 2, 0), TRUNK_COLOR, state.folder)
+					local leaves = makePart("Leaves", Vector3.new(7, 7, 7), base * CFrame.new(0, plainHeight + 1.5, 0), LEAF_COLOR, state.folder)
+					leaves.Shape = Enum.PartType.Ball
+					leaves.CanCollide = false
+					table.insert(state.trees, { tile = key, parts = { trunk, leaves }, base = base, health = hits, wood = wood })
+				end
 			end
 		end
 	end
+	-- ...then the fillers, only where they have room; a filler with none isn't planted.
+	if #kinds > 0 then
+		for index, key in Config.TileKeys do
+			if not data.clearedTiles[key] then
+				random = Random.new(player.UserId * 64 + index + FILLER_SEED)
+				local _, hits, wood = Config.TreesFor(key)
+				local _, ringHeight, at = tileInfo(key)
+				for _ = 1, random:NextInteger(FILLERS[1], FILLERS[2]) do
+					local height = ringHeight * random:NextNumber(FILLER_HEIGHT[1], FILLER_HEIGHT[2])
+					local radius = height * FOOT_RADIUS
+					for _ = 1, SPOT_TRIES do
+						local base = at(random:NextNumber(-5, 5), random:NextNumber(-5, 5))
+						if roomAt(base, radius) then
+							table.insert(feet, { at = base.Position, radius = radius })
+							local parts = plant(base, height, FILLER_REACH)
+							table.insert(state.trees, { tile = key, parts = parts :: { BasePart }, base = base, health = math.max(1, math.ceil(hits / 2)), wood = math.max(1, math.floor(wood / 2)) })
+							break
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+-- The space a rack would take, as a part to test trees against; never parented.
+local rackProbe = Instance.new("Part")
+rackProbe.Anchored = true
+
+-- True if any standing tree on the player's plot reaches into the space a rack would take
+-- (Config.RackModel's box, less a half-stud margin), whichever tile the tree grows on: a low canopy or a
+-- trunk in the way. Tested against the trees' collision shapes, not their bounding boxes, so the air
+-- under a high canopy is free.
+function ForestService.treeInRack(player: Player, rackId: string, anchor: string, facing: number): boolean
+	local state = states[player]
+	local _, origin = PlotService.plotOf(player)
+	if not state or not origin then
+		return false
+	end
+	local standing = {}
+	for _, tree in state.trees do
+		if tree.health > 0 then
+			for _, part in tree.parts do
+				table.insert(standing, part)
+			end
+		end
+	end
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = standing
+	local centre, size = Config.RackModel(rackId, anchor, facing)
+	if not centre or not size then
+		return false
+	end
+	rackProbe.Size = size - Vector3.one
+	rackProbe.CFrame = CFrame.new(origin + centre + Vector3.new(0, FLOOR_TOP, 0))
+	return #Workspace:GetPartsInPart(rackProbe, params) > 0
 end
 
 -- Pays for all held wood if the player is at their own stand.
@@ -308,6 +466,7 @@ function ForestService.sellWood(who: Player, owner: Player, stand: BasePart)
 end
 
 function ForestService.start()
+	EconomyService.treeInRack = ForestService.treeInRack -- racks can't go where a standing tree is
 	-- A newer axe after a purchase replaces the one in hand.
 	EconomyService.onChanged(function(player: Player, data: any)
 		local state = states[player]

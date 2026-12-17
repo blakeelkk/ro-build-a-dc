@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.DataCenterConfig) -- checks its own items on load
 local DataService = require(script.Parent.Services.DataService)
+local ForestService = require(script.Parent.Services.ForestService)
 local Inventory = require(script.Parent.Inventory)
 local Log = require(script.Parent.Log)
 local Net = require(script.Parent.Net)
@@ -27,14 +28,19 @@ end
 -- The first two tiles: "1,1", then "2,1".
 local T1, T2 = Config.TileKeys[1], Config.TileKeys[2]
 
--- Cleared land for a fake save: the first count tiles.
+-- Cleared land for a fake save: the first count tiles of a 7-wide block from 1,1, row by row, whatever
+-- the grid's size (so land(8) is 1,1..7,1 and 1,2).
 local function land(count: number): { [string]: boolean }
 	local tiles = {}
-	for i = 1, count do
-		tiles[Config.TileKeys[i]] = true
+	for i = 0, count - 1 do
+		tiles[`{i % 7 + 1},{i // 7 + 1}`] = true
 	end
 	return tiles
 end
+local G = Config.GridSize
+local OFF_GRID = `{G + 1},1` -- just past the grid's edge
+local MIDDLE = Config.StartingTiles[1]
+local NEXT_TO_MIDDLE = `{(G + 1) / 2},{(G + 1) / 2 + 1}` -- ring 1
 
 function SelfChecks.run()
 	check("stats count only placed items, with the match bonus", function()
@@ -56,7 +62,7 @@ function SelfChecks.run()
 		assert(table.concat(Config.RackTiles("rack_standard", "4,4", 1) :: any, ";") == "4,4;5,4", "a quarter turn runs along x")
 		assert(table.concat(Config.RackTiles("rack_standard", "4,4", 3) :: any, ";") == "4,4;5,4", "so does three quarters")
 		assert(table.concat(Config.RackTiles("rack_quantum", "3,3", 1) :: any, ";") == "3,3;4,3;3,4;4,4", "2x2")
-		assert(Config.RackTiles("rack_quantum", "7,7", 0) == nil and Config.RackTiles("rack_dense", "7,1", 1) == nil, "off the grid")
+		assert(Config.RackTiles("rack_quantum", `{G},{G}`, 0) == nil and Config.RackTiles("rack_dense", `{G},1`, 1) == nil, "off the grid")
 		assert(Config.RackTiles("srv_basic", "4,4", 0) == nil and Config.RackTiles("rack_frame", "r1", 0) == nil, "bad ids")
 		assert(Config.ValidFacing(0) and Config.ValidFacing(3), "facings 0 to 3")
 		assert(not Config.ValidFacing(4) and not Config.ValidFacing(1.5) and not Config.ValidFacing("1") and not Config.ValidFacing(true), "nothing else")
@@ -114,7 +120,7 @@ function SelfChecks.run()
 		local data = {
 			items = { gen_diesel = 2, cool_fan = 0 },
 			placements = { p1 = "gen_diesel", c1 = "cool_fan", p5 = "not_an_item" },
-			clearedTiles = { ["4,4"] = true },
+			clearedTiles = { [MIDDLE] = true },
 			tool = "axe_hand",
 		}
 		local fixes = Inventory.repair(data)
@@ -165,7 +171,7 @@ function SelfChecks.run()
 
 		local rich = { cash = 1e6, items = {}, placements = {}, clearedTiles = land(8), tool = "axe_hand" }
 		assert(Inventory.clearTile(rich, "7,7") and not Inventory.clearTile(rich, "7,7"), "clear a tile once")
-		assert(not Inventory.clearTile(rich, "8,1") and not Inventory.clearTile(rich, "1,1; x"), "only tiles on the grid")
+		assert(not Inventory.clearTile(rich, OFF_GRID) and not Inventory.clearTile(rich, "1,1; x"), "only tiles on the grid")
 		assert(Inventory.buy(rich, "rack_frame") and Inventory.placeRack(rich, "rack_frame", "7,7", 0), "a cleared tile takes a rack")
 	end)
 
@@ -176,7 +182,7 @@ function SelfChecks.run()
 		assert(message == "None in inventory", "none to place")
 		_, message = Inventory.placeRack(data, "rack_frame", "4,4", 0)
 		assert(message == "Clear the trees first", "uncleared tile")
-		_, message = Inventory.placeRack(data, "rack_frame", "8,1", 0)
+		_, message = Inventory.placeRack(data, "rack_frame", OFF_GRID, 0)
 		assert(message == "Doesn't fit there", "off the grid")
 		assert(Inventory.placeRack(data, "rack_frame", "1,1", 0), "place on cleared land")
 		assert(Inventory.buy(data, "rack_standard"), "buy a 1x2")
@@ -275,7 +281,7 @@ function SelfChecks.run()
 
 	check("forest: tiles, trees, axes and wood", function()
 		assert(Config.TileXY("4,4") == 4 and Config.TileXY("0,1") == nil and Config.TileXY("r1") == nil, "tile keys")
-		local count, hits, wood = Config.TreesFor("4,5")
+		local count, hits, wood = Config.TreesFor(NEXT_TO_MIDDLE)
 		assert((count == 1 or count == 2) and hits == 3 and wood == 2, "ring 1 trees")
 		count, hits, wood = Config.TreesFor("1,1")
 		assert(count == 3 and hits == 8 and wood == 8, "ring 3 trees")
@@ -283,7 +289,7 @@ function SelfChecks.run()
 		local data = { cash = 0, items = {}, placements = {}, clearedTiles = {}, wood = 0, tool = "not_a_tool" }
 		Inventory.setupNewPlayer(data)
 		Inventory.repair(data)
-		assert(data.clearedTiles["4,4"] and #Inventory.rackAnchors(data) == 0, "a new player has cleared land and no rack placed")
+		assert(data.clearedTiles[MIDDLE] and #Inventory.rackAnchors(data) == 0, "a new player has cleared land and no rack placed")
 		assert(data.tool == Config.StartingTool, "unknown tool replaced")
 
 		local ok, message = Inventory.sellWood(data)
@@ -303,7 +309,7 @@ function SelfChecks.run()
 
 	check("forest: the first rack and server take about four ring-1 trees", function()
 		local cost = Config.ItemsById.rack_frame.cost + Config.ItemsById.srv_basic.cost
-		local _, _, wood = Config.TreesFor("4,5")
+		local _, _, wood = Config.TreesFor(NEXT_TO_MIDDLE)
 		assert(math.ceil(cost / (wood * Config.WoodValue)) <= 4, "first rack and server cost")
 	end)
 
@@ -335,6 +341,13 @@ function SelfChecks.run()
 		assert(not TutorialService.isNewPlayer(data), "has wood")
 		data.wood, data.items.rack_frame = 0, 1
 		assert(not TutorialService.isNewPlayer(data), "has a rack")
+	end)
+
+	check("forest: trunks keep their gap", function()
+		local feet = { { at = Vector3.zero, radius = 1 } } -- radii 1 + 1, plus the 2-stud gap: 4 studs apart
+		assert(ForestService.hasRoom({}, Vector3.zero, 5), "anywhere is free on an empty plot")
+		assert(not ForestService.hasRoom(feet, Vector3.new(3.9, 0, 0), 1), "too close")
+		assert(ForestService.hasRoom(feet, Vector3.new(0, 0, 4.1), 1), "just far enough")
 	end)
 
 	Log.info("SelfChecks", "all passed")

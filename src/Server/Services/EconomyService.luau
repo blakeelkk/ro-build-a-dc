@@ -15,6 +15,9 @@ local PlotService = require(script.Parent.PlotService)
 local TutorialService = require(script.Parent.TutorialService)
 
 local EconomyService = {}
+-- Set by ForestService (which requires this module): true if a standing tree reaches into the space a
+-- rack would take (rack id, anchor, facing).
+EconomyService.treeInRack = nil :: ((Player, string, string, number) -> boolean)?
 
 type State = {
 	data: any,
@@ -184,7 +187,19 @@ local function onShopRequest(player: Player, action: any, itemId: any, a: any, b
 		if not root or not PlotService.owns(player, root.Position) then
 			return refuse(action, "Stand on your own plot")
 		end
-		ok, message = Inventory.placeRack(data, itemId, a, b)
+		-- On cleared land, a neighbouring tile's tree may still hang low over it; uncleared land gets
+		-- Inventory's own "Clear the trees first".
+		local tiles = Config.RackTiles(itemId, a, b)
+		local cleared = tiles ~= nil
+		for _, tile in tiles or {} do
+			cleared = cleared and data.clearedTiles[tile] == true
+		end
+		local treeCheck = EconomyService.treeInRack
+		if cleared and treeCheck and treeCheck(player, itemId, a, b) then
+			ok, message = false, "A tree is in the way"
+		else
+			ok, message = Inventory.placeRack(data, itemId, a, b)
+		end
 	elseif (action == "place" and type(itemId) == "string" or action == "unplace" and itemId == nil) and type(a) == "string" and type(b) == "number" then
 		if not nearRack(player, a) then
 			return refuse(action, "Walk closer to the rack")
@@ -200,7 +215,7 @@ local function onShopRequest(player: Player, action: any, itemId: any, a: any, b
 	if not ok then
 		if message == "Not enough power" then
 			TutorialService.trigger(player, "power")
-		elseif action == "placeRack" and (message == "Clear the trees first" or message == "Something's already there") then
+		elseif action == "placeRack" and (message == "Clear the trees first" or message == "Something's already there" or message == "A tree is in the way") then
 			TutorialService.trigger(player, "expand")
 		end
 		return refuse(action, message)
