@@ -134,7 +134,7 @@ Config.Items = {
 	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, tier = 1, coolingOutput = 5, mount = "top", unit = Vector3.new(2.5, 0.9, 2.5), color = Color3.fromRGB(200, 220, 235) },
 	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, mount = "side", unit = Vector3.new(3, 2.25, 0.95), color = Color3.fromRGB(220, 205, 170) },
 	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, mount = "back", unit = Vector3.new(4, 4, 3.5), color = Color3.fromRGB(40, 60, 80) },
-	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 1300, mount = "side", unit = Vector3.new(5.8, 8, 1.1), color = Color3.fromRGB(0, 230, 255) },
+	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 4000, mount = "side", unit = Vector3.new(5.8, 8, 1.1), color = Color3.fromRGB(0, 230, 255) },
 	{ id = "cool_thermo", category = "Cooling", name = "Thermonuclear Cooling", cost = 1500000, tier = 5, coolingOutput = 9000, mount = "back", unit = Vector3.new(5, 5, 3), color = Color3.fromRGB(190, 90, 255) },
 
 	-- Tools (v0.3): buying one sets data.tool; never sold

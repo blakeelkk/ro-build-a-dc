@@ -63,10 +63,10 @@ function SelfChecks.run()
 	check("cooling: tier matching and spots on a rack", function()
 		-- full output on its own tier or lower, half per tier the rack is above the cooler
 		assert(Config.CoolerOutput("cool_fan", "rack_frame") == 5 and near(Config.CoolerOutput("cool_fan", "rack_quantum"), 5 / 16), "fan")
-		assert(Config.CoolerOutput("cool_liquid", "rack_dense") == 1300 and Config.CoolerOutput("cool_liquid", "rack_quantum") == 650, "liquid")
+		assert(Config.CoolerOutput("cool_liquid", "rack_dense") == 4000 and Config.CoolerOutput("cool_liquid", "rack_quantum") == 2000, "liquid")
 		assert(Config.CoolerOutput("cool_thermo", "rack_quantum") == 9000 and Config.CoolerOutput("cool_thermo", "rack_frame") == 9000, "thermonuclear")
 		local two = Config.ComputeStats({ [T1] = { rack = "rack_quantum", servers = {}, coolers = { "cool_liquid", "cool_liquid" } } })
-		assert(two.racks[T1].cooling == 1300, `two loops on a quantum rack: {two.racks[T1].cooling}`)
+		assert(two.racks[T1].cooling == 4000, `two loops on a quantum rack: {two.racks[T1].cooling}`)
 		-- a 1 x 1 rack: two fans on top, one side cooler on each side, one tank behind
 		assert(Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan" }) and not Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan", "cool_fan" }), "two fans fit on top")
 		local sides = Config.CoolerLayout("rack_frame", { "cool_ac", "cool_ac" }) :: any
