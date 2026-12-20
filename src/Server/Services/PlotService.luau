@@ -29,7 +29,7 @@ local ITEM_SIZE = Vector3.new(4, 4, 4)
 -- Just outside the plot's front edge, past the wood stand, so no rack footprint can cover it.
 local SPAWN_OFFSET = Vector3.new(0, FLOOR_TOP + 3, HALF + 9)
 local EMPTY_SPACE_COLOR = Color3.fromRGB(30, 30, 35)
-local OVERHEAT_COLOR = Color3.fromRGB(255, 40, 40) -- server panels while efficiency is below 1 (v0.2)
+local OVERHEAT_COLOR = Color3.fromRGB(255, 40, 40) -- server panels while their rack runs below full efficiency (too hot for its cooler)
 
 local function makePart(name: string, size: Vector3, cframe: CFrame, color: Color3, parent: Instance): Part
 	local part = Instance.new("Part")
@@ -42,15 +42,14 @@ local function makePart(name: string, size: Vector3, cframe: CFrame, color: Colo
 	return part
 end
 
--- A wall slot's position relative to the plot centre: generators on the back wall, cooling on the front.
+-- A wall slot's position relative to the plot centre: generators along the back wall.
 local function wallSlotOffset(slot: string): Vector3?
-	local prefix, number = string.match(slot, "^([pc])(%d+)$")
-	if not prefix then
+	local number = string.match(slot, "^p(%d+)$")
+	if not number then
 		return nil
 	end
 	local x = -HALF + WALL_INSET + ((tonumber(number) :: number) - 1) * SLOT_GAP
-	local z = if prefix == "p" then -HALF + WALL_INSET else HALF - WALL_INSET
-	return Vector3.new(x, FLOOR_TOP + ITEM_SIZE.Y / 2, z)
+	return Vector3.new(x, FLOOR_TOP + ITEM_SIZE.Y / 2, -HALF + WALL_INSET)
 end
 
 -- True if the position is over the player's own plot (v0.4: refusals on a neighbour's plot are logged as such).
@@ -63,13 +62,13 @@ function PlotService.owns(player: Player, position: Vector3): boolean
 	return math.abs(offset.X) <= HALF and math.abs(offset.Z) <= HALF
 end
 
--- The player's plot model and its centre at ground level, or nil before they have one.
-function PlotService.plotOf(player: Player): (Model?, Vector3?)
+-- The player's plot model and its frame (centre at ground level, local +Z its front), or nil before they have one.
+function PlotService.plotOf(player: Player): (Model?, CFrame?)
 	local state = plots[player]
 	if not state then
 		return nil, nil
 	end
-	return state.model, Config.PlotOrigins[state.index]
+	return state.model, Config.PlotFrames[state.index]
 end
 
 local pickUpListeners: { (owner: Player, anchorKey: string) -> () } = {}
@@ -209,10 +208,61 @@ local function buildPanels(model: Model, rack: any, contents: any, cframe: CFram
 	end
 end
 
+local GLOWING_COOLERS = { cool_liquid = true, cool_thermo = true } -- get a PointLight in their colour
+
+-- One cooler in its spot: the template scaled evenly (never stretched) to fit the spot, resting on its
+-- bottom, or a placeholder part in the cooler's colour.
+local function buildCoolerUnit(spot: any, at: CFrame, holder: Model, name: string)
+	local cooler = Config.ItemsById[spot.id]
+	local templates = ServerStorage:FindFirstChild("CoolerModels")
+	local template = templates and templates:FindFirstChild(spot.id)
+	local unit: Instance
+	if template and template:IsA("Model") then
+		local copy = template:Clone()
+		local _, extent = copy:GetBoundingBox()
+		local scale = math.min(spot.size.X / extent.X, spot.size.Y / extent.Y, spot.size.Z / extent.Z)
+		copy:ScaleTo(copy:GetScale() * scale)
+		copy:PivotTo(at * CFrame.new(0, (extent.Y * scale - spot.size.Y) / 2, 0))
+		copy.Name = name
+		copy.Parent = holder
+		unit = copy
+	else
+		local part = makePart(name, spot.size, at, cooler.color, holder)
+		part.CanCollide = false
+		if GLOWING_COOLERS[spot.id] then
+			part.Material = Enum.Material.Neon
+		end
+		unit = part
+	end
+	if GLOWING_COOLERS[spot.id] then -- the coolant's or the plasma's glow
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = cooler.color, 8, 1.5
+		light.Parent = if unit:IsA("BasePart") then unit else unit:FindFirstChildWhichIsA("BasePart", true)
+	end
+end
+
+-- The rack's coolers in their spots (Config.CoolerLayout), from the templates in ServerStorage.CoolerModels:
+-- named by item id, centred, with the outer face +X for side coolers and +Z for back ones. Side coolers on
+-- -X are turned half round.
+local function buildCooler(model: Model, contents: any, cframe: CFrame)
+	local spots = Config.CoolerLayout(contents.rack, Config.RackCoolers(contents))
+	if not spots or #spots == 0 then
+		return
+	end
+	local frame = cframe * CFrame.Angles(0, math.pi + (contents.facing or 0) * math.pi / 2, 0)
+	local holder = Instance.new("Model")
+	holder.Name = "Cooler"
+	for i, spot in spots do
+		local at = frame * CFrame.new(spot.offset) * (if spot.face == "-X" then CFrame.Angles(0, math.pi, 0) else CFrame.identity)
+		buildCoolerUnit(spot, at, holder, `Unit{i}`)
+	end
+	holder.Parent = model
+end
+
 -- A rack Model named after its anchor: a body sized by footprint, dressed with its mesh template when
 -- ServerStorage.RackModels has one, else with placeholder panels. "Open rack" is handled by the
 -- client; "Pick up" by the server, for the owner only.
-local function buildRack(owner: Player, anchor: string, contents: any, origin: Vector3, parent: Instance, overheated: boolean)
+local function buildRack(owner: Player, anchor: string, contents: any, frame: CFrame, parent: Instance, overheated: boolean)
 	local rack = Config.ItemsById[contents.rack]
 	local centre, size = Config.RackModel(contents.rack, anchor, contents.facing)
 	if not rack or not centre or not size then
@@ -222,7 +272,7 @@ local function buildRack(owner: Player, anchor: string, contents: any, origin: V
 	model.Name = anchor
 	model:SetAttribute("Anchor", anchor)
 	model:SetAttribute("RackId", contents.rack)
-	local cframe = CFrame.new(origin + centre + Vector3.new(0, FLOOR_TOP, 0))
+	local cframe = frame * CFrame.new(centre + Vector3.new(0, FLOOR_TOP, 0))
 	local body = makePart("Body", size, cframe, rack.color, model)
 	model.PrimaryPart = body
 
@@ -234,6 +284,7 @@ local function buildRack(owner: Player, anchor: string, contents: any, origin: V
 	else
 		buildPanels(model, rack, contents, cframe, size, overheated)
 	end
+	buildCooler(model, contents, cframe)
 
 	makePrompt("Open rack", rack.name, Enum.KeyCode.E, 0, body).Name = "OpenPrompt"
 	local pickUp = makePrompt("Pick up", rack.name, Enum.KeyCode.F, 1, body)
@@ -255,7 +306,7 @@ local function moveToPlot(player: Player, character: Model)
 	if not state or not character:WaitForChild("HumanoidRootPart", 5) then
 		return
 	end
-	character:PivotTo(CFrame.new(Config.PlotOrigins[state.index] + SPAWN_OFFSET))
+	character:PivotTo(Config.PlotFrames[state.index] * CFrame.new(SPAWN_OFFSET))
 end
 
 -- Builds the plots and the ground around them. Call once, before any player joins.
@@ -270,29 +321,21 @@ function PlotService.init()
 		rackModels:Clone().Parent = ReplicatedStorage
 	end
 
-	-- Ground under and between the plots, unless the place already has a baseplate.
-	if not Workspace:FindFirstChild("Baseplate") then
-		local low, high = Config.PlotOrigins[1], Config.PlotOrigins[1]
-		for _, origin in Config.PlotOrigins do
-			low, high = low:Min(origin), high:Max(origin)
-		end
-		local margin = Config.PlotSize + 40
-		local size = Vector3.new(high.X - low.X + margin, 1, high.Z - low.Z + margin)
-		local centre = (low + high) / 2
-		makePart("Ground", size, CFrame.new(centre.X, -0.5, centre.Z), Color3.fromRGB(70, 110, 55), plotFolder)
-	end
-
-	for index, origin in Config.PlotOrigins do
+	-- The ground is MapService's terrain, built before this.
+	for index, frame in Config.PlotFrames do
 		local model = Instance.new("Model")
 		model.Name = `Plot{index}`
 		model:SetAttribute("OwnerUserId", 0)
-		makePart(
+		local floor = makePart(
 			"Floor",
 			Vector3.new(Config.PlotSize, FLOOR_TOP, Config.PlotSize),
-			CFrame.new(origin + Vector3.new(0, FLOOR_TOP / 2, 0)),
+			frame * CFrame.new(0, FLOOR_TOP / 2, 0),
 			Color3.fromRGB(95, 145, 75),
 			model
 		)
+		-- Hidden, flush with the terrain's grass, so the trees grow out of the ground; still solid, still
+		-- what the placement preview aims at.
+		floor.Transparency, floor.CastShadow = 1, false
 		local items = Instance.new("Folder")
 		items.Name = "Items"
 		items.Parent = model
@@ -323,17 +366,17 @@ function PlotService.build(player: Player, data: any)
 		return
 	end
 	state.items:ClearAllChildren()
-	local origin = Config.PlotOrigins[state.index]
-	local overheated = Config.PowerAndHeat and Config.ComputeStats(data.placements).efficiency < 1
+	local frame = Config.PlotFrames[state.index]
+	local stats = Config.ComputeStats(data.placements)
 	for slot, contents in data.placements do
 		if type(contents) == "string" then
 			local item = Config.ItemsById[contents]
 			local offset = wallSlotOffset(slot)
 			if item and offset then
-				makePart(slot, ITEM_SIZE, CFrame.new(origin + offset), item.color, state.items)
+				makePart(slot, ITEM_SIZE, frame * CFrame.new(offset), item.color, state.items)
 			end
 		elseif Config.TileXY(slot) then
-			buildRack(player, slot, contents, origin, state.items, overheated)
+			buildRack(player, slot, contents, frame, state.items, Config.PowerAndHeat and stats.racks[slot].efficiency < 1)
 		end
 	end
 end

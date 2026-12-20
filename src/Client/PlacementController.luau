@@ -93,6 +93,12 @@ local function buildArrow(): Model
 	return model
 end
 
+-- The plot's frame at ground level (local +Z is its front), from its floor; south-bank plots are turned half round.
+local function frameOf(floor: Instance): CFrame
+	local part = floor :: BasePart
+	return part.CFrame - Vector3.new(0, part.Position.Y, 0)
+end
+
 local function ownPlot(): Model?
 	local plots = Workspace:FindFirstChild("Plots")
 	for _, plot in (if plots then plots:GetChildren() else {}) do
@@ -125,9 +131,8 @@ local function fits(tiles: { string }?): boolean
 		local params = OverlapParams.new()
 		params.FilterType = Enum.RaycastFilterType.Include
 		params.FilterDescendantsInstances = { forest }
-		local origin = (floor :: BasePart).Position
 		rackProbe.Size = size - Vector3.one -- the same half-stud margin as the server
-		rackProbe.CFrame = CFrame.new(Vector3.new(origin.X, 0, origin.Z) + centre + Vector3.new(0, FLOOR_TOP, 0))
+		rackProbe.CFrame = frameOf(floor) * CFrame.new(centre + Vector3.new(0, FLOOR_TOP, 0))
 		if #Workspace:GetPartsInPart(rackProbe, params) > 0 then -- real shapes, not bounding boxes
 			return false
 		end
@@ -172,22 +177,22 @@ local function aimAt(viewportPoint: Vector2)
 	params.FilterDescendantsInstances = { floor }
 	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 500, params)
 	if hit then
-		local origin = (floor :: BasePart).Position
-		local u = (hit.Position.X - origin.X + HALF) / Config.TileSize
-		local v = (hit.Position.Z - origin.Z + HALF) / Config.TileSize
+		local point = frameOf(floor):PointToObjectSpace(hit.Position)
+		local u = (point.X + HALF) / Config.TileSize
+		local v = (point.Z + HALF) / Config.TileSize
 		local x, y, middle = footprintAt(rackId, u, v, facing)
 		anchor, centreTile = `{x},{y}`, middle
 	end
 	local _, size = Config.RackModel(rackId, "1,1", facing) -- the size for this facing; "1,1" always fits
 	local model = preview :: Model
 	if centreTile and size then
-		local origin = (floor :: BasePart).Position
+		local frame = frameOf(floor)
 		local gridMiddle = (Config.GridSize + 1) / 2
 		local centre = Vector3.new((centreTile.X - gridMiddle) * Config.TileSize, size.Y / 2, (centreTile.Y - gridMiddle) * Config.TileSize)
-		local at = Vector3.new(origin.X, 0, origin.Z) + centre + Vector3.new(0, FLOOR_TOP, 0)
-		-- the same turn PlotService gives the rack: its mesh's front is -Z, facing 0 points it +Z
+		local at = frame:PointToWorldSpace(centre + Vector3.new(0, FLOOR_TOP, 0))
+		-- the same turn PlotService gives the rack: its mesh's front is -Z, facing 0 points it +Z (in the plot's frame)
 		local angle = facing * math.pi / 2
-		model:PivotTo(CFrame.new(at) * CFrame.Angles(0, math.pi + angle, 0))
+		model:PivotTo(CFrame.new(at) * frame.Rotation * CFrame.Angles(0, math.pi + angle, 0))
 		model:PivotTo(model:GetPivot() + (at - model:GetBoundingBox().Position))
 		local color = if fits(Config.RackTiles(rackId, anchor :: string, facing)) then GREEN else RED
 		for _, part in model:GetDescendants() do
@@ -200,7 +205,7 @@ local function aimAt(viewportPoint: Vector2)
 		end
 		model.Parent = Workspace.CurrentCamera
 		-- the arrow starts just past the rack's front edge, flat on the floor, pointing away from it
-		local front = Vector3.new(math.sin(angle), 0, math.cos(angle))
+		local front = frame:VectorToWorldSpace(Vector3.new(math.sin(angle), 0, math.cos(angle)))
 		local reach = (if facing % 2 == 0 then size.Z else size.X) / 2 + 0.5
 		local start = Vector3.new(at.X, FLOOR_TOP + 0.2, at.Z) + front * reach
 		arrow:PivotTo(CFrame.lookAt(start, start + front))

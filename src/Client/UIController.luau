@@ -179,7 +179,7 @@ local function renderShop()
 				then `Tier {item.tier} · {money(item.income or 0)}/s · power {item.powerDraw} · heat {item.heat}`
 				elseif item.category == "Power"
 				then `+{item.powerOutput} power`
-				else `+{item.coolingOutput} cooling`
+				else `Tier {item.tier} · +{item.coolingOutput} cooling · full on tier {item.tier} racks and below`
 			local owned = state.items[item.id] or 0
 			local buttons = row(shopList, item.name, `{detail} · owned {owned}`, order)
 			button(`Buy {money(item.cost)}`, GREEN, UDim2.new(0.6, -3, 1, 0), buttons, function()
@@ -244,6 +244,49 @@ local function rackOf(anchor: string?): any
 	return nil
 end
 
+-- What a cooler gives on this rack, marked when the rack's tier is above the cooler's.
+local function coolingHere(item: any, rack: any): string
+	local here = Config.CoolerOutput(item.id, rack.id)
+	return if here < item.coolingOutput then `+{math.floor(here * 10 + 0.5) / 10} cooling here (rack is above its tier)` else `+{here} cooling`
+end
+
+-- The rack panel's Cooling section: the rack's heat against its coolers, then each fitted cooler with
+-- Take off, then each cooler in the inventory with Fit (or why it won't fit).
+local function renderCooling(rack: any, nextOrder: () -> number)
+	local hot = rack.heat > rack.cooling
+	label(`Cooling · Heat {rack.heat} / Cooling {math.floor(rack.cooling * 10 + 0.5) / 10}`, UDim2.new(1, -8, 0, 28), rackList, if hot then RED else MUTED).LayoutOrder = nextOrder()
+	local fitted = rack.coolers or {}
+	for index, id in fitted do
+		local item = Config.ItemsById[id]
+		if item then
+			local buttons = row(rackList, item.name, coolingHere(item, rack), nextOrder())
+			button("Take off", SLATE, UDim2.new(0.6, 0, 1, 0), buttons, function()
+				request("removeCooler", nil, rack.anchor, index)
+			end)
+		end
+	end
+	local any = false
+	for _, item in Config.Items do
+		local spare = state.inventory[item.id]
+		if spare and item.category == "Cooling" then
+			any = true
+			local choice = row(rackList, `{item.name} ×{spare}`, coolingHere(item, rack), nextOrder())
+			local withIt = table.clone(fitted)
+			table.insert(withIt, item.id)
+			if Config.CoolerLayout(rack.id, withIt) then
+				button("Fit", GREEN, UDim2.new(0.6, 0, 1, 0), choice, function()
+					request("fitCooler", item.id, rack.anchor)
+				end)
+			else
+				label("No room", UDim2.new(0.6, 0, 1, 0), choice, MUTED)
+			end
+		end
+	end
+	if not any and #fitted == 0 then
+		label("No coolers in your inventory. Buy one in the Shop.", UDim2.new(1, -8, 0, 50), rackList, MUTED).LayoutOrder = nextOrder()
+	end
+end
+
 -- The rack panel, bay by bay: each server placed in the bay with a Take out button, then the bay's free
 -- slots with Place. Place lists the servers in the inventory; one goes into the first slot of the bay
 -- where it fits.
@@ -261,6 +304,7 @@ local function renderRack()
 		order += 1
 		return order
 	end
+	renderCooling(rack, nextOrder)
 	for bay = 1, Config.RackBays do
 		label(`Bay {bay}`, UDim2.new(1, -8, 0, 28), rackList, MUTED).LayoutOrder = nextOrder()
 		local first, used = (bay - 1) * tier + 1, 0
@@ -348,7 +392,7 @@ local function updateRackPanel()
 		rackPanel.Visible, openRack = false, nil
 		return
 	end
-	local signature = HttpService:JSONEncode({ rack.id, rack.servers, state.inventory })
+	local signature = HttpService:JSONEncode({ rack.id, rack.servers, rack.coolers, rack.heat, state.inventory })
 	if signature ~= rackSignature then
 		rackSignature = signature
 		renderRack()
@@ -439,7 +483,7 @@ local function onState(newState: any)
 		toast(state.message)
 	end
 	overheatBanner.Visible = state.efficiency < 1
-	overheatBanner.Text = `Overheating! Running at {math.floor(state.efficiency * 100)}%. Buy cooling.`
+	overheatBanner.Text = `Overheating! Running at {math.floor(state.efficiency * 100)}%. Fit better cooling to your hot racks.`
 	if state.offlineEarned then
 		showOfflinePopup(state.offlineEarned, state.offlineSeconds)
 	end

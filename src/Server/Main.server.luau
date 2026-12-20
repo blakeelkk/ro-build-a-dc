@@ -9,18 +9,22 @@ local RunService = game:GetService("RunService")
 local Log = require(script.Parent.Log)
 local Net = require(script.Parent.Net)
 local DataService = require(script.Parent.Services.DataService)
+local MapService = require(script.Parent.Services.MapService)
 local PlotService = require(script.Parent.Services.PlotService)
 local EconomyService = require(script.Parent.Services.EconomyService)
 local ForestService = require(script.Parent.Services.ForestService)
 local TutorialService = require(script.Parent.Services.TutorialService)
 local DebugService = require(script.Parent.Services.DebugService)
+local LightingService = require(script.Parent.Services.LightingService)
 
 Log.start()
 Net.setup()
 if RunService:IsStudio() then
 	require(script.Parent.SelfChecks).run()
 end
+MapService.build() -- terrain, river, bridges and paths; the plots sit on it
 PlotService.init()
+LightingService.apply()
 TutorialService.start()
 EconomyService.start()
 ForestService.start()
