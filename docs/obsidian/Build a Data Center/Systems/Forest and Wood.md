@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.3
-updated: 2026-12-18
+updated: 2026-12-21
 tags:
   - build-a-data-center
   - system
@@ -12,15 +12,15 @@ tags:
 
 ## Tiles and trees
 
-- The plot is an 11 × 11 grid of 12-stud tiles (132 studs a side). One rack per cleared tile ([[Plots and Slots]]).
-- New players start with only the middle tile (`6,6`) cleared.
+- The plot is a 15 × 15 grid of 12-stud tiles (180 studs a side). One rack per cleared tile ([[Plots and Slots]]).
+- New players start with only the middle tile (`8,8`) cleared.
 - Trees get tougher further out:
 
 | Ring | Trees per tile | Hits per tree | Wood per tree |
 | --- | --- | --- | --- |
 | 1 | 1–2 | 3 | 2 |
 | 2 | 2 | 5 | 4 |
-| 3+ | 3 | 8 | 8 |
+| 3+ (out to ring 7) | 3 | 8 | 8 |
 
 Plus **1–2 filler trees** per uncleared tile: smaller trees that thicken the forest. They're chopped like the rest, for half the tile's hits and wood.
 
@@ -29,8 +29,10 @@ Plus **1–2 filler trees** per uncleared tile: smaller trees that thicken the f
 - **Models:** ten voxel trees built in Blender ([[Voxel Models]]), in `ServerStorage.TreeModels`. Each is picked at random, turned at random and scaled to its height.
 - **Heights:** about 30 studs at the middle, 6 more per ring out, each tree ×0.6–1.4. Fillers are 0.35–0.75 of their ring's height. The outer rings feel like a real forest.
 - **Seeded:** each tile's trees come from `Random.new(UserId * 64 + tile index)`, so a player's forest looks the same every join (review item C17, fixed).
-- **Spacing:** every trunk keeps 2 studs of floor around its roots (`ForestService.hasRoom`, tested by a self-check). Main trees try a few spots near their own and keep their own spot if none is free; fillers with no room are skipped. A plot has about 270 trees.
+- **Spacing:** every trunk keeps 2 studs of floor around its roots (`ForestService.hasRoom`, tested by a self-check). Main trees try a few spots near their own and keep their own spot if none is free; fillers with no room are skipped. A full plot has about 650 trees.
 - **Walking:** players walk through leaves and branches; an invisible `Trunk` collider stops them at the trunk.
+- **Free plots** are forested too (`WildForest`, seeded by the plot), so the valley is woods end to end. That forest is scenery: nobody can chop it, and it's swapped for the owner's own when the plot is claimed ([[Plots and Slots]]).
+- **Hills and lake:** about 1,100 more trees cover the hills round the valley ([[Map and Terrain]]). They're scenery only.
 
 ## Chopping
 

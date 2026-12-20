@@ -1,7 +1,7 @@
 ---
 type: hub
 status: built, v0.4 not published
-updated: 2026-12-18
+updated: 2026-12-21
 tags:
   - build-a-data-center
 aliases:
@@ -10,10 +10,10 @@ aliases:
 
 # Build a Data Center
 
-A Roblox tycoon. You spawn in a forest plot, chop trees and sell the wood, buy racks and fill them with servers that earn money every second, then spend that money on generators and cooling so you can add more. Chopping also clears floor space for more racks.
+A Roblox tycoon. You spawn on a forest plot in a river valley, chop trees and sell the wood, buy racks and fill them with servers that earn money every second, then spend that money on generators and cooling so you can add more. Chopping also clears floor space for more racks.
 
 > [!info] Source of truth
-> The repo is the source of truth; this vault is a map of it, last updated 2026-12-18. If the two disagree, the repo wins. Paths are from the repo root.
+> The repo is the source of truth; this vault is a map of it, last updated 2026-12-21. If the two disagree, the repo wins. Paths are from the repo root.
 > - Design doc: `docs/designs/build-a-data-center-v0.4.md`
 > - Original game design doc: `docs/Build a Data Center Game Design Doc.pdf`
 > - Review: `consolidated_review_report.md`
@@ -46,7 +46,7 @@ graph LR
 | [[v0.3 Forest]] | Tiles, trees, chopping, axes, wood stand, $0 start | Private testers |
 | [[v0.4 Tutorial and Shared Zone]] | Tutorial, 8-player server, leaderboard | **Public** (built, not published yet) |
 
-v0.0–v0.4 are built and merged into `dev`, along with manual rack placement and voxel models for racks, servers and trees. v0.5–v1.0 (leaks, prestige, skill tree, polish) are out of scope for now.
+v0.0–v0.4 are built and merged into `dev`. So are manual rack placement, voxel models for racks, servers, coolers and trees, coolers fitted onto racks, a day and night cycle, and the river valley map. v0.5–v1.0 (leaks, prestige, skill tree, polish) are out of scope for now.
 
 ## Systems
 
@@ -55,6 +55,8 @@ v0.0–v0.4 are built and merged into `dev`, along with manual rack placement an
 - [[Economy]] and [[Offline Earnings]]
 - [[Forest and Wood]]
 - [[Plots and Slots]]
+- [[Map and Terrain]]: the river valley, bridges, speed paths, hills, waterfall and lake
+- [[Lighting and Sky]]
 - [[Tutorial]]
 - [[Remotes and Security]]
 - [[Logging and Self-checks]]
