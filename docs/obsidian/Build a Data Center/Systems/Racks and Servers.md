@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.1
-updated: 2026-12-18
+updated: 2026-12-21
 tags:
   - build-a-data-center
   - system
@@ -69,8 +69,30 @@ A server fits any rack of its tier or higher (see [[#Bays and slots]]). A server
 - Placement mode stays open while you have more of that rack, so you can place several in a row.
 - A placed rack can be picked up; it and its servers go back to the inventory.
 
+## Cooling on racks
+
+Coolers fit onto racks; they no longer sit along the plot's front wall. Design: `docs/superpowers/specs/2026-12-18-rack-cooling-design.md` (and its "Revision"). Plan: `docs/superpowers/plans/2026-12-18-multi-coolers.md`.
+
+- **Fitting:** buy a cooler in the Cooling tab and it goes to the inventory. Open a rack and fit it, or take it off again, in the panel's Cooling section. A rack takes **several coolers** while there's room (`Config.CoolerLayout`); otherwise you get "No room on this rack".
+- **Mounts:**
+  - Box Fan: on top.
+  - Air Conditioner and Liquid Cooling: on the sides.
+  - Immersion Tank and Thermonuclear Cooling: at the back.
+
+  Each cooler is drawn from its voxel template, scaled to its spot, and the glowing ones get a light.
+- **Heat is checked per rack:** a rack's servers' heat against its own coolers' output. A cooler gives half as much cooling for each tier the rack is above it (`Config.CoolerOutput`). An under-cooled rack runs at cooling ÷ heat, never below `Config.MinEfficiency`, and only its servers glow red. A rack with servers and no cooler runs at the minimum.
+- **Cooler tiers:**
+
+| Cooler | Tier | Cost | Cooling |
+| --- | --- | --- | --- |
+| Box Fan | 1 | $15 | 5 |
+| Air Conditioner | 2 | $400 | 50 |
+| Immersion Tank | 3 | $6,000 | 200 |
+| Liquid Cooling | 4 | $100,000 | 4,000 |
+| Thermonuclear Cooling | 5 | $1,500,000 | 16,000 |
+
 ## Models
 
-The racks and servers are voxel models from Blender ([[Voxel Models]]). A placed rack's prompts show as hints above the hotbar. Opening a rack shows each bay with its servers, then "N of M slots free" and a Place button.
+The racks, servers and coolers are voxel models from Blender ([[Voxel Models]]). A placed rack's prompts show as hints above the hotbar. Opening a rack shows each bay with its servers, then "N of M slots free" and a Place button.
 
 Related: [[Economy]], [[Plots and Slots]]

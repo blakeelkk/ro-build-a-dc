@@ -9,7 +9,7 @@ tags:
 
 # Repo and Tooling
 
-- **Repo:** GitHub `blakeelkk/ro-build-a-dc` · main branch `dev`. Work on a `feat/...` branch, merge into `dev` with `--no-ff`, delete the branch. Push only when asked.
+- **Repo:** GitHub `blakeelkk/ro-build-a-dc` · main branch `dev`. Work on a `feat/...` branch, merge into `dev` with `--no-ff`, delete the branch. Push only when asked. Some work has also come in through GitHub pull requests into `dev` (#12–#14), so **fetch and merge `origin/dev` before pushing**.
 - **Studio place:** "Build a Data Centre [DEV]" (Team Create, place 106851535833226).
 - **Sync:** Argon syncs `src/` into Studio ([[Decision - Repo is the source of truth]])
   - `src/Shared` → ReplicatedStorage

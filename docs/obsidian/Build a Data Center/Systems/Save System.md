@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.0
-updated: 2026-12-18
+updated: 2026-12-21
 tags:
   - build-a-data-center
   - system
@@ -51,6 +51,14 @@ Both `items` and `placements` are kept: [[Decision - Keep items and placements]]
 5. Repair: if `items` and `placements` disagree, counts win; extra placed servers are removed, missing ones are simply in the inventory.
 6. Pay [[Offline Earnings]].
 7. Build the plot.
+
+## Upgrade steps so far
+
+| To | Does |
+| --- | --- |
+| 2 | Plots grew from 11 × 11 to 15 × 15: every tile key in `clearedTiles` and `placements` moves two tiles in on each axis, so old bases stay centred ([[Decision - 15 x 15 plots and save version 2]]) |
+
+`Config.SaveVersion` is **2**. The next layout change is `to = 3`.
 
 ## After launch (v0.4+)
 
