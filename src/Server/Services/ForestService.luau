@@ -252,42 +252,10 @@ local function giveAxe(player: Player, toolId: string)
 	states[player].toolId = toolId
 end
 
--- Builds the stand and every tree on uncleared tiles. Safe to call again (after /resetplot).
--- True when a trunk foot of this radius at `at` keeps TRUNK_GAP studs of floor from every foot already planted.
-function ForestService.hasRoom(feet: { { at: Vector3, radius: number } }, at: Vector3, radius: number): boolean
-	for _, foot in feet do
-		if (foot.at - at).Magnitude < foot.radius + radius + TRUNK_GAP then
-			return false
-		end
-	end
-	return true
-end
-
-function ForestService.build(player: Player, data: any)
-	local state = states[player]
-	local model, origin = PlotService.plotOf(player)
-	if not state or not model or not origin then
-		return
-	end
-	state.folder:ClearAllChildren()
-	table.clear(state.trees)
-	state.cleared = clearedSignature(data)
-	state.folder.Parent = model
-
-	-- The wood stand, just outside the plot's front edge. Selling goes through its prompt.
-	local stand = makePart("WoodStand", Vector3.new(3, 3, 3), CFrame.new(origin + STAND_OFFSET), Color3.fromRGB(160, 110, 60), state.folder)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Sell wood"
-	prompt.ObjectText = "Wood stand"
-	prompt.HoldDuration = 0
-	prompt.RequiresLineOfSight = false
-	prompt.MaxActivationDistance = Config.StandRange
-	prompt.Parent = stand
-	prompt.Triggered:Connect(function(who: Player)
-		ForestService.sellWood(who, player, stand)
-	end)
-
-	-- A random model, turn, size and nudge for every tree, seeded by the player and the tile, so a tile's
+-- Plants every tree on the tiles not in `cleared`, in the plot's frame, into folder; returns them.
+local function plantForest(folder: Folder, origin: CFrame, seed: number, cleared: { [string]: boolean }): { Tree }
+	local trees: { Tree } = {}
+	-- A random model, turn, size and nudge for every tree, seeded by the plot's seed and the tile, so a tile's
 	-- trees are the same on every visit whatever else was cleared (rack placement checks against them).
 	-- Sorted so the same seed picks the same models on every server.
 	local templates = ServerStorage:FindFirstChild("TreeModels")
@@ -309,12 +277,12 @@ function ForestService.build(player: Player, data: any)
 		local scale = math.min(height / size.Y, reach / spread)
 		model:ScaleTo(scale)
 		model:PivotTo(base * CFrame.Angles(0, random:NextNumber(0, 2 * math.pi), 0))
-		model.Parent = state.folder
+		model.Parent = folder
 		-- The mesh doesn't collide (players walk through leaves and branches, as in a real forest); this
 		-- trunk does, as tall and thick as the model's trunk.
 		local trunkHeight = size.Y * scale * 0.5
 		local trunkWidth = math.max(1.5, size.Y * scale * 0.055) -- the models' trunks are 1 voxel, about 1/18 of their height
-		local trunk = makePart("Trunk", Vector3.new(trunkWidth, trunkHeight, trunkWidth), base * CFrame.new(0, trunkHeight / 2, 0), TRUNK_COLOR, state.folder)
+		local trunk = makePart("Trunk", Vector3.new(trunkWidth, trunkHeight, trunkWidth), base * CFrame.new(0, trunkHeight / 2, 0), TRUNK_COLOR, folder)
 		trunk.Transparency = 1
 		local parts: { BasePart } = { trunk }
 		for _, part in model:GetDescendants() do
@@ -335,14 +303,14 @@ function ForestService.build(player: Player, data: any)
 		local ring = math.max(math.abs(tileCentre.X), math.abs(tileCentre.Z)) / Config.TileSize
 		local function at(dx: number, dz: number): CFrame
 			local z = math.clamp(tileCentre.Z + dz, -half + WALL_MARGIN, half - WALL_MARGIN)
-			return CFrame.new(origin + Vector3.new(tileCentre.X + dx, tileCentre.Y, z))
+			return origin * CFrame.new(tileCentre.X + dx, tileCentre.Y, z)
 		end
 		return ring, RING_HEIGHT[1] + ring * RING_HEIGHT[2], at -- taller further out, as before
 	end
 	-- First every tile's main trees, each at its spot or a jittered spot near it with room...
 	for index, key in Config.TileKeys do
-		if not data.clearedTiles[key] then
-			random = Random.new(player.UserId * 64 + index)
+		if not cleared[key] then
+			random = Random.new(seed * 64 + index)
 			local count, hits, wood = Config.TreesFor(key)
 			local ring, ringHeight, at = tileInfo(key)
 			for _, spot in TREE_SPOTS[count] do
@@ -359,15 +327,15 @@ function ForestService.build(player: Player, data: any)
 				table.insert(feet, { at = base.Position, radius = radius })
 				local parts = plant(base, height, CANOPY_REACH[count])
 				if parts then
-					table.insert(state.trees, { tile = key, parts = parts, base = base, health = hits, wood = wood })
+					table.insert(trees, { tile = key, parts = parts, base = base, health = hits, wood = wood })
 				else
 					-- no models in this place: the plain trees
 					local plainHeight = 7 + ring * 2
-					local trunk = makePart("Trunk", Vector3.new(2, plainHeight, 2), base * CFrame.new(0, plainHeight / 2, 0), TRUNK_COLOR, state.folder)
-					local leaves = makePart("Leaves", Vector3.new(7, 7, 7), base * CFrame.new(0, plainHeight + 1.5, 0), LEAF_COLOR, state.folder)
+					local trunk = makePart("Trunk", Vector3.new(2, plainHeight, 2), base * CFrame.new(0, plainHeight / 2, 0), TRUNK_COLOR, folder)
+					local leaves = makePart("Leaves", Vector3.new(7, 7, 7), base * CFrame.new(0, plainHeight + 1.5, 0), LEAF_COLOR, folder)
 					leaves.Shape = Enum.PartType.Ball
 					leaves.CanCollide = false
-					table.insert(state.trees, { tile = key, parts = { trunk, leaves }, base = base, health = hits, wood = wood })
+					table.insert(trees, { tile = key, parts = { trunk, leaves }, base = base, health = hits, wood = wood })
 				end
 			end
 		end
@@ -375,8 +343,8 @@ function ForestService.build(player: Player, data: any)
 	-- ...then the fillers, only where they have room; a filler with none isn't planted.
 	if #kinds > 0 then
 		for index, key in Config.TileKeys do
-			if not data.clearedTiles[key] then
-				random = Random.new(player.UserId * 64 + index + FILLER_SEED)
+			if not cleared[key] then
+				random = Random.new(seed * 64 + index + FILLER_SEED)
 				local _, hits, wood = Config.TreesFor(key)
 				local _, ringHeight, at = tileInfo(key)
 				for _ = 1, random:NextInteger(FILLERS[1], FILLERS[2]) do
@@ -387,7 +355,7 @@ function ForestService.build(player: Player, data: any)
 						if roomAt(base, radius) then
 							table.insert(feet, { at = base.Position, radius = radius })
 							local parts = plant(base, height, FILLER_REACH)
-							table.insert(state.trees, { tile = key, parts = parts :: { BasePart }, base = base, health = math.max(1, math.ceil(hits / 2)), wood = math.max(1, math.floor(wood / 2)) })
+							table.insert(trees, { tile = key, parts = parts :: { BasePart }, base = base, health = math.max(1, math.ceil(hits / 2)), wood = math.max(1, math.floor(wood / 2)) })
 							break
 						end
 					end
@@ -395,6 +363,45 @@ function ForestService.build(player: Player, data: any)
 			end
 		end
 	end
+	return trees
+end
+
+-- True when a trunk foot of this radius at `at` keeps TRUNK_GAP studs of floor from every foot already planted.
+function ForestService.hasRoom(feet: { { at: Vector3, radius: number } }, at: Vector3, radius: number): boolean
+	for _, foot in feet do
+		if (foot.at - at).Magnitude < foot.radius + radius + TRUNK_GAP then
+			return false
+		end
+	end
+	return true
+end
+
+-- Builds the stand and every tree on uncleared tiles. Safe to call again (after /resetplot).
+function ForestService.build(player: Player, data: any)
+	local state = states[player]
+	local model, origin = PlotService.plotOf(player)
+	if not state or not model or not origin then
+		return
+	end
+	state.folder:ClearAllChildren()
+	table.clear(state.trees)
+	state.cleared = clearedSignature(data)
+	state.folder.Parent = model
+
+	-- The wood stand, just outside the plot's front edge. Selling goes through its prompt.
+	local stand = makePart("WoodStand", Vector3.new(3, 3, 3), origin * CFrame.new(STAND_OFFSET), Color3.fromRGB(160, 110, 60), state.folder)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Sell wood"
+	prompt.ObjectText = "Wood stand"
+	prompt.HoldDuration = 0
+	prompt.RequiresLineOfSight = false
+	prompt.MaxActivationDistance = Config.StandRange
+	prompt.Parent = stand
+	prompt.Triggered:Connect(function(who: Player)
+		ForestService.sellWood(who, player, stand)
+	end)
+
+	state.trees = plantForest(state.folder, origin, player.UserId, data.clearedTiles)
 end
 
 -- The space a rack would take, as a part to test trees against; never parented.
@@ -427,7 +434,7 @@ function ForestService.treeInRack(player: Player, rackId: string, anchor: string
 		return false
 	end
 	rackProbe.Size = size - Vector3.one
-	rackProbe.CFrame = CFrame.new(origin + centre + Vector3.new(0, FLOOR_TOP, 0))
+	rackProbe.CFrame = origin * CFrame.new(centre + Vector3.new(0, FLOOR_TOP, 0))
 	return #Workspace:GetPartsInPart(rackProbe, params) > 0
 end
 
@@ -465,7 +472,36 @@ function ForestService.sellWood(who: Player, owner: Player, stand: BasePart)
 	EconomyService.sync(who, message)
 end
 
+-- Unowned plots grow a full forest too, so the valley is woods end to end: scenery only (nobody can chop it),
+-- seeded by the plot, swapped for the owner's own forest when the plot is claimed and back when they leave.
+local wild: { [Model]: Folder } = {}
+
+local function growWild(plot: Model)
+	local index = tonumber(string.match(plot.Name, "^Plot(%d+)$"))
+	if not index or wild[plot] or plot:GetAttribute("OwnerUserId") ~= 0 then
+		return
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "WildForest"
+	plantForest(folder, Config.PlotFrames[index], index, {})
+	folder.Parent = plot
+	wild[plot] = folder
+end
+
+local function clearWild(plot: Model)
+	if wild[plot] then
+		wild[plot]:Destroy()
+		wild[plot] = nil
+	end
+end
+
 function ForestService.start()
+	for _, plot in Workspace:WaitForChild("Plots"):GetChildren() do
+		if plot:IsA("Model") then
+			growWild(plot)
+			task.wait() -- a plot a frame
+		end
+	end
 	EconomyService.treeInRack = ForestService.treeInRack -- racks can't go where a standing tree is
 	-- A newer axe after a purchase replaces the one in hand.
 	EconomyService.onChanged(function(player: Player, data: any)
@@ -486,6 +522,10 @@ function ForestService.join(player: Player, data: any)
 	local folder = Instance.new("Folder")
 	folder.Name = "Forest"
 	states[player] = { folder = folder, trees = {}, cleared = "", lastChop = 0 }
+	local plot = PlotService.plotOf(player)
+	if plot then
+		clearWild(plot)
+	end
 	ForestService.build(player, data)
 	states[player].connection = player.CharacterAdded:Connect(function()
 		giveAxe(player, data.tool)
@@ -499,6 +539,10 @@ function ForestService.leave(player: Player)
 	local state = states[player]
 	if state then
 		states[player] = nil
+		local plot = PlotService.plotOf(player) -- still theirs: Main releases the plot after this
+		if plot then
+			task.defer(growWild, plot)
+		end
 		if state.connection then
 			state.connection:Disconnect()
 		end
