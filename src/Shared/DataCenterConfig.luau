@@ -87,6 +87,16 @@ function Config.ClockTimeAt(serverTime: number): number
 	return (Config.DayStartClockTime + serverTime / (Config.DayCycleMinutes * 60) * 24) % 24
 end
 
+----- Settings -----
+-- Each setting in the save (data.settings) and the player attribute the client reads it from.
+Config.SettingAttributes = { animals = "AnimalVolume", ambience = "AmbienceVolume" }
+
+-- Night, from dusk to dawn: when the owls are out.
+Config.NightStart, Config.NightEnd = 19, 5.5
+function Config.IsNight(clockTime: number): boolean
+	return clockTime >= Config.NightStart or clockTime < Config.NightEnd
+end
+
 ----- Plots: 8 plots (one per player) in a 4 x 2 layout, each 15 x 15 tiles of 12 studs, all forest -----
 Config.MaxPlots = 8
 Config.TileSize = 12
@@ -106,8 +116,30 @@ for row = 0, 1 do
 		table.insert(Config.PlotFrames, CFrame.new(origin) * CFrame.Angles(0, row * math.pi, 0))
 	end
 end
--- Dirt paths along each bank (Enum.Material.Ground, used nowhere else) speed a player running along them.
+-- Speed lanes: the dirt paths along each bank (Enum.Material.Ground, used nowhere else) and the bridges speed a
+-- player running the lane's way, one way round a loop marked with arrows: the north path runs east (+X), the
+-- middle and hub bridges cross south (+Z), the south path runs west (-X), the west bridge crosses back north.
 Config.PathSpeedMultiplier = 2.5
+Config.Bridges = {
+	{ x = -Config.PlotSpacing, z = -1 },
+	{ x = Config.PlotSpacing, z = 1 },
+	{ x = 450, z = 1 }, -- lands on the hub
+}
+Config.BridgeHalfWidth, Config.BridgeHalfLength = 6, 50
+
+-- The lane's direction for a player at position standing on floor, or nil off the lanes.
+function Config.LaneDirection(position: Vector3, floor: Enum.Material): Vector3?
+	if floor == Enum.Material.Ground then
+		return Vector3.new(if position.Z < 0 then 1 else -1, 0, 0)
+	elseif floor == Enum.Material.WoodPlanks and math.abs(position.Z) <= Config.BridgeHalfLength then
+		for _, bridge in Config.Bridges do
+			if math.abs(position.X - bridge.x) <= Config.BridgeHalfWidth + 1 then
+				return Vector3.new(0, 0, bridge.z)
+			end
+		end
+	end
+	return nil
+end
 local middle = (Config.GridSize + 1) / 2
 Config.StartingTiles = { `{middle},{middle}` } -- the middle tile: room for one small rack
 

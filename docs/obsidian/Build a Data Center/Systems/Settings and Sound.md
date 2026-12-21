@@ -1,0 +1,43 @@
+---
+type: system
+status: built
+version: v0.4
+updated: 2026-12-21
+tags:
+  - build-a-data-center
+  - system
+---
+
+# Settings and Sound
+
+## The settings button
+
+A small round gear sits in the top bar, just right of Roblox's chat button. It opens a settings panel at the top left with two volume sliders: **Animal noises** and **Ambience**.
+
+- **Code:** `src/Client/SettingsController.luau`.
+- **Placement:** the gear's ScreenGui uses `ScreenInsets = TopbarSafeInsets`, so Roblox puts it in the top bar's free space after its own buttons, wherever those are. It's 44 px, the size of Roblox's own top bar buttons.
+- **Sliders:**
+  - Press or drag anywhere along the 28 px track.
+  - The volume changes at once while dragging.
+  - Letting go sends both volumes to the server with `SaveSettings` ([[Remotes and Security]]).
+- **Saving:** the server checks the values (real numbers, clamped to 0–1) and keeps them in the save as `settings` ([[Save System]]). On join they are copied to the player attributes `AnimalVolume` and `AmbienceVolume` for the client to read. A self-check covers the checks and the old-save default.
+- **Server code:** `src/Server/Services/SettingsService.luau`.
+
+## Sound groups
+
+`src/Client/AudioController.luau` makes two SoundGroups in SoundService, and the sliders set their volumes:
+
+- **Animals:** every animal's call ([[Map and Terrain#Wildlife]]).
+- **Ambience:** the forest bed below.
+
+## Forest ambience
+
+Two free Pro Sound Effects loops, in the style of a dense rainforest soundscape (birds near and far, insects, frogs). The owner's reference was a YouTube demo of the commercial "Amazon Jungle" sound library; its recordings aren't in the game.
+
+| When | Sound | ID | Volume |
+| --- | --- | --- | --- |
+| Day | Jungle Ambience 3: near and distant birds, squawks, insects | 9112800896 | 0.45 |
+| Night | Jungle Frogs 3: night frogs and insects | 9112808138 | 0.4 |
+
+- **Crossfade:** the two crossfade with the day cycle, over 1.5 game hours either side of dusk (19:00) and dawn (5:30), the same times the owls come and go (`Config.NightStart`, `Config.NightEnd`).
+- **Heard everywhere:** they play in SoundService, not in the world, so they sound the same everywhere on the map.

@@ -10,10 +10,12 @@ local Log = require(script.Parent.Log)
 local Net = require(script.Parent.Net)
 local DataService = require(script.Parent.Services.DataService)
 local MapService = require(script.Parent.Services.MapService)
+local WildlifeService = require(script.Parent.Services.WildlifeService)
 local PlotService = require(script.Parent.Services.PlotService)
 local EconomyService = require(script.Parent.Services.EconomyService)
 local ForestService = require(script.Parent.Services.ForestService)
 local TutorialService = require(script.Parent.Services.TutorialService)
+local SettingsService = require(script.Parent.Services.SettingsService)
 local DebugService = require(script.Parent.Services.DebugService)
 local LightingService = require(script.Parent.Services.LightingService)
 
@@ -23,9 +25,11 @@ if RunService:IsStudio() then
 	require(script.Parent.SelfChecks).run()
 end
 MapService.build() -- terrain, river, bridges and paths; the plots sit on it
+WildlifeService.populate() -- animals on the hills and in the trees (they wander on each client)
 PlotService.init()
 LightingService.apply()
 TutorialService.start()
+SettingsService.start()
 EconomyService.start()
 ForestService.start()
 DebugService.start() -- Studio only
@@ -44,12 +48,14 @@ local function onPlayerAdded(player: Player)
 	PlotService.join(player, data)
 	ForestService.join(player, data) -- trees, wood stand and axe (v0.3)
 	TutorialService.join(player, data) -- first step once the device has loaded (v0.4)
+	SettingsService.join(player, data) -- sound volumes, for the settings menu
 	Log.info("Main", "player joined", { user = player.UserId })
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(function(player)
 	TutorialService.leave(player)
+	SettingsService.leave(player)
 	ForestService.leave(player)
 	EconomyService.leave(player)
 	PlotService.release(player)

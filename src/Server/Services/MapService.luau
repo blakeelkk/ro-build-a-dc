@@ -35,7 +35,10 @@ local WALL_MARGIN = 30 -- invisible walls stand this far up the hills
 local WATER_LEVEL, BED = -4, -26
 local WATER_HALF, BANK = 20, 16 -- a wide, gentle bank: about 17 degrees down to the water
 local MEANDER = 6 -- studs either side of z = 0: with the banks, keeps 4 studs clear of the speed paths
-local BRIDGE_X = { -Config.PlotSpacing, Config.PlotSpacing, 450 } -- on plot boundaries; the last one lands on the hub
+local BRIDGE_X = {} -- on plot boundaries; the last one lands on the hub (Config.Bridges)
+for _, bridge in Config.Bridges do
+	table.insert(BRIDGE_X, bridge.x)
+end
 local BRIDGE_LENGTH, BRIDGE_WIDTH = 100, 12
 local ARCH = 9 -- the deck's rise at mid-river
 local PATH_Z = Config.PlotRowZ - Config.PlotSize / 2 - 18 -- along each bank, between plot fronts and the river
@@ -57,6 +60,7 @@ MapService.WaterLevel = WATER_LEVEL
 MapService.Ground = GROUND
 MapService.FallX = FALL_X
 MapService.PathZ, MapService.PathWidth, MapService.PathX = PATH_Z, PATH_WIDTH, PATH_X
+MapService.InnerMinX, MapService.InnerMaxX, MapService.InnerHalfZ = INNER_MIN_X, INNER_MAX_X, INNER_HALF_Z -- the valley floor
 MapService.FallHeight = FALL_HEIGHT
 
 local function smoothstep(t: number): number
@@ -189,6 +193,7 @@ end
 local function onPath(x: number, z: number): boolean
 	return x >= PATH_X[1] and x <= PATH_X[2] and math.abs(math.abs(z) - PATH_Z) <= PATH_WIDTH / 2
 end
+MapService.onPath = onPath
 
 -- Under a bridge's deck, where grass would poke through.
 local function underBridge(x: number, z: number): boolean
@@ -371,7 +376,26 @@ local function makePart(name: string, size: Vector3, cframe: CFrame, color: Colo
 	return part
 end
 
-local function buildBridge(x: number, parent: Instance)
+-- A glowing green chevron lying on the ground at cframe, its tip pointing along cframe's look direction (-Z): a
+-- speed lane's arrow, wide across the lane like a conveyor's. Decoration only. A LaneArrow model pivoted at
+-- cframe; SpeedPathController slides it forward up to `spacing` (the gap to the next arrow) and back, so the lane's
+-- arrows look like they're moving.
+local function chevron(cframe: CFrame, spacing: number, parent: Instance)
+	local model = Instance.new("Model")
+	model.Name = "LaneArrow"
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- both arms or neither, so it moves whole
+	model:SetAttribute("Spacing", spacing)
+	for _, side in { -1, 1 } do
+		local tip, back = cframe * Vector3.new(0, 0, -2), cframe * Vector3.new(side * 3.6, 0, 1.6)
+		local arm = makePart("Arrow", Vector3.new(1.3, 0.2, (back - tip).Magnitude + 1.3), CFrame.lookAt((tip + back) / 2, back, cframe.UpVector), Color3.fromRGB(70, 255, 90), Enum.Material.Neon, model)
+		arm.CanCollide, arm.CanQuery, arm.CanTouch, arm.CastShadow = false, false, false, false
+		arm.Transparency = 0.35
+	end
+	model.WorldPivot = cframe
+	model.Parent = parent
+end
+
+local function buildBridge(x: number, direction: number, parent: Instance)
 	local model = Instance.new("Model")
 	model.Name = `Bridge{x}`
 	local wood, dark = Color3.fromRGB(140, 100, 62), Color3.fromRGB(95, 66, 40)
@@ -380,6 +404,11 @@ local function buildBridge(x: number, parent: Instance)
 	local SEGMENTS, half = 16, BRIDGE_LENGTH / 2
 	local function deckTop(z: number): Vector3
 		return Vector3.new(x, GROUND + 0.3 + ARCH * (1 - (z / half) ^ 2), z)
+	end
+	-- arrows up and over the arch, the way the lane runs (Config.Bridges)
+	for z = -half + 8, half - 8, 6 do
+		local at = deckTop(z) + Vector3.new(0, 0.1, 0)
+		chevron(CFrame.lookAt(at, deckTop(z + direction) + Vector3.new(0, 0.1, 0)), 6, model)
 	end
 	for i = 0, SEGMENTS - 1 do
 		local from, to = deckTop(-half + i * BRIDGE_LENGTH / SEGMENTS), deckTop(-half + (i + 1) * BRIDGE_LENGTH / SEGMENTS)
@@ -591,6 +620,14 @@ local function plantHills(parent: Instance)
 				part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 			end
 		end
+		-- an invisible trunk, as on the plots' trees, so players and animals go round it, not through it
+		local trunkHeight, trunkWidth = tall * 0.5, math.max(1.5, tall * 0.055)
+		local trunk = Instance.new("Part")
+		trunk.Name = "Trunk"
+		trunk.Size = Vector3.new(trunkWidth, trunkHeight, trunkWidth)
+		trunk.CFrame = CFrame.new(x, height - sink + trunkHeight / 2, z)
+		trunk.Anchored, trunk.Transparency, trunk.CanTouch, trunk.CastShadow = true, 1, false, false
+		trunk.Parent = tree
 		tree.Parent = parent
 		return true
 	end
@@ -642,9 +679,19 @@ function MapService.build()
 
 	local map = Instance.new("Folder")
 	map.Name = "Map"
-	for _, x in BRIDGE_X do
-		buildBridge(x, map)
+	for _, bridge in Config.Bridges do
+		buildBridge(bridge.x, bridge.z, map)
 	end
+	-- the speed paths' arrows: east along the north bank, west along the south (Config.LaneDirection)
+	local arrows = Instance.new("Folder")
+	arrows.Name = "LaneArrows"
+	for _, side in { -1, 1 } do
+		for x = PATH_X[1] + 10, PATH_X[2] - 10, 7 do
+			local at = Vector3.new(x, GROUND + 0.1, side * PATH_Z)
+			chevron(CFrame.lookAt(at, at + Vector3.new(-side, 0, 0)), 7, arrows)
+		end
+	end
+	arrows.Parent = map
 	buildWaterfall(map)
 	local hub = makePart("HubLanding", Vector3.new(4, 1, 4), CFrame.new(HUB), Color3.new(), Enum.Material.SmoothPlastic, map)
 	hub.Transparency, hub.CanCollide, hub.CanQuery, hub.CanTouch = 1, false, false, false -- a marker for the hub, later

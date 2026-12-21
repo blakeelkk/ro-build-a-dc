@@ -37,6 +37,7 @@ Switching stores at v0.4 is the tester wipe: [[Decision - Wipe tester saves at v
 | `wood` | Unsold wood | v0.3 |
 | `tool` | Best axe | v0.3 |
 | `tutorialDone` | Tutorial steps seen | v0.4 |
+| `settings` | `{ animals, ambience }` volumes, 0–1; Reconcile gives older saves full volume, so no version bump ([[Settings and Sound]]) | 2026-12-21 |
 
 Only facts the player earned are saved. Income, power and heat are recalculated from config, so a balance change reaches everyone at once.
 

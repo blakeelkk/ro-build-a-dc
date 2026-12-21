@@ -35,6 +35,20 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
     Templates: `ServerStorage.CoolerModels` (`cool_fan` 94102612599271, `cool_ac` 97587468265591,
     `cool_immersion` 109226900407486, `cool_liquid` 139141743746320, `cool_thermo` 123604205027082), centred, glow meshes set to Neon,
     outer face +X for side coolers and +Z for back coolers.
+  - Animals (`animals.py`) follow the owner's voxel reference: chunky bodies in two or three tones of fur, a lighter
+    muzzle and belly, black eyes and noses. Front towards -y, feet at z = 0. Built headless
+    (`blender.exe -b --factory-startup --python <runner>` that loads `voxel.py` and `animals.py`, then `export_all`).
+    Each moving part (LegFL/FR/BL/BR, Head, Tail, WingL/WingR, Ears, Antlers) is its own mesh, exported as its own
+    MeshPart (`export_fbx(parts, path)`), so the game can animate them.
+    Templates: `ServerStorage.AnimalModels`, a Body (PrimaryPart, pivot at the feet) plus its parts, each moving part
+    with a `Joint` attachment (hip, neck, tail root, wing shoulder); Antlers and Ears have `Follow = "Head"`. Scaled to
+    studs next to a 5-stud player; Body and Head collide, nothing queries. Asset IDs (height in studs):
+    Moose 97094999309927 (12), Bear 76003497624196 (7), Deer 82860118680802 (8), Boar 120443818630661 (3.5),
+    Wolf 124113189837933 (4), Owl 92983371885027 (2.2), Squirrel 138991019484227 (1.4), Fox 125681798673112 (2.6),
+    Raccoon 100990268007288 (2.2), Rabbit 136462585717788 (1.8). (The first, single-mesh uploads of 2026-12-21 are
+    unused.)
+    **The importer sets each MeshPart's `PivotOffset` turned 90° and off-centre**: reset it
+    (`PivotOffset = CFrame.new(0, -Size.Y / 2, 0)`) or every `PivotTo` tips the model over.
   - Gallery models are often far denser (2k–60k voxels, up to 15 colours). Simplify them to our grid with about 12 colours or fewer.
 
 ## Making a model

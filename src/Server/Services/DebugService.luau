@@ -11,6 +11,8 @@ local Inventory = require(script.Parent.Parent.Inventory)
 local Log = require(script.Parent.Parent.Log)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local ForestService = require(script.Parent.ForestService)
+local PlotService = require(script.Parent.PlotService)
 local TutorialService = require(script.Parent.TutorialService)
 
 local DebugService = {}
@@ -40,6 +42,20 @@ local COMMANDS: { [string]: (Player, any, number?, string?) -> () } = {
 			Log.warn("Debug", "loadsave repair", { fix = fix })
 		end
 		EconomyService.changed(player)
+	end,
+	-- /plot n: moves you to free plot n (1-4 north bank, 5-8 south bank, turned half round), with your base
+	plot = function(player, data, index)
+		local model = PlotService.plotOf(player)
+		if not index or index % 1 ~= 0 or index < 1 or index > Config.MaxPlots or not model or model.Name == `Plot{index}` then
+			return
+		end
+		ForestService.leave(player)
+		PlotService.release(player)
+		if not PlotService.claim(player, index) then
+			PlotService.claim(player) -- taken: back to the first free one
+		end
+		PlotService.join(player, data)
+		ForestService.join(player, data)
 	end,
 	-- /skiptutorial
 	skiptutorial = function(player)

@@ -11,8 +11,10 @@ local Inventory = require(script.Parent.Inventory)
 local Log = require(script.Parent.Log)
 local MapService = require(script.Parent.Services.MapService)
 local Migrations = require(script.Parent.Services.Migrations)
+local WildlifeService = require(script.Parent.Services.WildlifeService)
 local Net = require(script.Parent.Net)
 local TutorialService = require(script.Parent.Services.TutorialService)
+local SettingsService = require(script.Parent.Services.SettingsService)
 
 local SelfChecks = {}
 
@@ -501,6 +503,56 @@ function SelfChecks.run()
 		local lake, _, lakeWater = MapService.heightAt(640, 0)
 		assert(lake < MapService.WaterLevel - 10 and lakeWater == MapService.WaterLevel, "no lake at the east end")
 		assert(MapService.heightAt(1000, 0) > 80, "the lake isn't closed in")
+	end)
+
+	check("wildlife: animals stand and wander on dry land, off the paths", function()
+		local random = Random.new(1)
+		for i = 1, 25 do
+			local at = WildlifeService.pickSpot(random)
+			assert(at, `no spot found on try {i}`)
+			local height = MapService.heightAt(at.X, at.Z)
+			assert(height > MapService.WaterLevel + 1, `animal in the water at {at}`)
+			assert(not MapService.onPath(at.X, at.Z), `animal on a speed path at {at}`)
+			-- its wander circle stays on good ground too
+			local radius = WildlifeService.roamRadius(at, 40)
+			assert(radius <= 40, "wander radius grew")
+			for a = 0, 7 do
+				local x, z = at.X + math.cos(a * math.pi / 4) * radius, at.Z + math.sin(a * math.pi / 4) * radius
+				assert(radius == 0 or WildlifeService.goodSpot(x, z), `wander circle leaves good ground at {x}, {z}`)
+			end
+		end
+	end)
+
+	check("settings: volumes from the client are kept between 0 and 1", function()
+		assert(SettingsService.volume(0.4) == 0.4, "a good volume")
+		assert(SettingsService.volume(-3) == 0 and SettingsService.volume(7) == 1, "clamped")
+		assert(SettingsService.volume(0 / 0) == nil and SettingsService.volume(math.huge) == nil, "NaN and infinity")
+		assert(SettingsService.volume("1") == nil and SettingsService.volume(nil) == nil, "not a number")
+		local data = {}
+		DataService.loadFixture(data, require(script.Parent.Fixtures.save_v1))
+		assert(data.settings and data.settings.animals == 1 and data.settings.ambience == 1, "old saves get full volume")
+	end)
+
+	check("owls: out from dusk to dawn only", function()
+		assert(Config.IsNight(22) and Config.IsNight(0) and Config.IsNight(5), "the middle of the night")
+		assert(not Config.IsNight(6) and not Config.IsNight(12) and not Config.IsNight(18.5), "the day")
+	end)
+
+	check("speed lanes: one way round the loop", function()
+		local function lane(x: number, z: number, floor: Enum.Material): Vector3?
+			return Config.LaneDirection(Vector3.new(x, 2, z), floor)
+		end
+		assert(lane(0, -MapService.PathZ, Enum.Material.Ground) == Vector3.xAxis, "north path runs east")
+		assert(lane(0, MapService.PathZ, Enum.Material.Ground) == -Vector3.xAxis, "south path runs west")
+		local south, north = 0, 0
+		for _, bridge in Config.Bridges do
+			local d = lane(bridge.x, 0, Enum.Material.WoodPlanks)
+			assert(d and d.Z == bridge.z, `bridge at {bridge.x} has no lane`)
+			if d.Z > 0 then south += 1 else north += 1 end
+		end
+		assert(south > 0 and north > 0, "the bridges must cross both ways, or the loop doesn't close")
+		assert(lane(0, 0, Enum.Material.WoodPlanks) == nil, "wood away from a bridge isn't a lane")
+		assert(lane(0, -MapService.PathZ, Enum.Material.Grass) == nil, "grass isn't a lane")
 	end)
 
 	check("save v2: tile keys move two tiles in, wall slots stay", function()
