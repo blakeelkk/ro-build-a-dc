@@ -89,7 +89,7 @@ end
 
 ----- Settings -----
 -- Each setting in the save (data.settings) and the player attribute the client reads it from.
-Config.SettingAttributes = { animals = "AnimalVolume", ambience = "AmbienceVolume" }
+Config.SettingAttributes = { animals = "AnimalVolume", ambience = "AmbienceVolume", effects = "EffectsVolume" }
 
 -- Night, from dusk to dawn: when the owls are out.
 Config.NightStart, Config.NightEnd = 19, 5.5
@@ -120,6 +120,36 @@ end
 -- player running the lane's way, one way round a loop marked with arrows: the north path runs east (+X), the
 -- middle and hub bridges cross south (+Z), the south path runs west (-X), the west bridge crosses back north.
 Config.PathSpeedMultiplier = 3.25
+-- How a tool sits in hand, from the HumanoidRootPart (X right, Y up, -Z forward), by its template's Hold attribute.
+-- Each pose places the tool's RightHandGrip attachment: the tool's +Y (shaft or bar) along `shaft`, its +Z (blade
+-- or cutting edge) towards `edge`. ToolHoldController moves between them; the server only welds the rest pose.
+local function pose(at: Vector3, shaft: Vector3, edge: Vector3): CFrame
+	local y = shaft.Unit
+	local z = (edge - y * edge:Dot(y)).Unit
+	return CFrame.fromMatrix(at, y:Cross(z), y, z)
+end
+Config.ToolHolds = {
+	-- The chainsaw: at the right hip, bar forward, teeth down; pushed out in front, level, while cutting.
+	TwoHanded = {
+		rest = pose(Vector3.new(0.55, -0.85, -0.7), Vector3.new(0, 0.17, -1), Vector3.new(0, -1, -0.17)),
+		active = pose(Vector3.new(0.3, -0.35, -1.3), Vector3.new(0, -0.1, -1), Vector3.new(0, -1, 0.1)),
+	},
+	-- The axes: the shaft back over the right shoulder, the hand in front of it and the head behind the player's head,
+	-- blade up. A swing (Config.ToolHolds.Shoulder.swing, seconds from the click) goes A: back up over the
+	-- shoulder, B: forward and starting down over the head, C: across and down to the left hip, then home; the hit
+	-- lands at `impact`, when the axe reaches C.
+	Shoulder = {
+		rest = pose(Vector3.new(1.2, 0.95, -0.55), Vector3.new(-0.65, 0.45, 0.6), Vector3.new(0, 1, 0)),
+		swing = {
+			{ at = 0.08, pose = pose(Vector3.new(0.7, 2.2, 0.15), Vector3.new(0.2, 0.55, 0.8), Vector3.new(-0.2, 1, -0.4)) },
+			{ at = 0.13, pose = pose(Vector3.new(0.55, 1.75, -0.95), Vector3.new(-0.3, 0.9, -0.35), Vector3.new(-0.3, 0.2, -1)), ease = "in" },
+			{ at = 0.18, pose = pose(Vector3.new(-0.45, 0.4, -1.0), Vector3.new(-0.5, -0.2, -0.85), Vector3.new(-0.6, -0.8, 0)), ease = "in" },
+			{ at = 0.21, pose = pose(Vector3.new(-0.45, 0.4, -1.0), Vector3.new(-0.5, -0.2, -0.85), Vector3.new(-0.6, -0.8, 0)) },
+		},
+		back = 0.09, -- seconds from the last key home to rest (0.3 s in all: under the steel axe's cooldown)
+		impact = 0.18,
+	},
+}
 Config.Bridges = {
 	{ x = -Config.PlotSpacing, z = -1 },
 	{ x = Config.PlotSpacing, z = 1 },

@@ -1,6 +1,6 @@
 --!strict
 -- SettingsService: the player's own settings, kept in their save (data.settings): for now the volumes of the
--- animals' calls and the forest ambience, 0 to 1. On join they're copied to the player's attributes
+-- animals' calls, the forest ambience and the sound effects (axe hits, the chainsaw), 0 to 1. On join they're copied to the player's attributes
 -- (Config.SettingAttributes) for the client to read; the client's settings menu sends changes through
 -- SaveSettings, and they're checked here before they're kept.
 
@@ -26,13 +26,13 @@ local function show(player: Player, settings: any)
 end
 
 function SettingsService.start()
-	Net.handle("SaveSettings", 4, function(player: Player, animals: any, ambience: any)
+	Net.handle("SaveSettings", 4, function(player: Player, animals: any, ambience: any, effects: any)
 		local data = saves[player]
-		local a, b = SettingsService.volume(animals), SettingsService.volume(ambience)
-		if not data or not a or not b then
+		local a, b, c = SettingsService.volume(animals), SettingsService.volume(ambience), SettingsService.volume(effects)
+		if not data or not a or not b or not c then
 			return false
 		end
-		data.settings.animals, data.settings.ambience = a, b
+		data.settings.animals, data.settings.ambience, data.settings.effects = a, b, c
 		show(player, data.settings)
 		return true
 	end)

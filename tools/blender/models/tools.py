@@ -8,49 +8,59 @@ Run after loading tools/blender/voxel.py (box, build). Set ONLY = "<model name>"
 SIZE = 0.25
 MODELS = {}
 GRIP = {}
+FRONT_GRIP = {}  # where a two-handed tool's other hand holds it, in voxels
 
 
 def hand_axe():
     name = "Tool_HandAxe"
     P = {"W": "#8A5E36", "D": "#5E3E22", "I": "#7C8288", "E": "#B9C0C6"}
     g = {}
-    box(g, 0, 0, 0, 1, 1, 11, "W")  # a plain wooden shaft, 2 x 2 x 12
-    box(g, 0, 0, 0, 1, 1, 0, "D")  # dark butt
-    box(g, 0, -1, 8, 1, 3, 10, "I")  # the iron head round the shaft's top...
-    box(g, 0, 4, 7, 1, 4, 11, "I")  # ...flaring to the blade
-    box(g, 0, 5, 7, 1, 5, 11, "E")  # a bright cutting edge, the full height of the blade
+    box(g, 0, 0, 0, 0, 0, 10, "W")  # a slim wooden shaft, one voxel thick
+    box(g, 0, 0, 0, 0, 0, 0, "D")  # dark butt
+    box(g, -1, -1, 8, 1, 1, 10, "I")  # the iron eye, wider than the shaft it wraps...
+    box(g, 0, 2, 7, 0, 3, 11, "I")  # ...a thin cheek flaring forward...
+    box(g, 0, 4, 6, 0, 4, 12, "E")  # ...and a bright cutting edge
     MODELS[name] = [build(name, g, P, SIZE, center=False)]
-    GRIP[name] = (1, 1, 2.5)
+    GRIP[name] = (0.5, 0.5, 1.5)  # near the butt: the axe rests on the shoulder from here
 
 
 def steel_axe():
     name = "Tool_SteelAxe"
     P = {"W": "#6B4428", "G": "#2B2D31", "S": "#A9B1B9", "E": "#E3E8EC", "R": "#B8402E"}
     g = {}
-    box(g, 0, 0, 0, 1, 1, 14, "W")  # a longer, darker shaft
-    box(g, 0, 0, 0, 1, 1, 3, "G")  # rubber grip
-    box(g, 0, -2, 10, 1, 3, 13, "S")  # steel head, with a poll at the back
-    box(g, 0, 4, 9, 1, 5, 14, "S")  # a broad bearded blade
-    box(g, 0, 6, 8, 1, 6, 15, "E")  # polished edge
-    box(g, 0, -2, 12, 1, -2, 13, "R")  # a red-painted poll
+    box(g, 0, 0, 0, 0, 0, 13, "W")  # a longer, darker slim shaft
+    box(g, 0, 0, 0, 0, 0, 3, "G")  # rubber grip
+    box(g, -1, -1, 11, 1, 1, 13, "S")  # steel eye
+    box(g, 0, -2, 11, 0, -2, 13, "R")  # a red-painted poll at the back
+    box(g, 0, 2, 10, 0, 3, 14, "S")  # cheek...
+    box(g, 0, 4, 9, 0, 5, 15, "S")  # ...a broad bearded blade
+    box(g, 0, 6, 8, 0, 6, 16, "E")  # polished edge
     MODELS[name] = [build(name, g, P, SIZE, center=False)]
-    GRIP[name] = (1, 1, 2)
+    GRIP[name] = (0.5, 0.5, 1.5)
 
 
 def chainsaw():
     name = "Tool_Chainsaw"
-    P = {"O": "#E8781E", "K": "#24262A", "B": "#8E959C", "C": "#4A4E54", "W": "#F2F2F2"}
+    P = {"O": "#E8781E", "K": "#24262A", "B": "#8E959C", "C": "#4A4E54", "W": "#F2F2F2", "T": "#D5DADF"}
     g = {}
-    box(g, 0, 0, 0, 1, 1, 3, "K")  # the rear handle, held like an axe shaft
+    box(g, 0, 0, 0, 1, 1, 3, "K")  # the rear handle (right hand), behind the body
     box(g, -1, -1, 4, 2, 3, 9, "O")  # orange engine body
     box(g, -1, -1, 6, -1, 3, 7, "W")  # a white stripe down each side...
     box(g, 2, -1, 6, 2, 3, 7, "W")
     box(g, -1, 4, 6, 2, 4, 9, "K")  # ...and a black front guard
-    box(g, 0, 0, 10, 1, 2, 23, "B")  # the guide bar, straight up
-    box(g, 0, 3, 10, 1, 3, 23, "C")  # chain up the cutting (front) edge...
+    for x in (-1, 2):
+        box(g, x, -3, 8, x, -2, 9, "K")  # the front handle's posts...
+    box(g, -1, -3, 8, 2, -3, 9, "K")  # ...and its bar across the top (left hand)
+    box(g, 0, 0, 10, 1, 2, 23, "B")  # the guide bar
+    box(g, 0, 3, 10, 1, 3, 23, "C")  # chain along the cutting edge...
     box(g, 0, 0, 24, 1, 3, 24, "C")  # ...and over the tip
+    for z in range(11, 24, 2):
+        box(g, 0, 4, z, 1, 4, z, "T")  # metal teeth along the cutting edge...
+    for y in (0, 2):
+        box(g, 0, y, 25, 1, y, 25, "T")  # ...and round the tip
     MODELS[name] = [build(name, g, P, SIZE, center=False)]
-    GRIP[name] = (1, 1, 2)
+    GRIP[name] = (1, 1, 2)  # the rear handle; held with the bar forward and the cutting edge (+y) down
+    FRONT_GRIP[name] = (1, -2.5, 9)  # the middle of the front handle's bar
 
 
 BUILDERS = [hand_axe, steel_axe, chainsaw]

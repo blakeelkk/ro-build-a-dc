@@ -55,9 +55,13 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
   - Tree-cutting tools (`tools.py`, Hand Axe, Steel Axe, Chainsaw): one mesh each, the shaft up z and the blade or bar
     towards +y. Templates: `ServerStorage.ToolModels.<tool id>` (`axe_hand`, `axe_steel`, `chainsaw`), a MeshPart
     with a `Grip` CFrame attribute (where the hand holds it, from `GRIP` in `tools.py`); ForestService clones it as
-    the Tool's Handle and falls back to a plain part axe without one. Asset IDs: Hand Axe 127654864848794, Steel Axe
-    131091572479575, Chainsaw 94586420522613 (scaled to 0.7 in Studio, so it stands shorter than the player; Grip scaled
-    to match).
+    the Tool's Handle and falls back to a plain part axe without one. Asset IDs: Hand Axe 92433890562025, Steel Axe
+    130716867918538 (both with slim one-voxel handles), Chainsaw 107776825870782 (with teeth and a front handle); all three
+    are scaled to 0.7 in Studio, Grip and attachments scaled to match. Each template also has a `Hold` attribute (`Shoulder` for the axes,
+    `TwoHanded` for the chainsaw; poses in `Config.ToolHolds`) and a `RightHandGrip` Attachment, plus `LeftHandGrip` on
+    the chainsaw (from `GRIP` and `FRONT_GRIP` in `tools.py`, in the mesh's own frame, times 0.7): the
+    server welds `RightHandGrip` to the root in the rest pose, and ToolHoldController reaches the hands to the grips and
+    plays the axe swing and the chainsaw's cutting pose.
 
 ## Making a model
 
