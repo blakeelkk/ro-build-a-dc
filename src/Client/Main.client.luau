@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AudioController = require(script.Parent.AudioController)
+local ToolHoldController = require(script.Parent.ToolHoldController)
 local DayCycleController = require(script.Parent.DayCycleController)
 local PlacementController = require(script.Parent.PlacementController)
 local SettingsController = require(script.Parent.SettingsController)
@@ -20,5 +21,6 @@ TutorialController.start(remotes)
 DayCycleController.start()
 SpeedPathController.start()
 WildlifeController.start()
+ToolHoldController.start() -- tools in hand: the axes on the shoulder and their swing, the chainsaw at the hip
 AudioController.start() -- volume groups from the saved settings, and the forest ambience
 SettingsController.start(remotes) -- the gear by the chat button

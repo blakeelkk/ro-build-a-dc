@@ -24,7 +24,7 @@ export type SaveData = {
 	wood: number, -- held, not yet sold (v0.3)
 	tool: string, -- best axe owned (v0.3)
 	tutorialDone: { [string]: boolean }, -- steps shown, plus skipped = true (v0.4)
-	settings: { animals: number, ambience: number }, -- sound volumes, 0 to 1 (Reconcile gives older saves these)
+	settings: { animals: number, ambience: number, effects: number }, -- sound volumes, 0 to 1 (Reconcile gives older saves these)
 }
 
 local function startingTiles(): { [string]: boolean }
@@ -47,7 +47,7 @@ local function newSave(): SaveData
 		wood = 0,
 		tool = Config.StartingTool,
 		tutorialDone = {},
-		settings = { animals = 1, ambience = 1 },
+		settings = { animals = 1, ambience = 1, effects = 1 },
 	}
 end
 

@@ -1,6 +1,6 @@
 --!strict
 -- SettingsController: a small gear button in the top bar, just right of Roblox's chat button, that opens a
--- settings panel: for now a volume slider each for the animals' calls and the forest ambience. Dragging a slider
+-- settings panel: a volume slider each for the animals' calls, the forest ambience and the sound effects. Dragging a slider
 -- changes the volume at once (AudioController); letting go saves it to the server (SaveSettings), which keeps it
 -- in the player's save for next time.
 
@@ -22,6 +22,7 @@ local TAP = 44 -- minimum tap target height, in pixels
 local SLIDERS = {
 	{ key = "animals", label = "Animal noises" },
 	{ key = "ambience", label = "Ambience" },
+	{ key = "effects", label = "Sound effects" },
 }
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
@@ -45,7 +46,7 @@ local function save()
 		return
 	end
 	task.spawn(function()
-		pcall(remote.InvokeServer, remote, AudioController.getVolume("animals"), AudioController.getVolume("ambience"))
+		pcall(remote.InvokeServer, remote, AudioController.getVolume("animals"), AudioController.getVolume("ambience"), AudioController.getVolume("effects"))
 	end)
 end
 

@@ -12,23 +12,24 @@ tags:
 
 ## The settings button
 
-A small round gear sits in the top bar, just right of Roblox's chat button. It opens a settings panel at the top left with two volume sliders: **Animal noises** and **Ambience**.
+A small round gear sits in the top bar, just right of Roblox's chat button. It opens a settings panel at the top left with three volume sliders: **Animal noises**, **Ambience** and **Sound effects**.
 
 - **Code:** `src/Client/SettingsController.luau`.
 - **Placement:** the gear's ScreenGui uses `ScreenInsets = TopbarSafeInsets`, so Roblox puts it in the top bar's free space after its own buttons, wherever those are. It's 44 px, the size of Roblox's own top bar buttons.
 - **Sliders:**
   - Press or drag anywhere along the 28 px track.
   - The volume changes at once while dragging.
-  - Letting go sends both volumes to the server with `SaveSettings` ([[Remotes and Security]]).
-- **Saving:** the server checks the values (real numbers, clamped to 0–1) and keeps them in the save as `settings` ([[Save System]]). On join they are copied to the player attributes `AnimalVolume` and `AmbienceVolume` for the client to read. A self-check covers the checks and the old-save default.
+  - Letting go sends all three volumes to the server with `SaveSettings` ([[Remotes and Security]]).
+- **Saving:** the server checks the values (real numbers, clamped to 0–1) and keeps them in the save as `settings` ([[Save System]]). On join they are copied to the player attributes `AnimalVolume`, `AmbienceVolume` and `EffectsVolume` for the client to read. A self-check covers the checks and the old-save default.
 - **Server code:** `src/Server/Services/SettingsService.luau`.
 
 ## Sound groups
 
-`src/Client/AudioController.luau` makes two SoundGroups in SoundService, and the sliders set their volumes:
+`src/Client/AudioController.luau` makes three SoundGroups in SoundService, and the sliders set their volumes:
 
 - **Animals:** every animal's call ([[Map and Terrain#Wildlife]]).
 - **Ambience:** the forest bed below.
+- **Effects:** the axe hits (the server marks each with an `Effect` attribute, and every client puts it in this group) and the chainsaw loop (volume 0.12, which levels its steady roar with a chop's peak).
 
 ## Forest ambience
 

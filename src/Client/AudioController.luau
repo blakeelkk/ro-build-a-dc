@@ -1,8 +1,9 @@
 --!strict
--- AudioController: the game's two volume groups and the forest's ambience, on each client.
--- - Groups: SoundService.Animals (every animal's call, from WildlifeController) and SoundService.Ambience. Their
---   volumes are the player's settings (the AnimalVolume and AmbienceVolume attributes the server sets from the
---   save); the settings menu changes them live with setVolume.
+-- AudioController: the game's three volume groups and the forest's ambience, on each client.
+-- - Groups: SoundService.Animals (every animal's call, from WildlifeController), SoundService.Ambience and
+--   SoundService.Effects (the chainsaw, from ToolHoldController, and every Sound in the world the server marks with an
+--   Effect attribute, like the axe hits). Their volumes are the player's settings (the AnimalVolume, AmbienceVolume and
+--   EffectsVolume attributes the server sets from the save); the settings menu changes them live with setVolume.
 -- - Ambience: a dense rainforest bed (birds near and far, squawks, insects) by day and frogs and insects by night,
 --   free Pro Sound Effects loops, crossfading at dusk and dawn with the day cycle (Lighting.ClockTime). Not placed
 --   in the world, so it's heard the same everywhere.
@@ -34,6 +35,7 @@ end
 AudioController.groups = {
 	animals = group("Animals"),
 	ambience = group("Ambience"),
+	effects = group("Effects"),
 }
 
 -- Sets a group's volume (0 to 1) now, e.g. while a slider is dragged; the server keeps it once saved.
@@ -83,6 +85,16 @@ function AudioController.start()
 		apply()
 		player:GetAttributeChangedSignal(attribute):Connect(apply)
 	end
+	-- Sounds the server makes in the world (the axe hits) go in the Effects group here, on each client.
+	local function effect(instance: Instance)
+		if instance:IsA("Sound") and instance:GetAttribute("Effect") then
+			instance.SoundGroup = AudioController.groups.effects
+		end
+	end
+	for _, instance in workspace:GetDescendants() do
+		effect(instance)
+	end
+	workspace.DescendantAdded:Connect(effect)
 	local day, night = loop(DAY, "AmbienceDay"), loop(NIGHT, "AmbienceNight")
 	task.spawn(function()
 		while true do

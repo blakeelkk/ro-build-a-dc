@@ -326,6 +326,30 @@ function Inventory.buy(data: any, id: string): (boolean, string)
 	return true, `Bought {item.name}`
 end
 
+-- The tools a player has: every tool up to their best one (data.tool), cheapest first, so they can switch
+-- between them. Buying a better tool never takes the older ones away.
+function Inventory.ownedTools(data: any): { string }
+	local best = Config.ItemsById[data.tool]
+	local owned = {}
+	for _, item in Config.Items do
+		if item.category == "Tool" and best and item.cost <= best.cost then
+			table.insert(owned, item)
+		end
+	end
+	table.sort(owned, function(a, b)
+		return a.cost < b.cost
+	end)
+	local ids = {}
+	for _, item in owned do
+		table.insert(ids, item.id)
+	end
+	return ids
+end
+
+function Inventory.ownsTool(data: any, id: string): boolean
+	return table.find(Inventory.ownedTools(data), id) ~= nil
+end
+
 -- Sells one item for Config.SellRefund of its price. An unplaced rack goes first; selling a placed
 -- one picks up the last in grid order and moves its servers to the inventory.
 function Inventory.sell(data: any, id: string): (boolean, string)

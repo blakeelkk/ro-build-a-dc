@@ -667,7 +667,7 @@ Files are listed in build order. Each entry says which version adds or changes i
         *   pays `wood × WoodValue`
         *   sets `wood = 0`
         *   (v0.4) calls `TutorialService.trigger(player, "buyRack")` if the player owns no rack
-    *   **Refusals**: each refusal reason is counted (`chop.noTree`, `chop.cooldown`, `wood.notOwner`, `wood.tooFar`, `wood.none`).
+    *   **Refusals**: each refusal reason is counted (`chop.noTree`, `chop.cooldown`, `chop.notOwned`, `wood.notOwner`, `wood.tooFar`, `wood.none`).
 
 #### 14. `src/Server/Services/TutorialService.luau` (Create, v0.4)
 

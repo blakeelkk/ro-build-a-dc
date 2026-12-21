@@ -90,6 +90,7 @@ end
 local function playHit(trunk: BasePart)
 	local sound = Instance.new("Sound")
 	sound.SoundId = CHOP_SOUND
+	sound:SetAttribute("Effect", true) -- each client puts it in the Effects volume group (AudioController)
 	sound.RollOffMaxDistance = 80 -- only players near this plot hear it
 	sound.Parent = trunk
 	sound:Play()
@@ -145,7 +146,7 @@ local function popTileCleared(position: Vector3, parent: Instance)
 	Debris:AddItem(anchor, 2.2)
 end
 
-local function chop(player: Player)
+local function chop(player: Player, toolId: string)
 	local state = states[player]
 	local data = EconomyService.dataFor(player)
 	local character = player.Character
@@ -153,7 +154,11 @@ local function chop(player: Player)
 	if not state or not data or not root then
 		return
 	end
-	local tool = Config.ItemsById[data.tool]
+	if not Inventory.ownsTool(data, toolId) then
+		Log.refuse("chop.notOwned")
+		return
+	end
+	local tool = Config.ItemsById[toolId] -- the tool in hand, not just the best one
 	local now = os.clock()
 	if now - state.lastChop < (tool.cooldown :: number) * COOLDOWN_SLACK then
 		Log.refuse("chop.cooldown")
@@ -201,32 +206,46 @@ local function chop(player: Player)
 	EconomyService.changed(player)
 end
 
--- Gives the player their best axe, replacing any older one.
-local function giveAxe(player: Player, toolId: string)
-	local backpack = player:FindFirstChildOfClass("Backpack")
-	if not backpack then
+-- Holds a tool whose template names a Hold (Config.ToolHolds: the axes on the shoulder, the chainsaw at the hip): a
+-- weld from the root to its RightHandGrip attachment replaces the hand's grip, in the hold's rest pose. Every client
+-- reaches the hands to the grips and plays the swings and the cutting pose (ToolHoldController).
+local function holdTool(player: Player, tool: Tool, handle: BasePart, hold: string)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local grip = handle:FindFirstChild("RightHandGrip")
+	if not character or not root or not grip or not grip:IsA("Attachment") then
 		return
 	end
-	for _, container in { backpack, player.Character } :: { Instance? } do
-		if container then
-			for _, child in container:GetChildren() do
-				if child:IsA("Tool") and child:GetAttribute("DataCenterAxe") then
-					child:Destroy()
-				end
-			end
-		end
+	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+	local handGrip = hand and hand:WaitForChild("RightGrip", 1)
+	if tool.Parent ~= character then
+		return -- unequipped while waiting
 	end
+	if handGrip and handGrip:IsA("JointInstance") then
+		handGrip.Enabled = false
+	end
+	local weld = Instance.new("Weld")
+	weld.Name = "ToolHold"
+	weld.Part0, weld.Part1 = root, handle
+	weld.C0, weld.C1 = Config.ToolHolds[hold].rest, grip.CFrame
+	weld.Parent = handle
+end
+
+-- Makes one tool: the voxel model (ServerStorage.ToolModels.<tool id>, one MeshPart; its Grip attribute is where
+-- the hand holds it, its Hold attribute how: "Shoulder" or "TwoHanded"), or a plain handle and head if it's missing.
+local function makeTool(player: Player, toolId: string): Tool
 	local item = Config.ItemsById[toolId]
 	local tool = Instance.new("Tool")
 	tool.Name = item.name
 	tool.CanBeDropped = false
 	tool:SetAttribute("DataCenterAxe", true)
-	-- The voxel model (ServerStorage.ToolModels.<tool id>, one MeshPart; its Grip attribute is where the hand holds
-	-- it); a plain handle and head if it's missing.
+	tool:SetAttribute("ToolId", toolId)
 	local models = ServerStorage:FindFirstChild("ToolModels")
 	local template = models and models:FindFirstChild(toolId)
+	local handle: BasePart
+	local hold: string? = nil
 	if template and template:IsA("BasePart") then
-		local handle = template:Clone()
+		handle = template:Clone()
 		handle.Name = "Handle"
 		handle.Anchored, handle.CanCollide, handle.CanQuery, handle.CanTouch, handle.Massless = false, false, false, false, true
 		handle.Parent = tool
@@ -234,8 +253,13 @@ local function giveAxe(player: Player, toolId: string)
 		if typeof(grip) == "CFrame" then
 			tool.Grip = grip
 		end
+		local named = template:GetAttribute("Hold")
+		if typeof(named) == "string" and Config.ToolHolds[named] then
+			hold = named
+			tool:SetAttribute("Hold", named)
+		end
 	else
-		local handle = Instance.new("Part")
+		handle = Instance.new("Part")
 		handle.Name = "Handle"
 		handle.Size = Vector3.new(0.35, 3, 0.35)
 		handle.Color = Color3.fromRGB(120, 85, 50)
@@ -254,17 +278,87 @@ local function giveAxe(player: Player, toolId: string)
 		weld.Parent = head
 		head.Parent = tool
 	end
-	-- Activated fires on the server too, so no remote is needed (review: server picks the tree).
-	tool.Activated:Connect(function()
-		local swing = Instance.new("StringValue") -- the default Animate script plays a slash for this
-		swing.Name = "toolanim"
-		swing.Value = "Slash"
-		swing.Parent = tool
-		Debris:AddItem(swing, 1)
-		chop(player)
-	end)
-	tool.Parent = backpack
-	states[player].toolId = toolId
+	if hold then
+		local holdName: string = hold
+		tool.Equipped:Connect(function()
+			holdTool(player, tool, handle, holdName)
+		end)
+		tool.Unequipped:Connect(function()
+			tool:SetAttribute("Cutting", false)
+			local weld = handle:FindFirstChild("ToolHold")
+			if weld then
+				weld:Destroy()
+			end
+		end)
+	end
+	-- Activated and Deactivated fire on the server too, so no remote is needed (review: server picks the tree).
+	if hold == "TwoHanded" then
+		-- Held, not swung: cuts every cooldown while the button is held and the tool is in hand.
+		tool.Activated:Connect(function()
+			if tool:GetAttribute("Cutting") then
+				return
+			end
+			tool:SetAttribute("Cutting", true)
+			task.spawn(function()
+				while tool:GetAttribute("Cutting") and tool.Parent == player.Character do
+					chop(player, toolId)
+					task.wait(item.cooldown :: number)
+				end
+				tool:SetAttribute("Cutting", false)
+			end)
+		end)
+		tool.Deactivated:Connect(function()
+			tool:SetAttribute("Cutting", false)
+		end)
+	elseif hold == "Shoulder" then
+		-- One swing a click, at most one a cooldown; every client plays it when Swings goes up.
+		local lastSwing = 0
+		tool.Activated:Connect(function()
+			local now = os.clock()
+			-- two frames over chop's limit, so the delayed hits below are never refused for frame jitter
+			if now - lastSwing < (item.cooldown :: number) * COOLDOWN_SLACK + 1 / 30 then
+				return
+			end
+			lastSwing = now
+			tool:SetAttribute("Swings", (tool:GetAttribute("Swings") or 0) + 1)
+			task.delay(Config.ToolHolds.Shoulder.impact, function() -- the hit lands as the swing reaches the hip
+				if tool.Parent == player.Character then
+					chop(player, toolId)
+				end
+			end)
+		end)
+	else
+		tool.Activated:Connect(function()
+			local swing = Instance.new("StringValue") -- the default Animate script plays a slash for this
+			swing.Name = "toolanim"
+			swing.Value = "Slash"
+			swing.Parent = tool
+			Debris:AddItem(swing, 1)
+			chop(player, toolId)
+		end)
+	end
+	return tool
+end
+
+-- Gives the player every tool they own (Inventory.ownedTools), cheapest first, replacing the ones they had.
+local function giveTools(player: Player, data: any)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then
+		return
+	end
+	for _, container in { backpack, player.Character } :: { Instance? } do
+		if container then
+			for _, child in container:GetChildren() do
+				if child:IsA("Tool") and child:GetAttribute("DataCenterAxe") then
+					child:Destroy()
+				end
+			end
+		end
+	end
+	for _, toolId in Inventory.ownedTools(data) do
+		makeTool(player, toolId).Parent = backpack
+	end
+	states[player].toolId = data.tool
 end
 
 -- Plants every tree on the tiles not in `cleared`, in the plot's frame, into folder; returns them.
@@ -518,7 +612,7 @@ function ForestService.start()
 		end
 	end
 	EconomyService.treeInRack = ForestService.treeInRack -- racks can't go where a standing tree is
-	-- A newer axe after a purchase replaces the one in hand.
+	-- A purchase adds the new tool to the ones in the backpack.
 	EconomyService.onChanged(function(player: Player, data: any)
 		local state = states[player]
 		if not state then
@@ -528,7 +622,7 @@ function ForestService.start()
 			ForestService.build(player, data)
 		end
 		if state.toolId ~= data.tool then
-			giveAxe(player, data.tool)
+			giveTools(player, data)
 		end
 	end)
 end
@@ -543,10 +637,10 @@ function ForestService.join(player: Player, data: any)
 	end
 	ForestService.build(player, data)
 	states[player].connection = player.CharacterAdded:Connect(function()
-		giveAxe(player, data.tool)
+		giveTools(player, data)
 	end)
 	if player.Character then
-		giveAxe(player, data.tool)
+		giveTools(player, data)
 	end
 end
 

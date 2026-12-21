@@ -413,6 +413,11 @@ function SelfChecks.run()
 		assert(Inventory.buy(data, "chainsaw") and data.tool == "chainsaw" and data.cash == 5000, "buy the chainsaw")
 		ok, message = Inventory.buy(data, "axe_steel")
 		assert(not ok and data.tool == "chainsaw", "no downgrade")
+		assert(table.concat(Inventory.ownedTools(data), ",") == "axe_hand,axe_steel,chainsaw", "every tool up to the best is owned")
+		data.tool = "axe_steel"
+		assert(Inventory.ownsTool(data, "axe_hand") and not Inventory.ownsTool(data, "chainsaw"), "no tool past the best")
+		assert(not Inventory.ownsTool(data, "rack_frame"), "a rack isn't a tool")
+		data.tool = "chainsaw"
 		ok, message = Inventory.sell(data, "chainsaw")
 		assert(not ok and message == "Axes can't be sold", "axes aren't sold")
 	end)
@@ -536,7 +541,7 @@ function SelfChecks.run()
 		assert(SettingsService.volume("1") == nil and SettingsService.volume(nil) == nil, "not a number")
 		local data = {}
 		DataService.loadFixture(data, require(script.Parent.Fixtures.save_v1))
-		assert(data.settings and data.settings.animals == 1 and data.settings.ambience == 1, "old saves get full volume")
+		assert(data.settings and data.settings.animals == 1 and data.settings.ambience == 1 and data.settings.effects == 1, "old saves get full volume")
 	end)
 
 	check("owls: out from dusk to dawn only", function()
