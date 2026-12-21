@@ -119,7 +119,7 @@ end
 -- Speed lanes: the dirt paths along each bank (Enum.Material.Ground, used nowhere else) and the bridges speed a
 -- player running the lane's way, one way round a loop marked with arrows: the north path runs east (+X), the
 -- middle and hub bridges cross south (+Z), the south path runs west (-X), the west bridge crosses back north.
-Config.PathSpeedMultiplier = 2.5
+Config.PathSpeedMultiplier = 3.25
 Config.Bridges = {
 	{ x = -Config.PlotSpacing, z = -1 },
 	{ x = Config.PlotSpacing, z = 1 },

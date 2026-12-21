@@ -35,7 +35,8 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
     Templates: `ServerStorage.CoolerModels` (`cool_fan` 94102612599271, `cool_ac` 97587468265591,
     `cool_immersion` 109226900407486, `cool_liquid` 139141743746320, `cool_thermo` 123604205027082), centred, glow meshes set to Neon,
     outer face +X for side coolers and +Z for back coolers.
-  - Animals (`animals.py`) follow the owner's voxel reference: chunky bodies in two or three tones of fur, a lighter
+  - Animals (`animals.py`) follow the owner's voxel reference and the trees' rule (simple and smooth: one flat colour
+    per region, no per-voxel speckle or single-voxel trim; big rounded bodies built from 2x2x2 blocks): chunky bodies, a lighter
     muzzle and belly, black eyes and noses. Front towards -y, feet at z = 0. Built headless
     (`blender.exe -b --factory-startup --python <runner>` that loads `voxel.py` and `animals.py`, then `export_all`).
     Each moving part (LegFL/FR/BL/BR, Head, Tail, WingL/WingR, Ears, Antlers) is its own mesh, exported as its own
@@ -43,13 +44,20 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
     Templates: `ServerStorage.AnimalModels`, a Body (PrimaryPart, pivot at the feet) plus its parts, each moving part
     with a `Joint` attachment (hip, neck, tail root, wing shoulder); Antlers and Ears have `Follow = "Head"`. Scaled to
     studs next to a 5-stud player; Body and Head collide, nothing queries. Asset IDs (height in studs):
-    Moose 97094999309927 (12), Bear 76003497624196 (7), Deer 82860118680802 (8), Boar 120443818630661 (3.5),
-    Wolf 124113189837933 (4), Owl 92983371885027 (2.2), Squirrel 138991019484227 (1.4), Fox 125681798673112 (2.6),
-    Raccoon 100990268007288 (2.2), Rabbit 136462585717788 (1.8). (The first, single-mesh uploads of 2026-12-21 are
+    Moose 114027866576771 (12), Bear 130453895511234 (7), Deer 132040146586501 (8), Boar 128539162289402 (3.5),
+    Wolf 119376551456904 (4), Owl 104235849006588 (2.2), Squirrel 73759081993088 (1.4), Fox 106077914560626 (2.6),
+    Raccoon 136253557070842 (2.2), Rabbit 72504188463971 (1.8): the simplified set of 2026-12-21, swapped into the
+    templates in place (same joints). (The earlier speckled set and the first single-mesh uploads are
     unused.)
     **The importer sets each MeshPart's `PivotOffset` turned 90° and off-centre**: reset it
     (`PivotOffset = CFrame.new(0, -Size.Y / 2, 0)`) or every `PivotTo` tips the model over.
   - Gallery models are often far denser (2k–60k voxels, up to 15 colours). Simplify them to our grid with about 12 colours or fewer.
+  - Tree-cutting tools (`tools.py`, Hand Axe, Steel Axe, Chainsaw): one mesh each, the shaft up z and the blade or bar
+    towards +y. Templates: `ServerStorage.ToolModels.<tool id>` (`axe_hand`, `axe_steel`, `chainsaw`), a MeshPart
+    with a `Grip` CFrame attribute (where the hand holds it, from `GRIP` in `tools.py`); ForestService clones it as
+    the Tool's Handle and falls back to a plain part axe without one. Asset IDs: Hand Axe 127654864848794, Steel Axe
+    131091572479575, Chainsaw 94586420522613 (scaled to 0.7 in Studio, so it stands shorter than the player; Grip scaled
+    to match).
 
 ## Making a model
 
