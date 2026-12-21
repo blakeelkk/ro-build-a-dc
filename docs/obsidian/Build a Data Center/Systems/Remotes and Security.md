@@ -18,6 +18,7 @@ tags:
 | `ShopRequest` | RemoteFunction | client → server | `buy`, `sell`, `place`, `unplace`, `buyExpansion` (v0.1–0.2), `sellWood` (v0.3); `itemId`, `slot`, `index` | 10/s |
 | `ChopRequest` | RemoteEvent | client → server | none | axe cooldown |
 | `TutorialStep` | RemoteEvent | both | step id / `"skip"` | 2/s |
+| `SaveSettings` | RemoteFunction | client → server | animals and ambience volumes; each must be a real number, clamped to 0–1, else refused | 4/s |
 
 - Every handler runs in `pcall`; errors are logged and the request refused.
 - ProfileStore lives in `ServerPackages`, so clients never receive it.

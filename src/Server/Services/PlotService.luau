@@ -343,9 +343,9 @@ function PlotService.init()
 	end
 end
 
--- Gives the player the first free plot. If none is free, kicks them and returns false.
-function PlotService.claim(player: Player): boolean
-	for index = 1, Config.MaxPlots do
+-- Gives the player the first free plot (or plot `only`, for /plot). If none is free, kicks them and returns false.
+function PlotService.claim(player: Player, only: number?): boolean
+	for index = only or 1, only or Config.MaxPlots do
 		if owners[index] == nil then
 			local model = plotFolder:FindFirstChild(`Plot{index}`) :: Model
 			owners[index] = player
@@ -353,6 +353,9 @@ function PlotService.claim(player: Player): boolean
 			plots[player] = { index = index, model = model, items = model:FindFirstChild("Items") :: Folder }
 			return true
 		end
+	end
+	if only then
+		return false -- /plot asked for a taken plot: stay put
 	end
 	Log.warn("Plot", "server full", { user = player.UserId })
 	player:Kick("This server is full.")

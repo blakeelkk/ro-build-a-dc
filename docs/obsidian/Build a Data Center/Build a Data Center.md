@@ -57,6 +57,7 @@ v0.0–v0.4 are built and merged into `dev`. So are manual rack placement, voxel
 - [[Plots and Slots]]
 - [[Map and Terrain]]: the river valley, bridges, speed paths, hills, waterfall and lake
 - [[Lighting and Sky]]
+- [[Settings and Sound]]: the gear by the chat button, volume sliders, forest ambience and animal calls
 - [[Tutorial]]
 - [[Remotes and Security]]
 - [[Logging and Self-checks]]
