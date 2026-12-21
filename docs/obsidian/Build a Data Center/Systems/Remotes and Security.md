@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.0
-updated: 2026-12-18
+updated: 2026-12-21
 tags:
   - build-a-data-center
   - system

@@ -27,7 +27,14 @@ tags:
 - [ ] **Performance:** the terrain, about 10,000 forest parts on a full server and about 1,100 scenery trees. Check frame rate and memory on a phone ([[Map and Terrain]]).
 - [ ] **Waterfall close up:** it uses Roblox's built-in smoke texture. A custom water texture would look sharper up close, but it means an upload (the owner's call).
 - [ ] **The hub:** what goes on the landing ([[Decision - River valley map]]).
-- [ ] **Speed paths:** is 2.5× right, and should bridges count as path?
+- [x] **Speed paths:** bridges count, and the lanes run one way round a loop with moving arrows (2026-12-21). Still open: is 2.5× right?
+
+## Wildlife and sound (2026-12-21)
+
+- [ ] **Performance on a phone, again:** about 55 animated animals, 16 owls at night, and about 1,000 more arrow parts moving every frame ([[Map and Terrain]]).
+- [ ] **An owl close up:** owl perches are checked by rays, but nobody has looked at one perched at night since the last fix. Check one in a playtest.
+- [ ] **Sound mix:** the ambience levels (day 0.45, night 0.4) and the animal calls haven't been listened to ([[Settings and Sound]]).
+- [ ] **Arrow tips:** with the arrows see-through, the square where the two arms cross looks a little brighter.
 
 ## Watch in playtests
 

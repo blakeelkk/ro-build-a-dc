@@ -21,7 +21,7 @@ tags:
 > Argon has missed file edits and branch switches, so Studio kept running old scripts. It has also synced from Studio back to disk and undone edits. After editing, check the script's `Source` in Studio matches the file; if not, save the file again or restart `argon serve` and reconnect.
 
 - **Packages:** Wally. ProfileStore goes in `[server-dependencies]` → `ServerPackages` ([[Decision - Use ProfileStore]]).
-- **Models:** Blender 5.3 with the Blender MCP; scripts in `tools/blender/` ([[Voxel Models]]).
+- **Models:** Blender 5.3 with the Blender MCP; scripts in `tools/blender/` ([[Voxel Models]]). If the MCP isn't connected, Blender runs headless: `blender.exe -b --factory-startup --python <script> -- export`.
 - **Studio MCP:** Claude drives Studio (run Luau, playtest, screenshots, Open Cloud uploads, save the place). Testing tips are in the latest handover in `docs/handovers/`.
 - **PDF reader:** Poppler, so Claude can read PDF pages as images.
 
