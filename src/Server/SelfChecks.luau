@@ -492,6 +492,12 @@ function SelfChecks.run()
 		local hub = MapService.HubOrigin
 		assert(math.abs(MapService.heightAt(hub.X, hub.Z) - MapService.Ground) < 0.01, "hub isn't flat")
 		assert(MapService.heightAt(-680, 580) > 150 and MapService.heightAt(840, -580) > 150, "corners aren't hills")
+		-- a walkable meadow between the plots' back edges (and the west plots' sides) and the hills
+		local plotEdgeZ = Config.PlotRowZ + Config.PlotSize / 2
+		for _, spot in { Vector2.new(0, plotEdgeZ + 40), Vector2.new(0, -(plotEdgeZ + 40)), Vector2.new(-2 * Config.PlotSpacing - 40, 150) } do
+			assert(math.abs(MapService.heightAt(spot.X, spot.Y) - MapService.Ground) < 2.5, `no meadow at {spot}`)
+		end
+		assert(MapService.InnerHalfZ >= plotEdgeZ + 60, "the valley floor stops at the plots")
 		-- the west end: a pool under a cliff, the channel on top FALL_HEIGHT up; the east end: a lake, hills past it
 		local fallX = MapService.FallX
 		local pool, _, poolWater = MapService.heightAt(fallX - 4, 0)

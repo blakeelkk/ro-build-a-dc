@@ -16,7 +16,7 @@ local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
 local SpeedPathController = {}
 
 local ALONG = 0.7 -- how much of the movement must be the lane's way (cos of about 45 degrees)
-local ARROW_SPEED = 6 -- studs a second the arrows glide
+local ARROW_SPEED = 10 -- studs a second the arrows glide
 
 type Arrow = { pivot: CFrame, parts: { BasePart }, rest: { CFrame }, spacing: number } -- where it rests, kept apart from where it's drawn
 local arrows: { [Model]: Arrow } = {}

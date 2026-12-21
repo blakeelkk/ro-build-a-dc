@@ -1,6 +1,7 @@
 """Forest animals: moose, bear, deer, boar, wolf, owl, squirrel, fox, raccoon and rabbit, after the owner's voxel
-reference (chunky bodies, flat fur in two or three tones, a lighter muzzle and belly, black eyes and noses).
-Our style: voxel SIZE 0.25, flat colours, no outlines, at most about 10 colours each.
+reference (chunky bodies, a lighter muzzle and belly, black eyes and noses).
+Our style: voxel SIZE 0.25, flat colours, no outlines, at most about 10 colours each. As with the trees, each
+region (body, back, belly, head, muzzle) is one flat colour: no per-voxel speckle, no single-voxel trim.
 Grid: x across (centred), y along the body with the FRONT towards -y (it faces Roblox -Z), z up, feet at z = 0.
 Every moving part is its own mesh, exported as its own MeshPart, so the game can animate them: LegFL, LegFR, LegBL,
 LegBR (front/back, left = smaller x), Head, Tail, WingL/WingR, Ears; Body holds the rest. Legs come first in each
@@ -13,20 +14,18 @@ LEGS = ("LegFL", "LegFR", "LegBL", "LegBR")
 
 
 def ell(g, cx, cy, cz, rx, ry, rz, c):
-    """Fills an ellipsoid; c is a palette key or f(x, y, z) -> key."""
-    for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
-        for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
-            for z in range(max(0, int(cz - rz) - 1), int(cz + rz) + 2):
-                if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 <= 1:
-                    g[(x, y, z)] = c(x, y, z) if callable(c) else c
-
-
-def fur(*keys):
-    """Flat fur in a few tones, picked per voxel by a fixed hash, so the pattern is the same on every build."""
-    def pick(x, y, z):
-        h = (x * 73856093) ^ (y * 19349663) ^ (z * 83492791)
-        return keys[h % len(keys)]
-    return pick
+    """Fills an ellipsoid; c is a palette key or f(x, y, z) -> key. Big ones (every radius 4.5 or more) are built
+    from 2x2x2 blocks on an even grid, so their curves step in fewer, larger blocks: the simple, smooth look."""
+    s = 2 if min(rx, ry, rz) >= 4.5 else 1
+    for bx in range((int(cx - rx) - 2) // s * s, int(cx + rx) + 2, s):
+        for by in range((int(cy - ry) - 2) // s * s, int(cy + ry) + 2, s):
+            for bz in range(max(0, (int(cz - rz) - 2) // s * s), int(cz + rz) + 2, s):
+                m = (s - 1) / 2  # test the block's centre
+                if ((bx + m - cx) / rx) ** 2 + ((by + m - cy) / ry) ** 2 + ((bz + m - cz) / rz) ** 2 <= 1:
+                    for x in range(bx, bx + s):
+                        for y in range(by, by + s):
+                            for z in range(bz, bz + s):
+                                g[(x, y, z)] = c(x, y, z) if callable(c) else c
 
 
 def recolour(g, keep, c):
@@ -60,13 +59,13 @@ def moose():
     parts = {k: {} for k in (*LEGS, "Body", "Head", "Antlers")}
     legs(parts, (4, 11), (8, 24), 20, "M", "K", 2, "W", 4)  # tops inside the body, so they join it
     g = parts["Body"]
-    ell(g, cx, 17, 22, 6, 12, 6.5, fur("M", "L", "L"))
+    ell(g, cx, 17, 22, 6, 12, 6.5, "L")
     recolour(g, lambda x, y, z: z >= 27, "M")  # darker back
-    ell(g, cx, 10, 28, 5, 5.5, 4.5, fur("M", "B", "M"))  # shoulder hump
-    ell(g, cx, 5, 28, 3.5, 4, 5.5, fur("M", "B"))  # neck
+    ell(g, cx, 10, 28, 5, 5.5, 4.5, "M")  # shoulder hump
+    ell(g, cx, 5, 28, 3.5, 4, 5.5, "M")  # neck
     box(g, cx, 2, 22, cx, 3, 26, "B")  # the bell under the throat
     g = parts["Head"]
-    ell(g, cx, -1, 33, 3.5, 6, 3.5, fur("M", "L"))
+    ell(g, cx, -1, 33, 3.5, 6, 3.5, "M")
     ell(g, cx, -6, 31, 3, 3.5, 3, "T")  # long pale muzzle
     pair(g, cx, cx - 1, -9, 32, "K")  # nostrils
     pair(g, cx, cx - 3, -1, 35, "Y")  # yellow eyes...
@@ -80,9 +79,6 @@ def moose():
             x = cx + d * s
             top = 38 + min(4, (d - 3) // 2)
             box(g, x, 0, 38, x, 2, top, "A")  # a broad flat palm, rising outwards
-            if d % 2 == 1:
-                box(g, x, 1, top + 1, x, 1, top + 3, "A")  # tines along the top
-        box(g, cx + 4 * s, 0, 38, cx + 13 * s, 0, 38, "a")  # shaded front edge
     MODELS[name] = finish(name, P, parts, SIZE)
 
 
@@ -99,20 +95,14 @@ def bear():
     g = parts["Body"]
 
     def banded(x, y, z):
-        h = ((x * 73856093) ^ (y * 19349663)) % 3
-        return "D" if (z + h) % 4 == 0 else ("L" if z < 9 and y < 10 else "M")
+        return "L" if z < 9 and y < 10 else "M"  # a lighter chest, the rest one brown
     ell(g, cx, 18, 15, 11.5, 15, 11, banded)
     ell(g, cx, 10, 22, 9, 7, 6, banded)  # the shoulder hump
     g = parts["Head"]
     ell(g, cx, 0, 16, 8, 7, 7, banded)
     ell(g, cx, -6, 13, 4, 3, 3, "T")  # pale muzzle
     box(g, cx - 1, -9, 14, cx + 1, -9, 15, "K")  # nose
-    box(g, cx - 2, -9, 11, cx + 2, -8, 11, "R")  # open mouth...
-    for x in (cx - 2, cx, cx + 2):
-        g[(x, -9, 12)] = "W"  # ...with teeth
-        g[(x, -9, 10)] = "W"
     pair(g, cx, cx - 4, -6, 18, "K")  # eyes
-    pair(g, cx, cx - 4, -6, 19, "W")  # with a glint
     for s in (-1, 1):
         ell(g, cx + 6 * s, 1, 22, 2, 1.5, 2, "D")  # round ears
     MODELS[name] = finish(name, P, parts, SIZE)
@@ -125,7 +115,7 @@ def deer():
     parts = {k: {} for k in (*LEGS, "Body", "Head", "Antlers")}
     legs(parts, (3, 7), (4, 16), 15, "M", "K", 1, w=1)
     g = parts["Body"]
-    ell(g, cx, 10, 17, 3.5, 8, 3.5, fur("M", "M", "D"))
+    ell(g, cx, 10, 17, 3.5, 8, 3.5, "M")
     recolour(g, lambda x, y, z: z <= 15, "L")  # pale belly
     for i in range(7):
         ell(g, cx, 4 - i * 0.5, 19 + i, 2, 2, 1.5, "M")  # neck, rising forward
@@ -157,11 +147,10 @@ def boar():
     parts = {k: {} for k in (*LEGS, "Body", "Head")}
     legs(parts, (2, 9), (6, 17), 5, "D", "K")
     g = parts["Body"]
-    ell(g, cx, 12, 9, 5.5, 9, 6, fur("M", "L", "M", "D"))
-    for y in range(1, 20, 2):
-        box(g, cx, y, 15 - abs(y - 8) // 4, cx, y, 16 - abs(y - 8) // 4, "R")  # bristly ridge down the back
+    ell(g, cx, 12, 9, 5.5, 9, 6, "M")
+    recolour(g, lambda x, y, z: z >= 13, "D")  # a dark back
     g = parts["Head"]
-    ell(g, cx, 1, 9, 5.5, 5, 5.5, fur("L", "M"))
+    ell(g, cx, 1, 9, 5.5, 5, 5.5, "L")
     box(g, cx - 2, -7, 5, cx + 2, -3, 9, "L")  # snout
     box(g, cx - 2, -8, 5, cx + 2, -8, 9, "S")  # the flat nose disc
     pair(g, cx, cx - 1, -8, 7, "K")  # nostrils
@@ -180,12 +169,12 @@ def wolf():
     parts = {k: {} for k in (*LEGS, "Body", "Head", "Tail")}
     legs(parts, (2, 7), (4, 19), 9, "G", "K", 1, "W", 4)
     g = parts["Body"]
-    ell(g, cx, 12, 12, 4, 10, 4.5, fur("G", "G", "L"))
+    ell(g, cx, 12, 12, 4, 10, 4.5, "G")
     recolour(g, lambda x, y, z: z >= 15, "D")  # dark saddle
     recolour(g, lambda x, y, z: z <= 9, "W")  # pale belly
-    ell(g, cx, 3, 12, 4, 3, 4.5, fur("W", "L"))  # white chest
+    ell(g, cx, 3, 12, 4, 3, 4.5, "W")  # white chest
     g = parts["Head"]
-    ell(g, cx, -3, 12, 3.5, 4, 3, fur("G", "L"))  # head held low, prowling
+    ell(g, cx, -3, 12, 3.5, 4, 3, "G")  # head held low, prowling
     box(g, cx - 1, -8, 10, cx + 1, -6, 12, "W")  # muzzle
     g[(cx, -9, 12)] = "K"  # nose
     pair(g, cx, cx - 2, -6, 13, "Y")  # amber eyes
@@ -204,12 +193,12 @@ def owl():
     cx = 5
     parts = {k: {} for k in ("Body", "Head", "WingL", "WingR")}
     g = parts["Body"]
-    ell(g, cx, 5, 7, 4.5, 3.5, 6, fur("T", "T", "D"))
+    ell(g, cx, 5, 7, 4.5, 3.5, 6, "T")
     recolour(g, lambda x, y, z: y <= 3, "W")  # white front
     for x in (cx - 2, cx - 1, cx + 1, cx + 2):
         g[(x, 3, 0)] = "G"  # talons
     g = parts["Head"]
-    ell(g, cx, 4, 15, 4.5, 3.5, 3.5, fur("T", "D"))
+    ell(g, cx, 4, 15, 4.5, 3.5, 3.5, "T")
     recolour(g, lambda x, y, z: y <= 2 and abs(x - cx) <= 3, "W")  # heart-shaped face
     pair(g, cx, cx - 2, 1, 15, "K")  # eyes
     g[(cx, 0, 14)] = "P"  # beak
@@ -226,7 +215,7 @@ def squirrel():
     cx = 4
     parts = {k: {} for k in ("Body", "Head", "Tail")}
     g = parts["Body"]
-    ell(g, cx, 4, 5, 3, 3, 4.5, fur("M", "D"))
+    ell(g, cx, 4, 5, 3, 3, 4.5, "M")
     recolour(g, lambda x, y, z: y <= 2 and abs(x - cx) <= 1, "L")  # pale belly
     pair(g, cx, cx - 1, 1, 6, "L")  # paws held up
     box(g, cx - 2, 2, 0, cx + 2, 3, 0, "D")  # feet
@@ -236,8 +225,8 @@ def squirrel():
     g[(cx, -1, 11)] = "K"  # nose
     pair(g, cx, cx - 2, 3, 14, "D")  # ears
     g = parts["Tail"]
-    ell(g, cx, 9, 8, 2.5, 2.5, 6, fur("D", "M"))  # big bushy tail up the back
-    ell(g, cx, 11, 14, 2, 3, 2, fur("D", "M"))  # curled over at the top
+    ell(g, cx, 9, 8, 2.5, 2.5, 6, "D")  # big bushy tail up the back
+    ell(g, cx, 11, 14, 2, 3, 2, "D")  # curled over at the top
     MODELS[name] = finish(name, P, parts, SIZE)
 
 
@@ -247,14 +236,14 @@ def fox():
     cx = 5
     parts = {k: {} for k in ("LegFL", "LegFR", "Body", "Head", "Tail")}
     g = parts["Body"]
-    ell(g, cx, 5, 6, 4, 4, 6, fur("O", "O", "o"))
+    ell(g, cx, 5, 6, 4, 4, 6, "O")
     recolour(g, lambda x, y, z: y <= 3 and abs(x - cx) <= 1 and z >= 4, "W")  # white chest
     for s in (-1, 1):
         g = parts["LegFL" if s < 0 else "LegFR"]
         box(g, cx + 2 * s, 1, 0, cx + 2 * s, 2, 5, "O")  # front legs...
         box(g, cx + 2 * s, 1, 0, cx + 2 * s, 2, 2, "K")  # ...in black socks
     g = parts["Head"]
-    ell(g, cx, 3, 15, 4, 3.5, 3.5, fur("O", "o"))
+    ell(g, cx, 3, 15, 4, 3.5, 3.5, "O")
     box(g, cx - 1, -1, 12, cx + 1, 0, 14, "W")  # muzzle
     recolour(g, lambda x, y, z: z <= 13 and abs(x - cx) >= 2, "W")  # white cheeks
     g[(cx, -2, 14)] = "K"  # nose
@@ -263,7 +252,7 @@ def fox():
         box(g, cx + 3 * s, 3, 18, cx + 3 * s, 4, 19, "O")  # ears...
         g[(cx + 3 * s, 3, 20)] = "K"  # ...with black tips
     g = parts["Tail"]
-    ell(g, cx + 3, 9, 3, 2, 4, 2, fur("O", "o"))
+    ell(g, cx + 3, 9, 3, 2, 4, 2, "O")
     ell(g, cx + 3, 12, 3, 1.5, 1.5, 1.5, "W")  # white tip
     MODELS[name] = finish(name, P, parts, SIZE)
 
@@ -274,7 +263,7 @@ def raccoon():
     cx = 5
     parts = {k: {} for k in ("Body", "Head", "Tail")}
     g = parts["Body"]
-    ell(g, cx, 5, 6, 4.5, 4, 6, fur("G", "G", "D"))
+    ell(g, cx, 5, 6, 4.5, 4, 6, "G")
     recolour(g, lambda x, y, z: y <= 3 and abs(x - cx) <= 2, "L")  # pale belly
     pair(g, cx, cx - 2, 1, 0, "K")  # feet
     pair(g, cx, cx - 2, 2, 0, "K")
@@ -290,7 +279,7 @@ def raccoon():
         g[(cx + 3 * s, 3, 19)] = "W"
     g = parts["Tail"]
     for y in range(8, 15):
-        box(g, cx - 1, y, 1, cx + 1, y, 3, "K" if y % 2 else "L")  # ringed tail lying out behind
+        box(g, cx - 1, y, 1, cx + 1, y, 3, "K" if (y // 2) % 2 else "L")  # ringed tail lying out behind, broad rings
     MODELS[name] = finish(name, P, parts, SIZE)
 
 
@@ -300,12 +289,12 @@ def rabbit():
     cx = 4
     parts = {k: {} for k in ("Body", "Head", "Ears")}
     g = parts["Body"]
-    ell(g, cx, 5, 5, 3.5, 4.5, 5, fur("W", "W", "G"))
+    ell(g, cx, 5, 5, 3.5, 4.5, 5, "W")
     recolour(g, lambda x, y, z: y <= 2 and abs(x - cx) <= 1, "w")  # white chest
     box(g, cx - 2, 2, 0, cx + 2, 3, 0, "D")  # front feet
     ell(g, cx, 10, 4, 1.5, 1.5, 1.5, "w")  # cotton tail
     g = parts["Head"]
-    ell(g, cx, 1, 11, 3, 3, 3, fur("W", "G"))
+    ell(g, cx, 1, 11, 3, 3, 3, "W")
     pair(g, cx, cx - 3, 0, 12, "K")  # eyes on the sides
     g[(cx, -2, 11)] = "P"  # nose
     g = parts["Ears"]

@@ -201,7 +201,7 @@ local function chop(player: Player)
 	EconomyService.changed(player)
 end
 
--- Gives the player their best axe, replacing any older one. Built in code: a Handle and a head.
+-- Gives the player their best axe, replacing any older one.
 local function giveAxe(player: Player, toolId: string)
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if not backpack then
@@ -221,24 +221,39 @@ local function giveAxe(player: Player, toolId: string)
 	tool.Name = item.name
 	tool.CanBeDropped = false
 	tool:SetAttribute("DataCenterAxe", true)
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.35, 3, 0.35)
-	handle.Color = Color3.fromRGB(120, 85, 50)
-	handle.CanCollide = false
-	handle.Massless = true
-	handle.Parent = tool
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Size = Vector3.new(0.3, 0.8, 1.3)
-	head.Color = item.color
-	head.CanCollide = false
-	head.Massless = true
-	head.CFrame = handle.CFrame * CFrame.new(0, 1.2, 0.5)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0, weld.Part1 = handle, head
-	weld.Parent = head
-	head.Parent = tool
+	-- The voxel model (ServerStorage.ToolModels.<tool id>, one MeshPart; its Grip attribute is where the hand holds
+	-- it); a plain handle and head if it's missing.
+	local models = ServerStorage:FindFirstChild("ToolModels")
+	local template = models and models:FindFirstChild(toolId)
+	if template and template:IsA("BasePart") then
+		local handle = template:Clone()
+		handle.Name = "Handle"
+		handle.Anchored, handle.CanCollide, handle.CanQuery, handle.CanTouch, handle.Massless = false, false, false, false, true
+		handle.Parent = tool
+		local grip = template:GetAttribute("Grip")
+		if typeof(grip) == "CFrame" then
+			tool.Grip = grip
+		end
+	else
+		local handle = Instance.new("Part")
+		handle.Name = "Handle"
+		handle.Size = Vector3.new(0.35, 3, 0.35)
+		handle.Color = Color3.fromRGB(120, 85, 50)
+		handle.CanCollide = false
+		handle.Massless = true
+		handle.Parent = tool
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Size = Vector3.new(0.3, 0.8, 1.3)
+		head.Color = item.color
+		head.CanCollide = false
+		head.Massless = true
+		head.CFrame = handle.CFrame * CFrame.new(0, 1.2, 0.5)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0, weld.Part1 = handle, head
+		weld.Parent = head
+		head.Parent = tool
+	end
 	-- Activated fires on the server too, so no remote is needed (review: server picks the tree).
 	tool.Activated:Connect(function()
 		local swing = Instance.new("StringValue") -- the default Animate script plays a slash for this

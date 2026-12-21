@@ -19,9 +19,11 @@ local MapService = {}
 
 local SEED = 7.31 -- offsets the noise; change it for a different (but still fixed) map
 local VOXEL = 4
--- The valley floor players can reach; the hills rise straight from the plots' back and west edges, and past the hub.
-local INNER_MIN_X, INNER_MAX_X = -2 * Config.PlotSpacing, 540
-local INNER_HALF_Z = Config.PlotRowZ + Config.PlotSize / 2
+-- The valley floor players can reach: a meadow VALLEY_MARGIN wide round the plots' back and west edges, then the
+-- hills. The east end (past the hub, to the lake) is unchanged.
+local VALLEY_MARGIN = 60
+local INNER_MIN_X, INNER_MAX_X = -2 * Config.PlotSpacing - VALLEY_MARGIN, 540
+local INNER_HALF_Z = Config.PlotRowZ + Config.PlotSize / 2 + VALLEY_MARGIN
 local GROUND = 1 -- the valley floor, flush with the (hidden) plot floors' tops
 local HILL_WIDTH, HILL_HEIGHT = 300, 200 -- wide enough to stay under about 45 degrees: steeper grass draws as lines
 -- Terrain runs this far past the hills' crest, so no camera inside the walls can see over it to the map's end.
@@ -30,7 +32,7 @@ local BEYOND_CREST = 60
 -- gentle grass like the rest of the hills (a steep wall flickers between grass and rock in patches)
 local GORGE_WIDTH = 300
 local CAMERA_MAX_ZOOM = 80 -- studs; from the walls at this zoom the camera stays below the crest
-local WALL_MARGIN = 30 -- invisible walls stand this far up the hills
+local WALL_MARGIN = 50 -- invisible walls stand this far up the hills
 -- River: water surface at WATER_LEVEL, bed at BED, banks sloping back up to GROUND.
 local WATER_LEVEL, BED = -4, -26
 local WATER_HALF, BANK = 20, 16 -- a wide, gentle bank: about 17 degrees down to the water
