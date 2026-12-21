@@ -321,7 +321,7 @@ assert(#tiles == 2 and #edges == 1)
     * `slope`, `ridge`, `outer` and `inner` are built from WedgeParts with the Config pitch.
     * `gable` is a triangular wall of 2 wedges filling from the wall top to the roof's ridge line on that edge.
     * `eave` is a 12 × 1 × 2 trim strip.
-    * Wood roofs use WoodPlanks, Stone roofs Slate, and Industrial roofs CorrugatedPlate (the `RustedMetal` variant if it exists).
+    * Wood roofs use WoodPlanks, Stone roofs Slate, and Industrial roofs Metal (Roblox has no corrugated material; the `RustedMetal` variant if it exists).
   * **Lamps:** a `lamp_industrial` hangs under every Industrial `flat` and `skylight` tile where `(x + y) % 2 == 0`.
 
 - [ ] **Step 2: Playtest.**
@@ -410,7 +410,7 @@ assert(#tiles == 2 and #edges == 1)
 
 - [ ] **Step 2: Build the voxel models in Blender** with `voxel.py`, using the existing palette: `window_band` (multi-pane factory window, 12 wide), `doorway_frame`, `pillar_cap_stone`, `pillar_cap_industrial`, `truss_industrial` and `beam_timber`. Export them to `assets/models/Building_<name>.fbx`, then upload and insert them through the same flow as the tool models.
 
-- [ ] **Step 3: Generate the materials.** Use `generate_material` for `CrackedConcrete` (base Concrete), `GrimyBrick` (base Brick) and `RustedMetal` (base CorrugatedPlate), into MaterialService.
+- [ ] **Step 3: Generate the materials.** Use `generate_material` for `CrackedConcrete` (base Concrete), `GrimyBrick` (base Brick) and `RustedMetal` (base Metal), into MaterialService.
 
 - [ ] **Step 4: Playtest.**
   * Take the Task 5 screenshots again.

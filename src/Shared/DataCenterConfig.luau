@@ -6,7 +6,7 @@ local Config = {}
 
 export type Item = {
 	id: string,
-	category: string, -- "Rack", "Server", "Power" or "Cooling"
+	category: string, -- "Rack", "Server", "Power", "Cooling", "Tool", "Wall" or "Roof"
 	name: string,
 	cost: number,
 	color: Color3,
@@ -22,6 +22,9 @@ export type Item = {
 	unit: Vector3?, -- cooling: its fixed size in studs (width along its row, height, depth out from the rack)
 	damage: number?, -- tools: health taken per hit
 	cooldown: number?, -- tools: seconds between hits
+	buildTier: string?, -- walls and roofs: "wood", "stone" or "industrial" (Config.BuildingTiers)
+	kind: string?, -- walls and roofs: "solid", "window", ... (Config.WallKinds, Config.RoofKinds)
+	woodCost: number?, -- walls and roofs of the Wood tier: paid in wood, not cash
 }
 
 -- A rack, keyed by its anchor tile (lowest x, lowest y). servers maps a start slot ("1".."20") to a server id.
@@ -45,7 +48,7 @@ export type Stats = {
 
 ----- Saving -----
 Config.DataStoreName = "DataCenter_live" -- FROZEN from v0.4: renaming it wipes every player. DataService adds "_Studio" in Studio
-Config.SaveVersion = 2 -- the save layout version this code knows
+Config.SaveVersion = 3 -- the save layout version this code knows
 
 ----- New players (given once, by Inventory.setupNewPlayer) -----
 Config.StartingCash = 0 -- the first money comes from wood (v0.3)
@@ -62,7 +65,26 @@ Config.OfflineRate = 0.2
 Config.OfflineMaxHours = 8
 Config.MaxPerSupportCategory = 12 -- generators (coolers have no limit: the room on each rack limits them)
 Config.PowerAndHeat = true -- the power limit and the overheat slowdown, on from v0.2 (review C11)
-Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true }
+Config.ShopCategories = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true, Wall = true, Roof = true }
+
+----- Building (v0.5): floors, walls and roofs in three tiers. Floor tiers go up together, plot-wide -----
+Config.BuildingTiers = { "wood", "stone", "industrial" }
+Config.TierIndex = { wood = 1, stone = 2, industrial = 3 } :: { [string]: number }
+Config.WallHeight = { wood = 32, stone = 40, industrial = 52 } :: { [string]: number }
+-- Per floored tile, and per wall or roof item: wood at the Wood tier, cash above it
+Config.FloorPrice = { wood = { wood = 4 }, stone = { cash = 400 }, industrial = { cash = 4000 } } :: { [string]: { wood: number?, cash: number? } }
+Config.PiecePrice = { wood = { wood = 2 }, stone = { cash = 50 }, industrial = { cash = 400 } } :: { [string]: { wood: number?, cash: number? } }
+Config.UpgradePrice = { stone = 50000, industrial = 750000 } :: { [string]: number }
+Config.FloorsToUpgrade = { stone = 16, industrial = 48 } :: { [string]: number }
+Config.TierBanner = {
+	stone = "You can now purchase stone brick walls and slate roofing",
+	industrial = "You can now purchase industrial brick walls and corrugated metal roofing",
+} :: { [string]: string }
+Config.RoofMin, Config.RoofMax, Config.RoofStep, Config.RoofPitch = 20, 80, 4, 8 -- studs above the floor; a slope rises RoofPitch per tile
+Config.RackNeedsTier = { [4] = "stone", [5] = "industrial" } :: { [number]: string? } -- by rack tier; tiers 2+ need a floor, tier 1 doesn't
+Config.WallKinds = { "solid", "window", "doorway", "loading" }
+Config.RoofKinds = { "flat", "skylight", "slope", "ridge", "outer", "inner", "gable", "eave" }
+Config.RoofEdgeKinds = { gable = true, eave = true } -- sit on a tile edge; the rest cover a tile
 
 ----- Forest (v0.3): each plot is a GridSize x GridSize grid of tiles keyed "x,y"; racks stand on cleared tiles -----
 Config.StartingTool = "axe_hand"
@@ -211,8 +233,23 @@ Config.Items = {
 	{ id = "chainsaw", category = "Tool", name = "Chainsaw", cost = 5000, damage = 4, cooldown = 0.25, color = Color3.fromRGB(230, 120, 20) },
 } :: { Item }
 
+-- Walls and roofs: one item per tier and kind, e.g. wall_stone_window ("Stone Window Wall"), roof_industrial_skylight
+local TIER_COLOURS = { wood = Color3.fromRGB(150, 110, 70), stone = Color3.fromRGB(130, 130, 135), industrial = Color3.fromRGB(120, 70, 55) }
+local ROOF_NAMES = { flat = "Flat Roof", skylight = "Skylight", slope = "Roof Slope", ridge = "Roof Ridge", outer = "Outer Roof Corner", inner = "Inner Roof Corner", gable = "Gable", eave = "Eave" }
+for _, tier in Config.BuildingTiers do
+	local price = Config.PiecePrice[tier]
+	local tierName = string.upper(string.sub(tier, 1, 1)) .. string.sub(tier, 2)
+	for _, kind in Config.WallKinds do
+		local kindName = string.upper(string.sub(kind, 1, 1)) .. string.sub(kind, 2)
+		table.insert(Config.Items, { id = `wall_{tier}_{kind}`, category = "Wall", name = `{tierName} {kindName} Wall`, cost = price.cash or 0, woodCost = price.wood, buildTier = tier, kind = kind, color = TIER_COLOURS[tier] })
+	end
+	for _, kind in Config.RoofKinds do
+		table.insert(Config.Items, { id = `roof_{tier}_{kind}`, category = "Roof", name = `{tierName} {ROOF_NAMES[kind]}`, cost = price.cash or 0, woodCost = price.wood, buildTier = tier, kind = kind, color = TIER_COLOURS[tier] })
+	end
+end
+
 ----- Load-time checks -----
-local CATEGORIES = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true }
+local CATEGORIES = { Rack = true, Server = true, Power = true, Cooling = true, Tool = true, Wall = true, Roof = true }
 
 Config.ItemsById = {} :: { [string]: Item }
 local rackTiers: { [number]: boolean } = {}
@@ -235,6 +272,8 @@ for _, item in Config.Items do
 		assert(item.mount == "top" or item.mount == "side" or item.mount == "back", `{item.id}: unknown mount`)
 	elseif item.category == "Tool" then
 		assert(item.damage and item.cooldown, `{item.id}: tool needs damage and a cooldown`)
+	elseif item.category == "Wall" or item.category == "Roof" then
+		assert(item.buildTier and Config.TierIndex[item.buildTier] and item.kind, `{item.id}: piece needs a buildTier and a kind`)
 	end
 	Config.ItemsById[item.id] = item
 end

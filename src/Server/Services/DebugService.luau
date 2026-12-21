@@ -27,6 +27,7 @@ local COMMANDS: { [string]: (Player, any, number?, string?) -> () } = {
 	resetplot = function(player, data)
 		data.items, data.placements, data.clearedTiles, data.wood, data.tool = {}, {}, {}, 0, Config.StartingTool
 		data.tutorialDone = {}
+		data.building = { tier = "wood", storeys = { ["0"] = { floors = {}, walls = {}, edges = {}, roofs = {} } } }
 		Inventory.setupNewPlayer(data)
 		Inventory.repair(data) -- reopens the starting tiles
 		EconomyService.changed(player)

@@ -116,11 +116,11 @@ This was never part of the rollout plan, which runs from leaks (v0.5) to polish 
 
 | | Wood | Stone | Industrial |
 | --- | --- | --- | --- |
-| Floor | Wood planks | Slate flagstones | Cracked concrete |
-| Walls | Vertical timber boards, with a timber post at each end | Stone brick, with a stone pillar at each end | Red-brown brick with a grime band, a concrete pillar at each end, and a beam along the top |
+| Floor | Wood planks | Slate flagstones | Concrete |
+| Walls (voxel models) | Horizontal boards of mixed lengths in four browns, dark corner posts | Grey bricks in running bond, mortar set back | Corrugated ribs, orange-red above a teal band, dark steel columns | Corrugated metal, orange-red above a teal band, between dark steel columns |
 | Wall height | 32 studs | 40 studs | 52 studs |
 | Roofing | Wooden shingles | Slate | Corrugated metal on steel trusses |
-| Loading door | Sliding barn door | Steel security shutter | Rolling shutter |
+| Loading door (standing open) | Barn door slid aside on its rail | Grey roller shutter, rolled up | Roller shutter, rolled up, with a hazard strip |
 | Floors unlock | Small and Standard racks | High-Density rack | Quantum rack |
 
 ## Prices and requirements
@@ -144,7 +144,7 @@ These are starting values in `DataCenterConfig`, for tuning in playtests.
 
 * **Big surfaces: plain parts built in code.**
   * This covers floors, walls, flat roofs, slopes, gable ends and eaves.
-  * Each tier uses Roblox's built-in materials: WoodPlanks, Slate, Brick, Concrete, CorrugatedPlate and Glass.
+  * Each tier uses Roblox's built-in materials: WoodPlanks, Slate, Brick, Concrete, Metal and Glass (there is no corrugated material: the `RustedMetal` variant gives Industrial roofs that look).
   * The Industrial tier also uses three custom materials made with Studio's material generator: cracked concrete, grimy brick and rusted corrugated metal.
   * Floor runs along a row of tiles are merged into one part, as the cleared ground is today.
   * Slope pieces are wedge parts. Corners and ridges are a few wedges each.

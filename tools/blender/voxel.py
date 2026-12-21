@@ -53,34 +53,84 @@ def _hex(c):
     return [int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)] + [1.0]
 
 
-def _geometry(g, size, center=True):
+def _greedy(cells):
+    """Cover a set of (u, v) -> colour cells with as few same-colour rectangles as it greedily can.
+    Returns (u0, v0, u1, v1, colour) with inclusive bounds."""
+    left, rects = dict(cells), []
+    for u, v in sorted(cells):
+        if (u, v) not in left:
+            continue
+        c = left[(u, v)]
+        u1 = u
+        while left.get((u1 + 1, v)) == c:
+            u1 += 1
+        v1 = v
+        while all(left.get((uu, v1 + 1)) == c for uu in range(u, u1 + 1)):
+            v1 += 1
+        for uu in range(u, u1 + 1):
+            for vv in range(v, v1 + 1):
+                del left[(uu, vv)]
+        rects.append((u, v, u1, v1, c))
+    return rects
+
+
+def _geometry(g, size, center=True, merge=False):
+    """merge=True joins neighbouring exposed faces of one colour on one plane into a single quad (greedy meshing):
+    far fewer triangles for big flat models like walls. Off by default so existing models build exactly as before."""
     xs, ys, zs = zip(*g)
     # origin at bottom centre, or at grid (0,0,0) so separately built parts line up
     off = ((min(xs) + max(xs) + 1) / 2, (min(ys) + max(ys) + 1) / 2, min(zs)) if center else (0, 0, 0)
     verts, index, faces, face_keys = [], {}, [], []
+
+    def corner(p):
+        if p not in index:
+            index[p] = len(verts)
+            verts.append(tuple((p[i] - off[i]) * size for i in range(3)))
+        return index[p]
+
+    if not merge:
+        for (x, y, z), c in g.items():
+            for (dx, dy, dz), corners in _FACES:
+                if (x + dx, y + dy, z + dz) in g:
+                    continue  # hidden face
+                faces.append([corner((x + cx, y + cy, z + cz)) for cx, cy, cz in corners])
+                face_keys.append(c)
+        return verts, faces, face_keys
+
+    planes = {}  # (face index, plane coordinate) -> {(u, v): colour}
     for (x, y, z), c in g.items():
-        for (dx, dy, dz), corners in _FACES:
+        p = (x, y, z)
+        for f, ((dx, dy, dz), _) in enumerate(_FACES):
             if (x + dx, y + dy, z + dz) in g:
-                continue  # hidden face
+                continue
+            n = (dx, dy, dz).index(next(d for d in (dx, dy, dz) if d))  # the face's normal axis
+            a, b = [i for i in range(3) if i != n]
+            planes.setdefault((f, p[n]), {})[(p[a], p[b])] = c
+    for (f, level), cells in planes.items():
+        normal, corners = _FACES[f]
+        n = [i for i in range(3) if normal[i]][0]
+        a, b = [i for i in range(3) if i != n]
+        for u0, v0, u1, v1, c in _greedy(cells):
             quad = []
-            for cx, cy, cz in corners:
-                p = (x + cx, y + cy, z + cz)
-                if p not in index:
-                    index[p] = len(verts)
-                    verts.append(tuple((p[i] - off[i]) * size for i in range(3)))
-                quad.append(index[p])
+            for cc in corners:  # stretch the unit face's corners over the rectangle, keeping its winding
+                p = [0, 0, 0]
+                p[n] = level + cc[n]
+                p[a] = u0 if cc[a] == 0 else u1 + 1
+                p[b] = v0 if cc[b] == 0 else v1 + 1
+                quad.append(corner(tuple(p)))
             faces.append(quad)
             face_keys.append(c)
     return verts, faces, face_keys
 
 
-def build(name, g, palette, size=1.0, center=True):
+def build(name, g, palette, size=1.0, center=True, merge=False):
     """Build (or rebuild) one mesh object from grid g. size = edge length of one voxel.
-    For multi-part models pass center=False and the same palette to every part, then join()."""
+    For multi-part models pass center=False and the same palette to every part, then join().
+    merge=True joins flat same-colour faces (see _geometry) for big models."""
     missing = {c for c in g.values()} - palette.keys()
     assert not missing, f"palette has no colour for {missing}"
     keys = sorted(palette)
-    verts, faces, face_keys = _geometry(g, size, center)
+    verts, faces, face_keys = _geometry(g, size, center, merge)
 
     old = bpy.data.objects.get(name)
     if old:
@@ -176,7 +226,7 @@ def fill(g, x0, y0, z0, x1, y1, z1, f):
                 g[(x, y, z)] = f(x, y, z)
 
 
-def finish(name, palette, parts, size):
+def finish(name, palette, parts, size, merge=False):
     """Build each part of a model (dict of part name -> grid) as "<name>_<part>", centre=False.
     A voxel belongs to the last part that set it, so parts never overlap. Returns the part objects."""
     seen = {}
@@ -186,7 +236,7 @@ def finish(name, palette, parts, size):
     for p, pg in parts.items():
         for v in [v for v in pg if seen[v] != p]:
             del pg[v]
-    return [build(f"{name}_{p}", pg, palette, size, center=False) for p, pg in parts.items() if pg]
+    return [build(f"{name}_{p}", pg, palette, size, center=False, merge=merge) for p, pg in parts.items() if pg]
 
 
 def export_all(folder, models, split=None):
@@ -206,4 +256,8 @@ def _selfcheck():
     assert (len(verts), len(faces)) == (12, 10), (len(verts), len(faces))  # shared wall culled
     verts, faces, _ = _geometry({(0, 0, 0): "a"}, 1.0)
     assert (len(verts), len(faces)) == (8, 6)
+    _, faces, _ = _geometry({(0, 0, 0): "a", (1, 0, 0): "a"}, 1.0, merge=True)
+    assert len(faces) == 6, len(faces)  # the four long sides merge into one quad each
+    _, faces, keys = _geometry({(0, 0, 0): "a", (1, 0, 0): "b"}, 1.0, merge=True)
+    assert len(faces) == 10 and sorted(keys).count("a") == 5, (len(faces), keys)  # different colours never merge
     return "ok"

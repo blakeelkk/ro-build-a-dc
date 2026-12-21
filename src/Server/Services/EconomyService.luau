@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.DataCenterConfig)
 local Analytics = require(script.Parent.Parent.Analytics)
+local Construction = require(script.Parent.Parent.Construction)
 local Inventory = require(script.Parent.Parent.Inventory)
 local Log = require(script.Parent.Parent.Log)
 local Net = require(script.Parent.Parent.Net)
@@ -30,6 +31,7 @@ type State = {
 
 local states: { [Player]: State } = {}
 local stateUpdate: RemoteEvent
+local tierUp: RemoteEvent
 local changedListeners: { (Player, any) -> () } = {}
 
 local function statsFor(state: State): Config.Stats
@@ -84,6 +86,7 @@ local function send(player: Player, message: string?)
 		clearedTiles = data.clearedTiles,
 		wood = data.wood,
 		tool = data.tool,
+		building = data.building, -- v0.5: floor tier, floors, walls, edge pieces and roofs per storey
 		message = message, -- a toast for changes that don't come from ShopRequest, such as selling wood
 		offlineEarned = state.offlineEarned,
 		offlineSeconds = state.offlineSeconds,
@@ -188,14 +191,63 @@ end
 --   "placeRack", rackId, anchorKey: string, facing: 0..3  (standing on your own plot)
 --   "place", serverId, anchorKey: string, startSlot: number  (within RackRange of the rack)
 --   "unplace", nil, anchorKey: string, startSlot: number     (within RackRange of the rack)
+--   Building (v0.5), each standing on your own plot:
+--   "floor" / "removeFloor", nil, tile: string
+--   "upgradeFloors"                                  (fires BuildingTierUp(tier, bannerText) on success)
+--   "placeWall", wallId, edge: string
+--   "placeRoof", roofId, tile: string, { height: number, facing: number }
+--   "placeEdge", roofId, edge: string
+--   "pickUpPiece", what: "wall" | "roof" | "edge", key: string
+local BUILD_ACTIONS = { floor = true, removeFloor = true, upgradeFloors = true, placeWall = true, placeRoof = true, placeEdge = true, pickUpPiece = true }
+
+-- The building action, or nil if its arguments have the wrong types.
+local function buildAction(data: any, action: string, itemId: any, a: any, b: any): (() -> (boolean, string))?
+	if (action == "floor" or action == "removeFloor") and itemId == nil and type(a) == "string" and b == nil then
+		return function()
+			return (if action == "floor" then Construction.floor else Construction.removeFloor)(data, a)
+		end
+	elseif action == "upgradeFloors" and itemId == nil and a == nil and b == nil then
+		return function()
+			return Construction.upgradeFloors(data)
+		end
+	elseif (action == "placeWall" or action == "placeEdge") and type(itemId) == "string" and type(a) == "string" and b == nil then
+		return function()
+			return (if action == "placeWall" then Construction.placeWall else Construction.placeEdge)(data, a, itemId)
+		end
+	elseif action == "placeRoof" and type(itemId) == "string" and type(a) == "string" and type(b) == "table" then
+		local height, facing = rawget(b, "height"), rawget(b, "facing")
+		if type(height) ~= "number" or type(facing) ~= "number" then
+			return nil
+		end
+		return function()
+			return Construction.placeRoof(data, a, itemId, height, facing)
+		end
+	elseif action == "pickUpPiece" and type(itemId) == "string" and type(a) == "string" and b == nil then
+		return function()
+			return Construction.pickUp(data, a, itemId)
+		end
+	end
+	return nil
+end
 local function onShopRequest(player: Player, action: any, itemId: any, a: any, b: any): (boolean, string?)
 	local state = states[player]
 	if not state then
 		return false, "Still loading"
 	end
 	local data = state.data
+	local cashBefore = data.cash
 	local ok, message
-	if (action == "buy" or action == "sell") and type(itemId) == "string" then
+	if type(action) == "string" and BUILD_ACTIONS[action] then
+		local run = buildAction(data, action, itemId, a, b)
+		if not run then
+			return refuse("bad", "Bad request")
+		end
+		local root = rootOf(player)
+		if not root or not PlotService.owns(player, root.Position) then
+			return refuse(action, "Stand on your own plot")
+		end
+		ok, message = run()
+	elseif (action == "buy" or action == "sell") and type(itemId) == "string" then
 		ok, message = (if action == "buy" then Inventory.buy else Inventory.sell)(data, itemId)
 	elseif action == "placeRack" and type(itemId) == "string" and type(a) == "string" and Config.ValidFacing(b) then
 		local root = rootOf(player)
@@ -256,8 +308,13 @@ local function onShopRequest(player: Player, action: any, itemId: any, a: any, b
 		Analytics.source(player, item.cost * Config.SellRefund, data.cash, Enum.AnalyticsEconomyTransactionType.Shop, item.id)
 	elseif action == "placeRack" and not owns(data, "Server") then
 		TutorialService.trigger(player, "buyServer")
+	elseif action == "floor" or action == "upgradeFloors" then
+		Analytics.sink(player, cashBefore - data.cash, data.cash, if action == "floor" then "floor" else `floors_{data.building.tier}`) -- wood floors cost no cash: not logged
 	end
 	EconomyService.changed(player)
+	if action == "upgradeFloors" then
+		tierUp:FireClient(player, data.building.tier, message)
+	end
 	return true, message
 end
 
@@ -278,6 +335,7 @@ end
 
 function EconomyService.start()
 	stateUpdate = Net.event("StateUpdate")
+	tierUp = Net.event("BuildingTierUp")
 	Net.handle("ShopRequest", 10, onShopRequest)
 	PlotService.onPickUp(onPickUp)
 	task.spawn(function()

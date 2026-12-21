@@ -6,16 +6,18 @@
 -- World layout (review C2): Workspace.Plots.Plot<n>, each with an OwnerUserId attribute
 -- (0 when free) and an Items folder holding one part per wall slot and one Model per rack.
 
+local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.DataCenterConfig)
+local BuildingService = require(script.Parent.BuildingService)
 local Log = require(script.Parent.Parent.Log)
 
 local PlotService = {}
 
-type PlotState = { index: number, model: Model, items: Folder, connection: RBXScriptConnection? }
+type PlotState = { index: number, model: Model, items: Folder, connection: RBXScriptConnection?, built: string? } -- built: what the items were last drawn from
 
 local plotFolder: Folder
 local owners: { [number]: Player } = {} -- plot index -> owner
@@ -368,9 +370,20 @@ function PlotService.build(player: Player, data: any)
 	if not state then
 		return
 	end
-	state.items:ClearAllChildren()
 	local frame = Config.PlotFrames[state.index]
+	BuildingService.build(state.model, frame, data.building)
 	local stats = Config.ComputeStats(data.placements)
+	local hot = {}
+	for anchor, rack in stats.racks do
+		hot[anchor] = Config.PowerAndHeat and rack.efficiency < 1
+	end
+	-- Rebuild the racks only when they'd look different, so buying a wall doesn't redraw (and flash) every rack.
+	local signature = HttpService:JSONEncode({ data.placements, hot })
+	if state.built == signature then
+		return
+	end
+	state.built = signature
+	state.items:ClearAllChildren()
 	for slot, contents in data.placements do
 		if type(contents) == "string" then
 			local item = Config.ItemsById[contents]
@@ -379,7 +392,7 @@ function PlotService.build(player: Player, data: any)
 				makePart(slot, ITEM_SIZE, frame * CFrame.new(offset), item.color, state.items)
 			end
 		elseif Config.TileXY(slot) then
-			buildRack(player, slot, contents, frame, state.items, Config.PowerAndHeat and stats.racks[slot].efficiency < 1)
+			buildRack(player, slot, contents, frame, state.items, hot[slot])
 		end
 	end
 end
@@ -411,6 +424,7 @@ function PlotService.release(player: Player)
 		state.connection:Disconnect()
 	end
 	state.items:ClearAllChildren()
+	BuildingService.clear(state.model)
 	state.model:SetAttribute("OwnerUserId", 0)
 end
 
