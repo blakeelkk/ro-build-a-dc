@@ -66,6 +66,7 @@ Checked with every panel open at 390 × 844, 844 × 390, 667 × 375, 1180 × 820
 ## Art
 
 - **Icons:** 22 faceted 3D icons (axe, build, cash, check, clock, cooler, floor, generator, gift, heat, income, inventory, lock, power, rack, roof, server, settings, shop, upgrade, wall, wood). Models in `tools/blender/models/icons/` (the faceted-stud style, not [[Voxel Models|voxel]]), rendered by `tools/ui/render_icons.py` to `assets/ui/icons/`.
+- **Item icons:** 57 more in the same style, one per shop item (all but the Diesel Generator, which keeps the generator icon), rendered by `tools/ui/render_item_icons.py` to `assets/ui/icons/items/`. Cards look up `Theme.Icon` by item id and fall back to the category's icon.
 - **Sprites:** 9 white sprites tinted in code (slanted button, ribbon, bar, chip and square; stripes, studs, dashes, badge), made by `tools/ui/make_sprites.py` into `assets/ui/`. The slanted ones 9-slice sideways only, so their slanted ends stay whole.
 - All were uploaded as Images; the IDs are in `Theme` and the guide's section 9.
 

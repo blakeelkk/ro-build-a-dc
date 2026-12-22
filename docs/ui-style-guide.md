@@ -179,6 +179,7 @@ A `NavyRow` rectangle with a 1 px `Line` border and a 6 px corner. A 40–56 px 
 - **Made with** the faceted stud skill (outlined toy finish) in Blender, rendered three-quarter from the front with a transparent background. That gives icons in the game's own studs style.
 - **Composition:** one object per icon, filling about 85% of the square, tilted slightly. No text inside icons.
 - **Set** (first pass): Cash, Wood, Power, Heat, Income, Rack, Server, Generator, Cooler, Axe, Shop, Inventory, Build, Settings, Floor, Wall, Roof, Upgrade, Lock, Check, Clock, Gift.
+- **Item icons:** every shop item has its own, named by its item id, so a card shows the thing you buy; the set above is for tabs, menus and the HUD. Racks, servers, coolers, axes and walls are renders of the game's own models; generators and roof pieces are built with the kit. All come from `tools/ui/render_item_icons.py` (`assets/ui/icons/items/`). An item with no icon in `Theme.Icon` shows its category's.
 
 ---
 
@@ -259,3 +260,37 @@ Icons, made with the faceted stud skill (`tools/blender/models/icons/*.py`), ren
 | gift | 131934805688329 | shop | 89183296926708 |
 | heat | 71687481203116 | upgrade | 130606792661145 |
 | wall | 95032315090753 | wood | 122899868141304 |
+
+Item icons, by item id, rendered by `tools/ui/render_item_icons.py` (`assets/ui/icons/items/`) and uploaded as Images on 2026-12-22. `gen_diesel` has none and shows the generator icon:
+
+| Item | Asset ID | Item | Asset ID |
+| --- | --- | --- | --- |
+| axe_hand | 133901304717358 | roof_stone_ridge | 113424670997311 |
+| axe_steel | 77349691613695 | roof_stone_skylight | 135618766711432 |
+| chainsaw | 114997901112351 | roof_stone_slope | 127098254563896 |
+| cool_ac | 137772104096143 | roof_wood_eave | 84684430876904 |
+| cool_fan | 71499184258821 | roof_wood_flat | 73859024808854 |
+| cool_immersion | 134246169708876 | roof_wood_gable | 73200341456275 |
+| cool_liquid | 73971553919821 | roof_wood_inner | 136795930100756 |
+| cool_thermo | 101349699484192 | roof_wood_outer | 127515288497980 |
+| gen_gas | 125826052812122 | roof_wood_ridge | 86867187277888 |
+| gen_nuclear | 80253869376585 | roof_wood_skylight | 114711693903994 |
+| gen_solar | 94270976770142 | roof_wood_slope | 107432274251733 |
+| rack_dense | 70945639605760 | srv_ai | 118019774509053 |
+| rack_frame | 115128175441995 | srv_basic | 104150616850184 |
+| rack_quantum | 113869115594904 | srv_blade | 70983712183870 |
+| rack_small | 89135567478909 | srv_gpu | 101401781868689 |
+| rack_standard | 117421367343490 | srv_quantum | 136959773322752 |
+| roof_industrial_eave | 111731007176814 | wall_industrial_doorway | 91888884182217 |
+| roof_industrial_flat | 123801037567624 | wall_industrial_loading | 82292645343597 |
+| roof_industrial_gable | 110403005837037 | wall_industrial_solid | 125979863633395 |
+| roof_industrial_inner | 138619736343262 | wall_industrial_window | 108656410419979 |
+| roof_industrial_outer | 128089123236077 | wall_stone_doorway | 78782159504764 |
+| roof_industrial_ridge | 76416590320399 | wall_stone_loading | 108666503977168 |
+| roof_industrial_skylight | 73583080750381 | wall_stone_solid | 134557834370923 |
+| roof_industrial_slope | 128901151139826 | wall_stone_window | 82136627122795 |
+| roof_stone_eave | 125756862506693 | wall_wood_doorway | 136027191083644 |
+| roof_stone_flat | 112206261197782 | wall_wood_loading | 114605203769798 |
+| roof_stone_gable | 105794989832448 | wall_wood_solid | 85786857196585 |
+| roof_stone_inner | 121168072468598 | wall_wood_window | 125864897497175 |
+| roof_stone_outer | 107577411263962 |  |  |

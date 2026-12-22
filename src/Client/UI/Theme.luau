@@ -71,6 +71,21 @@ for name, id in {
 	lock = 125985417930153, power = 73482740081408, rack = 134199708261069, roof = 132285407638387,
 	server = 135324355260282, settings = 110202510288532, shop = 89183296926708, upgrade = 130606792661145,
 	wall = 95032315090753, wood = 122899868141304,
+	-- One per shop item, by item id; an item without one shows its category's
+	rack_frame = 115128175441995, rack_small = 89135567478909, rack_standard = 117421367343490, rack_dense = 70945639605760, rack_quantum = 113869115594904,
+	srv_basic = 104150616850184, srv_blade = 70983712183870, srv_gpu = 101401781868689, srv_ai = 118019774509053, srv_quantum = 136959773322752,
+	gen_solar = 94270976770142, gen_gas = 125826052812122, gen_nuclear = 80253869376585,
+	cool_fan = 71499184258821, cool_ac = 137772104096143, cool_immersion = 134246169708876, cool_liquid = 73971553919821, cool_thermo = 101349699484192,
+	axe_hand = 133901304717358, axe_steel = 77349691613695, chainsaw = 114997901112351,
+	wall_wood_solid = 85786857196585, wall_wood_window = 125864897497175, wall_wood_doorway = 136027191083644, wall_wood_loading = 114605203769798,
+	wall_stone_solid = 134557834370923, wall_stone_window = 82136627122795, wall_stone_doorway = 78782159504764, wall_stone_loading = 108666503977168,
+	wall_industrial_solid = 125979863633395, wall_industrial_window = 108656410419979, wall_industrial_doorway = 91888884182217, wall_industrial_loading = 82292645343597,
+	roof_wood_flat = 73859024808854, roof_wood_skylight = 114711693903994, roof_wood_slope = 107432274251733, roof_wood_ridge = 86867187277888,
+	roof_wood_outer = 127515288497980, roof_wood_inner = 136795930100756, roof_wood_gable = 73200341456275, roof_wood_eave = 84684430876904,
+	roof_stone_flat = 112206261197782, roof_stone_skylight = 135618766711432, roof_stone_slope = 127098254563896, roof_stone_ridge = 113424670997311,
+	roof_stone_outer = 107577411263962, roof_stone_inner = 121168072468598, roof_stone_gable = 105794989832448, roof_stone_eave = 125756862506693,
+	roof_industrial_flat = 123801037567624, roof_industrial_skylight = 73583080750381, roof_industrial_slope = 128901151139826, roof_industrial_ridge = 76416590320399,
+	roof_industrial_outer = 128089123236077, roof_industrial_inner = 138619736343262, roof_industrial_gable = 110403005837037, roof_industrial_eave = 111731007176814,
 } do
 	Theme.Icon[name] = "rbxassetid://" .. id
 end

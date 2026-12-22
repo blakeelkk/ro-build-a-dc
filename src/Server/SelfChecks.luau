@@ -8,6 +8,7 @@ local Building = require(ReplicatedStorage.Building)
 local Config = require(ReplicatedStorage.DataCenterConfig) -- checks its own items on load
 local Construction = require(script.Parent.Construction)
 local DataService = require(script.Parent.Services.DataService)
+local BuildingService = require(script.Parent.Services.BuildingService)
 local ForestService = require(script.Parent.Services.ForestService)
 local Inventory = require(script.Parent.Inventory)
 local Log = require(script.Parent.Log)
@@ -720,6 +721,33 @@ function SelfChecks.run()
 		local ok, message = Construction.upgradeFloors(data)
 		assert(not ok and message == "Already the top tier", message)
 		assert(Construction.rackAllowed(data, "rack_quantum", "5,5", 0), "the rack still passes")
+	end)
+
+	check("building: only changed pieces are redrawn", function()
+		local plot = Instance.new("Model")
+		local storey: any = { floors = { ["5,5"] = true }, walls = { ["5,5,n"] = "wall_wood_solid", ["5,5,w"] = "wall_wood_solid" },
+			roofs = { ["5,5"] = { id = "roof_wood_slope", height = 32, facing = 0 } }, edges = { ["5,5,w"] = "roof_wood_gable" } }
+		local building = { tier = "wood", storeys = { ["0"] = storey } }
+		local function build(): { [string]: Instance }
+			BuildingService.build(plot, CFrame.identity, building)
+			local found = {}
+			for _, model in (plot:FindFirstChild("Building") :: Instance):GetChildren() do
+				assert(not found[model.Name], `{model.Name} drawn twice`)
+				found[model.Name] = model
+			end
+			return found
+		end
+		local before = build()
+		assert(before["wall 5,5,n"]:GetAttribute("PieceKey") == "5,5,n" and before["floors all"], "pieces are named and tagged")
+		storey.walls["5,5,n"] = nil
+		storey.walls["6,5,w"] = "wall_wood_window"
+		storey.roofs["5,5"].height = 36
+		local after = build()
+		assert(after["wall 5,5,w"] == before["wall 5,5,w"] and after["floors all"] == before["floors all"], "unchanged pieces stay")
+		assert(after["wall 6,5,w"] and not after["wall 5,5,n"], "a new wall is drawn, a removed one goes")
+		assert(after["roof 5,5"] ~= before["roof 5,5"] and after["edge 5,5,w"] ~= before["edge 5,5,w"], "a moved roof takes its gable along")
+		BuildingService.clear(plot)
+		assert(#plot:GetChildren() == 0, "cleared")
 	end)
 
 	Log.info("SelfChecks", "all passed")

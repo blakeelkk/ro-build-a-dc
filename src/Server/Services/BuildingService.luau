@@ -7,7 +7,6 @@
 -- Everything is placed in the plot's frame. Heights are studs above the floor top, where racks stand.
 -- Roof pieces are built facing 0 (their low side toward local +Z), then turned by their facing (Config.ValidFacing).
 
-local HttpService = game:GetService("HttpService")
 local MaterialService = game:GetService("MaterialService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -47,22 +46,10 @@ local DOOR_COLOUR = Color3.fromRGB(90, 95, 100)
 local PILLAR_COLOUR = { wood = Color3.fromRGB(74, 47, 29), stone = Color3.fromRGB(126, 135, 148), industrial = Color3.fromRGB(59, 55, 51) } -- the voxel walls' post colours
 local GLASS_COLOUR = Color3.fromRGB(170, 200, 210)
 
-local lastBuilt: { [Model]: string } = {}
+-- What's drawn on each plot, by piece ("wall 3,4,n"), with a signature of everything its look depends on.
+local drawn: { [Model]: { [string]: { signature: string, model: Model } } } = {}
 
--- Draws one placed piece into its own Model, tagged so the client's Pick up mode can name it in a pickUpPiece request.
-local function asPiece(b: Build, what: string, key: string, draw: () -> ())
-	local model = Instance.new("Model")
-	model.Name = `{what} {key}`
-	model:SetAttribute("PieceWhat", what)
-	model:SetAttribute("PieceKey", key)
-	local outer = b.folder
-	b.folder = model :: any
-	draw()
-	b.folder = outer
-	model.Parent = outer
-end
-
--- Context for one build.
+-- Context for drawing one piece.
 type Build = { frame: CFrame, folder: Instance }
 
 local function tierOf(id: string): string
@@ -181,10 +168,10 @@ local function wallBox(b: Build, at: CFrame, tier: string, a0: number, a1: numbe
 	style(p, tier, WALL_MATERIAL, WALL_VARIANT, if tier == "industrial" and y1 <= BAND and not narrow then BAND_COLOUR else nil)
 end
 
-local function drawWall(b: Build, edge: string, wallId: string, pillars: { [string]: { at: Vector3, height: number, tier: string } })
+local function drawWall(b: Build, edge: string, wallId: string)
 	local tier, kind = tierOf(wallId), kindOf(wallId)
 	local height = Config.WallHeight[tier]
-	local at, c0, c1 = edgeFrame(edge)
+	local at = edgeFrame(edge)
 	local half = T / 2
 	if template(b, `wall_{tier}_{kind}`, at * CFrame.new(0, FLOOR_TOP, 0)) then
 		-- a voxel wall: one mesh with its window, door or shutter built in
@@ -214,21 +201,12 @@ local function drawWall(b: Build, edge: string, wallId: string, pillars: { [stri
 			door.Material, door.Color = Enum.Material.Metal, DOOR_COLOUR
 		end
 	end
-	for _, corner in { c0, c1 } do
-		local key = `{corner.X},{corner.Z}`
-		local known = pillars[key]
-		if not known or known.height < height then
-			pillars[key] = { at = corner, height = height, tier = tier }
-		end
-	end
 end
 
-local function drawPillars(b: Build, pillars: { [string]: { at: Vector3, height: number, tier: string } })
-	for _, pillar in pillars do
-		local size = PILLAR_SIZE[pillar.tier] or PILLAR
-		local p = part(b, "Part", "Pillar", Vector3.new(size, pillar.height, size), CFrame.new(pillar.at + Vector3.new(0, FLOOR_TOP + pillar.height / 2, 0)))
-		style(p, pillar.tier, PILLAR_MATERIAL, PILLAR_VARIANT, PILLAR_COLOUR[pillar.tier])
-	end
+local function drawPillar(b: Build, at: Vector3, tier: string)
+	local size, height = PILLAR_SIZE[tier] or PILLAR, Config.WallHeight[tier]
+	local p = part(b, "Part", "Pillar", Vector3.new(size, height, size), CFrame.new(at + Vector3.new(0, FLOOR_TOP + height / 2, 0)))
+	style(p, tier, PILLAR_MATERIAL, PILLAR_VARIANT, PILLAR_COLOUR[tier])
 end
 
 ----- Roofs -----
@@ -366,36 +344,81 @@ local function drawEave(b: Build, storey: Building.Storey, edge: string, eaveId:
 	style(strip, tierOf(eaveId), ROOF_MATERIAL, ROOF_VARIANT)
 end
 
--- Draws a plot's building into plot.Building, unless it hasn't changed since the last build.
+-- Draws a plot's building into plot.Building. Only pieces whose signature changed are redrawn: a full Industrial plot
+-- is about 5,000 instances, and redrawing them all froze the server for half a second per piece placed.
 function BuildingService.build(plot: Model, frame: CFrame, building: any)
-	local encoded = HttpService:JSONEncode(building)
-	if lastBuilt[plot] == encoded then
-		return
-	end
-	BuildingService.clear(plot)
-	lastBuilt[plot] = encoded
 	if type(building) ~= "table" then
+		BuildingService.clear(plot)
 		return
 	end
-	local folder = Instance.new("Folder")
+	local folder = plot:FindFirstChild("Building") or Instance.new("Folder")
 	folder.Name = "Building"
-	local b: Build = { frame = frame, folder = folder }
+	local pieces = drawn[plot] or {}
+	drawn[plot] = pieces
+	local seen: { [string]: boolean } = {}
+
+	local function piece(what: string, key: string, signature: string, draw: (b: Build) -> ())
+		local name = `{what} {key}`
+		seen[name] = true
+		local old = pieces[name]
+		if old and old.signature == signature then
+			return
+		end
+		local model = Instance.new("Model")
+		model.Name = name
+		if what == "wall" or what == "roof" or what == "edge" then -- the client's Pick up mode names it in a pickUpPiece request
+			model:SetAttribute("PieceWhat", what)
+			model:SetAttribute("PieceKey", key)
+		end
+		draw({ frame = frame, folder = model })
+		if old then
+			old.model:Destroy()
+		end
+		model.Parent = folder
+		pieces[name] = { signature = signature, model = model }
+	end
+
 	local storey: Building.Storey = building.storeys["0"]
-	drawFloors(b, storey, building.tier)
-	local pillars = {}
+	local floors = {}
+	for _, tile in Config.TileKeys do
+		table.insert(floors, if storey.floors[tile] then "1" else "0")
+	end
+	piece("floors", "all", building.tier .. table.concat(floors), function(b)
+		drawFloors(b, storey, building.tier)
+	end)
+	local pillars: { [string]: { at: Vector3, tier: string } } = {} -- one per corner, as tall as its tallest wall
 	for edge, wallId in storey.walls do
-		asPiece(b, "wall", edge, function()
-			drawWall(b, edge, wallId, pillars)
+		piece("wall", edge, wallId, function(b)
+			drawWall(b, edge, wallId)
+		end)
+		local tier = tierOf(wallId)
+		local _, c0, c1 = edgeFrame(edge)
+		for _, corner in { c0, c1 } do
+			local key = `{corner.X},{corner.Z}`
+			local known = pillars[key]
+			if not known or Config.WallHeight[known.tier] < Config.WallHeight[tier] then
+				pillars[key] = { at = corner, tier = tier }
+			end
+		end
+	end
+	for key, pillar in pillars do
+		piece("pillar", key, pillar.tier, function(b)
+			drawPillar(b, pillar.at, pillar.tier)
 		end)
 	end
-	drawPillars(b, pillars)
+	local function roofSignature(tile: string?): string
+		local roof = tile and storey.roofs[tile]
+		return if roof then `{roof.id} {roof.height} {roof.facing}` else "none"
+	end
 	for tile, roof in storey.roofs do
-		asPiece(b, "roof", tile, function()
+		piece("roof", tile, roofSignature(tile), function(b)
 			drawRoof(b, tile, roof)
 		end)
 	end
 	for edge, id in storey.edges do
-		asPiece(b, "edge", edge, function()
+		-- gables and eaves follow the roofs beside them, and a gable starts at the wall below
+		local a, c = Building.EdgeTiles(edge)
+		piece("edge", edge, `{id}|{roofSignature(a)}|{roofSignature(c)}|{storey.walls[edge] or "none"}`, function(b)
 			if kindOf(id) == "gable" then
 				drawGable(b, storey, edge, id)
 			else
@@ -403,11 +426,17 @@ function BuildingService.build(plot: Model, frame: CFrame, building: any)
 			end
 		end)
 	end
-	folder.Parent = plot -- parented once, built
+	for name, old in pieces do
+		if not seen[name] then
+			old.model:Destroy()
+			pieces[name] = nil
+		end
+	end
+	folder.Parent = plot -- a new folder is parented once, built
 end
 
 function BuildingService.clear(plot: Model)
-	lastBuilt[plot] = nil
+	drawn[plot] = nil
 	local old = plot:FindFirstChild("Building")
 	if old then
 		old:Destroy()
