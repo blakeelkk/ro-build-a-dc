@@ -1,0 +1,4 @@
+# Argon writes scripts with LF line endings. Check every text file out as LF too, so Argon's rewrites
+# don't show up as changes (Windows' core.autocrlf would otherwise check them out as CRLF).
+# Git decides what is text; images, models and other binaries are left alone.
+* text=auto eol=lf
