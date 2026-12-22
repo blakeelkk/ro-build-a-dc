@@ -1,0 +1,261 @@
+# UI style guide
+
+Every screen in Build a Data Center follows this guide, today's and future ones. The look comes from the *Studly Pet – Animated Studs UI Pack* (BuiltByBit, resource 132280), studied from its nine gallery shots on 2026-12-22. We match its **style**; we don't copy its art. Every sprite and icon is our own, unless the owner buys the pack and its licence allows using its files.
+
+**In one line:** chunky, bright and toylike. Dark navy panels with a coloured frame, slanted ribbons and buttons, big 3D icons that break out of their frames, and white rounded text with a dark outline.
+
+Code: all UI is built from `src/Client/UI/Theme.luau` (the values below) and `src/Client/UI/UIKit.luau` (the parts below). Never set a colour, font, size or stroke by hand in a controller: add it to `Theme` if it's missing.
+
+---
+
+## 1. Principles
+
+1. **Slant everything that's a label or action.** Title ribbons, buttons, tabs, currency bars, chips and the hotbar tray are parallelograms leaning right, about 10° (the top edge sits 4–6 px right of the bottom). Panels and cards stay square.
+2. **Icons are big, 3D and break the frame.** A panel's icon sits half outside its title ribbon. A hotbar icon pokes above its tile. A currency icon overlaps its bar's left end.
+3. **One accent colour per screen.** Each menu has its own colour (section 2.2), used for its title ribbon, frame, selected tab and hotbar tile. Nothing else on that screen uses it.
+4. **Dark calm body, bright small parts.** Panel bodies are dark navy so the coloured buttons, cards and icons pop. Only actions and rewards are bright.
+5. **Text is white, bold and outlined.** Every piece of text has a dark stroke, so it reads on any background.
+6. **Studs are the texture.** Item cards and reward tiles carry a light stud grid (the "Studs" theme). Panel bodies carry faint diagonal stripes.
+7. **Everything reacts.** Buttons squash when pressed, panels pop in, numbers tick up, and badges bounce. Motion is short (0.1–0.25 s) and never blocks input.
+
+---
+
+## 2. Colour
+
+### 2.1 Base
+
+| Token | Hex | Use |
+| --- | --- | --- |
+| `Navy` | `#1E2235` | Panel body |
+| `NavyDeep` | `#151827` | Insets: progress tracks, empty slots, the hotbar tray |
+| `NavyRow` | `#262B42` | Rows and cards inside a panel |
+| `Line` | `#3A4160` | 1–2 px inner borders of rows and cards |
+| `Ink` | `#141623` | Text stroke and outer outlines |
+| `White` | `#FFFFFF` | Text, close X, slider knob |
+| `Muted` | `#9AA3BF` | Secondary text (subtitles, "6/10", captions) |
+
+### 2.2 Accents: one per screen
+
+| Token | Hex | Used by |
+| --- | --- | --- |
+| `Red` | `#E5484D` | Shop |
+| `Blue` | `#3FAAE8` | Inventory |
+| `Gold` | `#F2B22E` | Build, rewards, offers |
+| `Purple` | `#8A5CE6` | Racks (the rack panel) |
+| `Pink` | `#EC4FA3` | Prestige/rebirth (later) |
+| `Green` | `#6CC93E` | Daily, quests, success |
+| `Steel` | `#5C6787` | Menu, settings, neutral |
+
+Every accent has a `Dark` partner, about 35% darker (for example `RedDark` `#A12E33`), used for its frame, the bevel under its buttons, and its stripes.
+
+### 2.3 Buttons, by meaning (not by screen)
+
+| Meaning | Colour | Examples |
+| --- | --- | --- |
+| Positive, buy, confirm | `Green` | Buy, Equip best, Claim, ON |
+| Destructive | `Red` | Sell, Delete, Reset |
+| Secondary | `Blue` | Unequip, Place, Turn |
+| Special, premium, time-limited | `Gold` | Restock, Upgrade, Collect |
+| Disabled, not yet | `Steel` at 60% | "Not yet", locked |
+| Wood prices | `Wood` `#B07A43` | Any price paid in wood |
+
+### 2.4 Rarity and tiers
+
+Tile backgrounds for item cards (section 4.6). The Wood, Stone and Industrial building tiers reuse three of them.
+
+| Rarity | Hex | Ours |
+| --- | --- | --- |
+| Common | `#D9DCE3` | tier 1, Wood |
+| Uncommon | `#8ED65A` | tier 2 |
+| Rare | `#4AB4F0` | tier 3, Stone |
+| Epic | `#A673F0` | tier 4 |
+| Legendary | `#F4B53A` | tier 5, Industrial |
+| Mythical | `#F06BAA` | specials |
+
+### 2.5 Progress fills
+
+XP and level use `Blue`, quests and tasks `Green`, passes and tiers `Gold`, and resets `Pink`. Danger (power over cap, overheating) uses `Red`.
+
+---
+
+## 3. Type
+
+| Token | Font | Size (px, at 1080p) | Use |
+| --- | --- | --- | --- |
+| `Title` | Fredoka One | 34 | Panel titles in their ribbon |
+| `Heading` | Fredoka One | 22 | Big numbers, card names, section heads |
+| `Body` | Fredoka One | 16 | Labels, buttons |
+| `Small` | Fredoka One | 13 | Chips, captions, "x3 left", "Lv 25" |
+
+- **One font:** `Enum.Font.FredokaOne` everywhere, with size alone setting the hierarchy. Gotham is retired.
+- **Stroke:** every text gets a `UIStroke` (`Ink`, `ApplyStrokeMode.Contextual`): thickness 2 for `Title` and `Heading`, 1.5 for `Body`, 1 for `Small`.
+- **Drop shadow on titles:** a copy of the label, offset (0, 3), in `Ink` at 40% transparency.
+- **Numbers** use thousands separators (`572,831`) up to a million, then `1.2M`. The game's `Config.FormatNumber` already does this.
+- **Case:** Sentence case for everything ("Equip best", "New stock in"). Titles are one or two words.
+
+---
+
+## 4. Parts
+
+Sizes are at 1080p and scale with screen size (section 6). Corners are small: 6 px on panels and cards, and none on the slanted sprites.
+
+### 4.1 Panel
+
+- **Body:** `Navy` with faint diagonal stripes (the `Stripes` tile at 94% transparency). Corner 6 px.
+- **Frame:** a 3 px border in the screen's accent `Dark` colour, plus a 1 px `Ink` outer line. A thin band of the accent's stripes runs along the top edge, 8 px tall.
+- **Title ribbon:** a slanted ribbon in the accent colour, overlapping the panel's top-left corner, 56 px tall. The title is in `Title` type. The screen's icon (72–96 px) sits half outside the ribbon's left end.
+- **Close button:** a slanted 44 × 44 square, `NavyDeep` with a white X and a 2 px white outline, overlapping the top-right corner.
+- **Padding:** 16 px inside. Rows are spaced 8 px apart.
+- **Size:** up to 720 × 480. On a phone, 92% of the screen width.
+- **Opening:** the panel scales from 0.85 to 1 with `Back` easing over 0.2 s while its transparency fades in. The screen's hotbar tile rises and grows (section 4.8).
+
+### 4.2 Button
+
+- **Shape:** a slanted sprite tinted with its colour (section 2.3), with a 3 px bevel underneath in the colour's `Dark` and faint stripes over the top half. 44 px tall at least, because it's a tap target.
+- **Text:** `Body` type, white with a stroke. A price button puts a 20 px currency icon to the left of the number.
+- **States:**
+  - Hover: 4% brighter and lifted 2 px.
+  - Pressed: squashed to 0.95 for 0.08 s.
+  - Disabled: `Steel` at 60%, with no hover.
+
+### 4.3 Tab (side tabs in a panel)
+
+A square tile, 96 × 72, tinted in its own colour with stripes. Its icon is centred and slightly overflowing, and a slanted label chip sits along the bottom edge. The selected tab gets a 2 px white outline and is 6% bigger.
+
+### 4.4 Chip, badge and keybind
+
+- **Chip:** a small slanted tag (`Small` type, 20 px tall) in the parent's colour or `NavyDeep`. Used for labels under icons, "x3 left", rarity names and level tags.
+- **Badge:** a 26 px red circle (`#E83B3B`) with a 2 px white ring, holding a number or "!", pinned to an item's top-right corner. It bounces once when its number goes up.
+- **Keybind:** a 22 px white square with a black letter, in the corner of the action it triggers (for example the "E" on the main action).
+
+### 4.5 Progress bar
+
+- **Track:** `NavyDeep`, 14–20 px tall, showing dashed segments where it isn't filled (the `Dashes` tile).
+- **Fill:** a flat colour from section 2.5, with a lighter strip along its top third.
+- **Text:** centred in `Small` type, stroked ("620 / 1,000 XP").
+- **Changes** tween over 0.3 s.
+
+### 4.6 Item card
+
+- **Square tile:** background in its rarity colour (section 2.4), the `Studs` tile over it at 80% transparency, and a 2 px `Ink` outline.
+- **Contents:** an icon centred at 70% of the tile.
+  - Chips: a quantity chip top-right ("x3 left"), a rarity chip bottom-centre, and a level tag bottom-left ("Lv 25").
+  - The name sits below the tile in `Heading` type.
+  - The price button sits below the name.
+- **States:** equipped or placed shows a green check top-left. Locked shows a dark overlay with a lock icon and "?". Selected gets a 2 px white outline and grows to 1.04.
+- **Empty slot:** `NavyDeep` with a dashed `Line` border.
+
+### 4.7 Currency bar (HUD)
+
+A slanted `NavyDeep` bar, 40 px tall and 220 px wide. The currency icon (48 px) overlaps its left end. The amount is `Heading` type, right-aligned. A green slanted "+" square (32 px) sits at the right end when there's a way to get more. Numbers tick up over 0.3 s when they change.
+
+### 4.8 Hotbar
+
+- **Tray:** a slanted `NavyDeep` tray along the bottom centre, with a 2 px `Line` frame.
+- **Tiles:** square 72 px tiles, each in its screen's accent with stripes. The icon (64 px) pokes 12 px above the tile. A slanted label chip sits along the bottom.
+- **Open screen:** that screen's tile rises 12 px and grows to 1.15.
+- **Badges** sit on a tile's corner (section 4.4).
+
+### 4.9 Toggle and slider
+
+- **Toggle:** a 64 × 30 slanted track. ON is `Green` with "ON" and the white knob on the right. OFF is `NavyDeep` with a muted "OFF" and the knob on the left. The knob moves over 0.12 s.
+- **Slider:** a progress-bar track (section 4.5) in `Blue` with a white 18 × 26 knob. The value is shown at the right ("70%"). Pressing anywhere along it sets the value.
+
+### 4.10 Row
+
+A `NavyRow` rectangle with a 1 px `Line` border and a 6 px corner. A 40–56 px icon or tile sits on the left, a title (`Body`) and subtitle (`Small`, `Muted`) beside it, and actions on the right. Used for settings, quests, the rack panel's bays and refusal lists.
+
+### 4.11 Toast, popup and banner
+
+- **Toast:** a small panel (no ribbon) that slides up from the bottom centre, holds for 2.5 s, then fades. Refusals get a 4 px red left edge, and successes a green one.
+- **Popup** (offline earnings, a confirm): a panel (section 4.1) in `Gold`, 360 px wide, with one big number in `Heading` type at 1.6× size and one primary button.
+- **Banner** (tier-up, overheating): a slanted ribbon across the screen in the event's colour, with `Title` type and the icon breaking out. It slides in, holds, and slides out. Overheating stays while it lasts, in `Red`, pinned under the HUD.
+
+---
+
+## 5. Icons
+
+- **Style:** chunky, glossy 3D cartoon objects with a thick dark outline, bright saturated colours, and a highlight on the top-left. They're drawn on transparent backgrounds at 512 px and shown at 32–96 px.
+- **Made with** the faceted stud skill (outlined toy finish) in Blender, rendered three-quarter from the front with a transparent background. That gives icons in the game's own studs style.
+- **Composition:** one object per icon, filling about 85% of the square, tilted slightly. No text inside icons.
+- **Set** (first pass): Cash, Wood, Power, Heat, Income, Rack, Server, Generator, Cooler, Axe, Shop, Inventory, Build, Settings, Floor, Wall, Roof, Upgrade, Lock, Check, Clock, Gift.
+
+---
+
+## 6. Layout
+
+- **HUD corners:**
+  - Top-left: player card (later: level and XP).
+  - Top-right: currency bars (Cash, Wood), stacked or side by side.
+  - Left middle: quests and events (later).
+  - Bottom centre: the hotbar.
+  - Bottom right: the main action, big, gold and slanted, with its keybind, when the game has one (none yet: wood is sold at the stand).
+- **Safe areas:** use `ScreenInsets.CoreUISafeInsets` for HUD ScreenGuis. Nothing sits under Roblox's top-left buttons.
+- **Scaling:** `UIKit.scaled` puts a `UIScale` on every ScreenGui: scale = shortest screen side ÷ 1080, clamped to 1–1.2. It never shrinks below 1, so taps stay 44 points and text stays readable on phones; panels fit small screens through their scale sizes instead. Sizes in this guide are written at 1080p.
+- **Short screens** (viewport under 600 tall, i.e. landscape phones): panels are 80% of the height and sit left of the HUD column, tabs drop to 52 tall, item cards drop to 96 px without their detail line (in 112 px cells, so prices fit), the hotbar tiles drop to 56 px and the hotbar hides while a panel is open, the HUD drops the wood's sale price, and the prompt hints move to the left.
+- **Narrow screens** (under 1,220 px wide, where a 720 px panel can't clear the HUD column): panels start below the HUD instead of beside it, and tabs shrink to fit the bar.
+- **Prompt hints** hide while any panel is open.
+- **Panels and the hotbar:** on tall screens a panel ends 8 px above the hotbar and grows upward (to its 720 × 480 cap); toasts sit just above the hotbar. The hotbar draws above panels.
+- **Button labels** stay on one line: a long label shrinks (down to `Small`, 13) rather than wrapping. A long item name may shrink to 12. Card price buttons use short prices ("$12K", "$150K", "$1.50M").
+- **Tap targets:** 44 px at least after scaling. On touch, the hotbar moves up above the thumbstick's height, and the main action sits above the jump button.
+- **One panel at a time.** Opening one closes the others. Panels stack above the HUD (`DisplayOrder` 10), toasts above panels (20), and banners above everything (30).
+
+---
+
+## 7. Motion
+
+| What | How |
+| --- | --- |
+| Panel open | Scale 0.85 → 1, `Back` out, 0.2 s; fade in 0.15 s |
+| Panel close | Scale 1 → 0.9, `Quad` in, 0.12 s; fade out |
+| Button press | Scale 0.95, 0.08 s, then back |
+| Hover | Lift 2 px and brighten, 0.1 s |
+| Badge appear or increase | Scale 0 → 1.2 → 1, 0.25 s |
+| Number change | Tween the shown value over 0.3 s |
+| Reward or tier-up | Banner slides in, 4 s hold, slides out; a sparkle burst behind the icon |
+
+All motion goes through `UIKit`, so a **Reduced motion** setting can switch it to fades only in one place once it's added to the Settings panel (later; it needs a saved setting).
+
+---
+
+## 8. Adding new UI: checklist
+
+1. Pick the screen's accent from section 2.2. If none fits, add one to `Theme` with its `Dark` partner, and to this guide.
+2. Build it only from `UIKit` parts: Panel, Popup, Button, Tab, Chip, Badge, Keybind, Bar, Card, CurrencyBar, Hotbar and tiles, Banner, Toggle, Slider, Row, Toast. `tools/ui/gallery.luau` shows them all in a playtest.
+3. Give it an icon from the set (section 5). A new icon is made the same way and added to the list.
+4. Check it at 1080p and on a phone, portrait and landscape: no text under 13 px after scaling, and every tap target at least 44 px. `tools/ui/sweep.luau` lists small buttons, small text, overlaps and off-screen pieces for each screen you open. The Device Simulator's touch phones don't take scripted clicks, so use custom desktop-form devices at phone sizes for clicking through.
+5. Text is sentence case, one font, stroked.
+
+---
+
+## 9. Assets
+
+Sprites, made by `tools/ui/make_sprites.py` and uploaded as Images on 2026-12-22. All are white, tinted with `ImageColor3`. The slanted ones 9-slice horizontally only (the `SliceCenter` below), so their slanted ends stay whole.
+
+| Sprite | Asset ID | Size | SliceCenter |
+| --- | --- | --- | --- |
+| slant_button | 100756883856163 | 128 × 64 | `Rect.new(14, 0, 114, 64)` |
+| slant_ribbon | 125018076437542 | 256 × 64 | `Rect.new(14, 0, 242, 64)` |
+| slant_bar | 117007812329714 | 256 × 48 | `Rect.new(11, 0, 245, 48)` |
+| slant_chip | 87304246561923 | 64 × 24 | `Rect.new(7, 0, 57, 24)` |
+| slant_square | 94956407159203 | 64 × 64 | `Rect.new(14, 0, 50, 64)` |
+| stripes (tile) | 73827407978270 | 64 × 64 | — |
+| studs (tile) | 106947325813018 | 64 × 64 | — |
+| dashes (tile) | 88778218668233 | 32 × 16 | — |
+| badge (red, not tinted) | 78061347409948 | 64 × 64 | — |
+
+Icons, made with the faceted stud skill (`tools/blender/models/icons/*.py`), rendered by `tools/ui/render_icons.py` as 512 px transparent PNGs (`assets/ui/icons/`), and uploaded as Images on 2026-12-22:
+
+| Icon | Asset ID | Icon | Asset ID |
+| --- | --- | --- | --- |
+| axe | 71757006410465 | income | 117725977851974 |
+| build | 115451003515220 | inventory | 115813741250920 |
+| cash | 120218418590315 | lock | 125985417930153 |
+| check | 132716142895523 | power | 73482740081408 |
+| clock | 114044212308237 | rack | 134199708261069 |
+| cooler | 110917049368842 | roof | 132285407638387 |
+| floor | 137836172610939 | server | 135324355260282 |
+| generator | 126263820681030 | settings | 110202510288532 |
+| gift | 131934805688329 | shop | 89183296926708 |
+| heat | 71687481203116 | upgrade | 130606792661145 |
+| wall | 95032315090753 | wood | 122899868141304 |

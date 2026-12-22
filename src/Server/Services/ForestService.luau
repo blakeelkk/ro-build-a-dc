@@ -136,9 +136,11 @@ local function popTileCleared(position: Vector3, parent: Instance)
 	text.Size = UDim2.fromScale(1, 1)
 	text.BackgroundTransparency = 1
 	text.Text = "Tile cleared! Room for a rack"
-	text.TextColor3 = Color3.fromRGB(255, 220, 90)
-	text.TextStrokeTransparency = 0.3
-	text.Font = Enum.Font.GothamBold
+	-- the UI style (docs/ui-style-guide.md) set by hand, since server code can't require the client's UIKit
+	text.TextColor3 = Color3.fromHex("F2B22E") -- Gold
+	text.TextStrokeColor3 = Color3.fromHex("141623") -- Ink
+	text.TextStrokeTransparency = 0
+	text.Font = Enum.Font.FredokaOne
 	text.TextScaled = true
 	text.Parent = billboard
 	TweenService:Create(billboard, TweenInfo.new(2), { StudsOffset = Vector3.new(0, 5, 0) }):Play()

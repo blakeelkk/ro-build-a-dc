@@ -62,6 +62,7 @@ v0.0–v0.4 are built and merged into `dev`. So are manual rack placement, voxel
 - [[Tutorial]]
 - [[Remotes and Security]]
 - [[Logging and Self-checks]]
+- [UI style guide](../../ui-style-guide.md): how every screen looks (colours, type, parts, layout, motion), the shared `UIKit` and `Theme` modules, and the sprite and icon asset IDs
 
 ## Decisions and review
 

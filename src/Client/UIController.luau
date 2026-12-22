@@ -8,22 +8,15 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
+local UIKit = require(script.Parent:WaitForChild("UI"):WaitForChild("UIKit"))
+local Theme = require(script.Parent.UI.Theme)
 
 local UIController = {}
 
-local WHITE = Color3.new(1, 1, 1)
-local MUTED = Color3.fromRGB(170, 175, 190)
-local PANEL = Color3.fromRGB(24, 27, 36)
-local ROW = Color3.fromRGB(38, 42, 55)
-local BLUE = Color3.fromRGB(60, 120, 220)
-local GREEN = Color3.fromRGB(45, 160, 90)
-local RED = Color3.fromRGB(190, 60, 60)
-local GOLD = Color3.fromRGB(240, 190, 60)
-local WOOD = Color3.fromRGB(150, 100, 50) -- prices paid in wood
-local SLATE = Color3.fromRGB(85, 92, 115) -- secondary buttons, visible on ROW
 local TAP = 44 -- minimum tap target height, in pixels
 
 local shopRequest: RemoteFunction
@@ -36,14 +29,14 @@ local rackSignature = ""
 local newTier: string? = nil -- after a tier-up, that tier's walls and roofing are marked New in the Build panel
 
 local gui: ScreenGui
-local cashLabel: TextLabel
+local setCash: (amount: number) -> ()
+local setWood: (amount: number) -> ()
 local incomeLabel: TextLabel
-local powerLabel: TextLabel
-local powerFill: Frame
-local heatLabel: TextLabel
-local woodLabel: TextLabel
-local overheatBanner: TextLabel
-local toastLabel: TextLabel
+local woodValueLabel: TextLabel
+local setPower: (value: number, max: number, text: string?, colour: string?) -> ()
+local setHeat: (value: number, max: number, text: string?, colour: string?) -> ()
+local overheatBanner: ImageLabel
+local setOverheat: (title: string, subtitle: string?) -> ()
 local shopPanel: Frame
 local shopList: ScrollingFrame
 local inventoryPanel: Frame
@@ -73,41 +66,9 @@ local function make(className: string, props: { [string]: any }, parent: Instanc
 	return instance
 end
 
-local function label(text: string, size: UDim2, parent: Instance, color: Color3?, bold: boolean?): TextLabel
-	return make("TextLabel", {
-		Text = text,
-		Size = size,
-		BackgroundTransparency = 1,
-		TextColor3 = color or WHITE,
-		Font = if bold then Enum.Font.GothamBold else Enum.Font.Gotham,
-		TextSize = 18,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = true,
-	}, parent)
-end
-
-local function button(text: string, color: Color3, size: UDim2, parent: Instance, onClick: () -> ()): TextButton
-	local b = make("TextButton", {
-		Text = text,
-		Size = size,
-		BackgroundColor3 = color,
-		TextColor3 = WHITE,
-		Font = Enum.Font.GothamBold,
-		TextSize = 18,
-	}, parent)
-	b.Activated:Connect(onClick)
-	return b
-end
-
-local function toast(text: string)
-	toastLabel.Text = text
-	toastLabel.Visible = true
-	local shown = text
-	task.delay(2.5, function()
-		if toastLabel.Text == shown then
-			toastLabel.Visible = false
-		end
-	end)
+-- kind: "refusal" (red edge), "success" (green) or "info" (blue)
+local function toast(text: string, kind: string?)
+	UIKit.toast(text, kind or "info")
 end
 
 -- Sends a ShopRequest without blocking the UI, shows the server's answer, then calls onDone(ok).
@@ -115,9 +76,9 @@ function UIController.request(action: string, itemId: string?, a: any?, b: any?,
 	task.spawn(function()
 		local ok, okOrError, message = pcall(shopRequest.InvokeServer, shopRequest, action, itemId, a, b)
 		if not ok then
-			toast("Couldn't reach the server")
+			toast("Couldn't reach the server", "refusal")
 		elseif message then
-			toast(message)
+			toast(message, if okOrError == true then "success" else "refusal")
 		end
 		if onDone then
 			onDone(ok and okOrError == true)
@@ -135,9 +96,15 @@ local function money(n: number): string
 	return "$" .. Config.FormatNumber(n)
 end
 
+-- Whole numbers for the HUD's bars: "306", "54,827", "1.23M"
+local function count(n: number): string
+	n = math.floor(n)
+	return if n < 10 then tostring(n) else Config.FormatNumber(n)
+end
+
 local function clearList(list: ScrollingFrame)
 	for _, child in list:GetChildren() do
-		if not child:IsA("UIListLayout") then
+		if child:IsA("GuiObject") then -- keeps the list's layout and padding
 			child:Destroy()
 		end
 	end
@@ -145,57 +112,124 @@ end
 
 -- A row: a title and a detail line on the left, buttons on the right.
 local function row(list: ScrollingFrame, title: string, detail: string?, order: number): Frame
-	local frame = make("Frame", { Size = UDim2.new(1, -8, 0, if detail then 64 else TAP + 8), BackgroundColor3 = ROW, LayoutOrder = order }, list)
-	label(title, UDim2.new(0.55, -12, 0, 26), frame, WHITE, true).Position = UDim2.fromOffset(12, if detail then 6 else 13)
-	if detail then
-		local detailLabel = label(detail, UDim2.new(0.55, -12, 0, 26), frame, MUTED)
-		detailLabel.Position = UDim2.fromOffset(12, 32)
-		detailLabel.TextSize = 15
-	end
-	local buttons = make("Frame", { Size = UDim2.new(0.45, -8, 0, TAP), Position = UDim2.new(0.55, 0, 0.5, -TAP / 2), BackgroundTransparency = 1 }, frame)
-	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6) }, buttons)
-	return buttons
+	return UIKit.row(title, detail, list, order)
 end
 
 local function heading(list: ScrollingFrame, text: string, order: number)
-	label(text, UDim2.new(1, -8, 0, 30), list, GOLD, true).LayoutOrder = order
+	local h = UIKit.text(text, "Heading", UDim2.new(1, -8, 0, 30), list, Theme.Colour.Gold)
+	h.TextXAlignment, h.LayoutOrder = Enum.TextXAlignment.Left, order
 end
 
+-- Item cells: a 120 px card with a two-line detail under its name; on short screens a 96 px card and no
+-- detail, so a whole row with its buttons fits on a landscape phone. Decided when drawn: at load the screen size
+-- isn't known yet.
+local CARD, DETAIL = 120, 32
+
+-- A grid of item cells inside a panel's list.
+-- width: cells wider than their card (room for three buttons) keep the card centred.
+local function grid(list: ScrollingFrame, order: number, width: number?): Frame
+	CARD, DETAIL = if UIKit.short() then 96 else 120, if UIKit.short() then 0 else 32
+	local g = make("Frame", { Name = "Grid", Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = order }, list)
+	-- compact cells stay 112 wide (card centred) so a price still fits its button at 13 px
+	make("UIGridLayout", { CellSize = UDim2.fromOffset(width or math.max(CARD, 112), CARD + DETAIL + 72), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, g)
+	return g
+end
+
+-- One item: its card, then its name, a detail line and a row for its buttons. Returns the card and that row.
+local function itemCell(parent: Instance, icon: string, rarity: number, name: string, detail: string, order: number): (Frame, Frame)
+	local cell = Instance.new("Frame")
+	cell.Name, cell.BackgroundTransparency, cell.LayoutOrder = name, 1, order
+	local card = UIKit.card(icon, rarity, cell)
+	card.Size, card.AnchorPoint, card.Position = UDim2.fromOffset(CARD, CARD), Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0)
+	local title = UIKit.text(name, "Body", UDim2.new(1, 0, 0, 20), cell)
+	title.Position, title.TextScaled = UDim2.fromOffset(0, CARD + 4), true
+	make("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 12 }, title) -- long names shrink to stay on one line
+	if DETAIL > 0 then
+		local info = UIKit.text(detail, "Small", UDim2.new(1, 0, 0, DETAIL), cell, Theme.Colour.Muted)
+		info.Position = UDim2.fromOffset(0, CARD + 24)
+	end
+	local actions = make("Frame", { Name = "Actions", Size = UDim2.new(1, 0, 0, TAP), Position = UDim2.new(0, 0, 1, -TAP), BackgroundTransparency = 1 }, cell)
+	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, actions)
+	cell.Parent = parent
+	return cell:FindFirstChild("Card") :: Frame, actions
+end
+
+local ICONS = { Rack = "rack", Server = "server", Power = "generator", Cooling = "cooler", Tool = "axe" }
+
+local function detailOf(item: any): string
+	if item.category == "Rack" then
+		local size = item.size :: { number }
+		return `{item.slots} slots · {size[1]}×{size[2]} tiles`
+	elseif item.category == "Server" then
+		return `+{money(item.income or 0)}/s · power {item.powerDraw} · heat {item.heat}`
+	elseif item.category == "Power" then
+		return `+{item.powerOutput} power`
+	elseif item.category == "Cooling" then
+		return `+{Config.FormatNumber(item.coolingOutput)} cooling · tier {item.tier} and below`
+	end
+	return `{item.damage} damage per hit · every {item.cooldown}s`
+end
+
+-- Short prices for card buttons: "$10", "$1,000", "$12K", "$150K", "$1.50M"
+local function price(n: number): string
+	if n >= 1e4 and n < 1e6 then
+		return `${string.format("%g", math.floor(n / 100) / 10)}K`
+	end
+	return money(n)
+end
+
+local function setText(b: GuiButton, text: string)
+	(b:FindFirstChildWhichIsA("TextLabel") :: TextLabel).Text = text
+end
+
+-- The Shop's cells are built once per tab; later states only change their counts and buttons in place, so
+-- nothing moves under a finger.
+local shopTabs: { [string]: ImageButton } = {}
+local shopCells: { [string]: { card: Frame, buy: ImageButton } } = {}
+local shopBuiltTab: string? = nil
+
 local function renderShop()
-	clearList(shopList)
-	local order = 0
-	for _, item in Config.Items do
-		if item.category == shopTab and shopTab == "Tool" then
-			-- Axes: buy once, never sold. The best one owned is the one in hand.
-			order += 1
-			local current = Config.ItemsById[state.tool]
-			local buttons = row(shopList, item.name, `{item.damage} damage per hit · every {item.cooldown}s`, order)
-			if item.id == state.tool then
-				button("Equipped", SLATE, UDim2.new(1, 0, 1, 0), buttons, function() end)
-			elseif item.cost <= current.cost then
-				button("Owned", SLATE, UDim2.new(1, 0, 1, 0), buttons, function() end)
-			else
-				button(`Buy {money(item.cost)}`, GREEN, UDim2.new(1, 0, 1, 0), buttons, function()
-					request("buy", item.id)
-				end)
+	for id, tab in shopTabs do
+		UIKit.selectTab(tab, id == shopTab)
+	end
+	if shopBuiltTab ~= shopTab then
+		shopBuiltTab = shopTab
+		clearList(shopList)
+		shopCells = {}
+		local g = grid(shopList, 1)
+		local rank = 0
+		for _, item in Config.Items do
+			if item.category == shopTab then
+				rank += 1
+				local card, actions = itemCell(g, ICONS[shopTab], item.tier or rank, item.name, detailOf(item), rank)
+				card:SetAttribute("Rarity", if item.tier then `Tier {item.tier}` else nil)
+				if shopTab == "Tool" then
+					-- Axes: buy once, never sold. The best one owned is the one in hand.
+					shopCells[item.id] = { card = card, buy = UIKit.button(price(item.cost), "Green", UDim2.fromScale(1, 1), actions, function()
+						request("buy", item.id)
+					end) }
+				else
+					shopCells[item.id] = { card = card, buy = UIKit.button(price(item.cost), "Green", UDim2.new(1, -52, 1, 0), actions, function()
+						request("buy", item.id)
+					end) }
+					UIKit.button("Sell", "Red", UDim2.new(0, 48, 1, 0), actions, function()
+						request("sell", item.id)
+					end)
+				end
 			end
-		elseif item.category == shopTab then
-			order += 1
-			local detail = if item.category == "Rack"
-				then `Tier {item.tier} · {item.slots} slots · {(item.size :: { number })[1]}×{(item.size :: { number })[2]} tiles`
-				elseif item.category == "Server"
-				then `Tier {item.tier} · {money(item.income or 0)}/s · power {item.powerDraw} · heat {item.heat}`
-				elseif item.category == "Power"
-				then `+{item.powerOutput} power`
-				else `Tier {item.tier} · +{item.coolingOutput} cooling · full on tier {item.tier} racks and below`
-			local owned = state.items[item.id] or 0
-			local buttons = row(shopList, item.name, `{detail} · owned {owned}`, order)
-			button(`Buy {money(item.cost)}`, GREEN, UDim2.new(0.6, -3, 1, 0), buttons, function()
-				request("buy", item.id)
-			end)
-			button("Sell", RED, UDim2.new(0.4, -3, 1, 0), buttons, function()
-				request("sell", item.id)
-			end)
+		end
+	end
+	local current = Config.ItemsById[state.tool]
+	for id, cell in shopCells do
+		local item = Config.ItemsById[id]
+		if item.category == "Tool" then
+			local owned = item.cost <= current.cost
+			cell.card:SetAttribute("State", if id == state.tool then "placed" else nil)
+			setText(cell.buy, if id == state.tool then "Equipped" elseif owned then "Owned" else price(item.cost))
+			UIKit.setEnabled(cell.buy, not owned)
+		else
+			local owned = state.items[id] or 0
+			cell.card:SetAttribute("Qty", if owned > 0 then `x{owned}` else nil)
 		end
 	end
 end
@@ -207,16 +241,20 @@ local function renderInventory()
 		order += 1
 		return order
 	end
+	local function none(text: string)
+		local t = UIKit.text(text, "Body", UDim2.new(1, -8, 0, 30), inventoryList, Theme.Colour.Muted)
+		t.TextXAlignment, t.LayoutOrder = Enum.TextXAlignment.Left, nextOrder()
+	end
 
 	heading(inventoryList, "Racks waiting to be placed", nextOrder())
-	local waitingRacks = false
+	local racks = grid(inventoryList, nextOrder())
 	for _, item in Config.Items do
 		local count = state.inventory[item.id]
 		if count and item.category == "Rack" then
-			waitingRacks = true
-			local size = item.size :: { number }
-			local buttons = row(inventoryList, `{item.name} ×{count}`, `{item.slots} slots · {size[1]}×{size[2]} tiles`, nextOrder())
-			button("Place", GREEN, UDim2.new(0.6, 0, 1, 0), buttons, function()
+			local card, actions = itemCell(racks, "rack", item.tier, item.name, detailOf(item), item.tier)
+			card:SetAttribute("Qty", `x{count}`)
+			card:SetAttribute("Rarity", `Tier {item.tier}`)
+			UIKit.button("Place", "Green", UDim2.fromScale(1, 1), actions, function()
 				local handler = UIController.placeRackHandler
 				if handler then
 					inventoryPanel.Visible = false
@@ -225,21 +263,26 @@ local function renderInventory()
 			end)
 		end
 	end
-	if not waitingRacks then
-		label("None. Buy racks in the Shop.", UDim2.new(1, -8, 0, 30), inventoryList, MUTED).LayoutOrder = nextOrder()
+	if not racks:FindFirstChildWhichIsA("GuiObject") then -- nothing waiting
+		racks:Destroy()
+		none("None. Buy racks in the Shop.")
 	end
 
 	heading(inventoryList, "Servers waiting to be placed", nextOrder())
-	local waiting = false
+	local servers = grid(inventoryList, nextOrder())
 	for _, item in Config.Items do
 		local count = state.inventory[item.id]
 		if count and item.category == "Server" then
-			waiting = true
-			row(inventoryList, `{item.name} ×{count}`, "Walk to a rack and open it to place this", nextOrder())
+			local card, actions = itemCell(servers, "server", item.tier, item.name, detailOf(item), item.tier)
+			card:SetAttribute("Qty", `x{count}`)
+			card:SetAttribute("Rarity", `Tier {item.tier}`)
+			local hint = UIKit.text("Open a rack to place", "Small", UDim2.fromScale(1, 1), actions, Theme.Colour.Muted)
+			hint.TextWrapped = true
 		end
 	end
-	if not waiting then
-		label("None. Buy servers in the Shop.", UDim2.new(1, -8, 0, 30), inventoryList, MUTED).LayoutOrder = nextOrder()
+	if not servers:FindFirstChildWhichIsA("GuiObject") then -- nothing waiting
+		servers:Destroy()
+		none("None. Buy servers in the Shop.")
 	end
 end
 
@@ -247,7 +290,8 @@ local function tierName(tier: string): string
 	return string.upper(string.sub(tier, 1, 1)) .. string.sub(tier, 2)
 end
 
--- The Build panel: the floor tier, laying floors, picking pieces up, and the next floor upgrade.
+-- The Build panel: the floor tier, the two modes (laying floors, picking pieces up), the next floor upgrade with
+-- its floors bar, then walls and roofing as card grids, one per unlocked tier.
 local function renderBuild()
 	clearList(buildList)
 	local building = state.building
@@ -256,78 +300,94 @@ local function renderBuild()
 		floors += 1
 	end
 	local tier = building.tier
-	local price = Config.FloorPrice[tier]
-	local floorPrice = if price.wood then `{price.wood} wood` else money(price.cash or 0)
+	local floorCost = Config.FloorPrice[tier]
+	local floorPrice = if floorCost.wood then `{floorCost.wood} wood` else money(floorCost.cash or 0)
 	heading(buildList, `{tierName(tier)} floors · {floors} laid`, 1)
-	local floorRow = row(buildList, "Floor", `Lay one on a cleared tile: {floorPrice}`, 2)
-	button("Floor mode", GREEN, UDim2.new(0.8, 0, 1, 0), floorRow, function()
+	local modes = make("Frame", { Name = "Modes", Size = UDim2.new(1, -8, 0, 52), BackgroundTransparency = 1, LayoutOrder = 2 }, buildList)
+	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, modes)
+	UIKit.button(`Floor mode · {floorPrice} each`, if floorCost.wood then "Wood" else "Green", UDim2.new(0.5, -4, 1, 0), modes, function()
 		local handler = UIController.onFloorMode
 		if handler then
 			buildPanel.Visible = false
 			handler()
 		end
-	end)
-	local pickRow = row(buildList, "Pick up", "Click a placed piece to take it back", 3)
-	button("Pick up mode", SLATE, UDim2.new(0.8, 0, 1, 0), pickRow, function()
+	end).LayoutOrder = 1
+	UIKit.button("Pick up mode", "Blue", UDim2.new(0.5, -4, 1, 0), modes, function()
 		local handler = UIController.onPickUpMode
 		if handler then
 			buildPanel.Visible = false
 			handler()
 		end
-	end)
+	end).LayoutOrder = 2
 	local nextTier = Config.BuildingTiers[Config.TierIndex[tier] + 1]
 	if nextTier then
 		local need, cost = Config.FloorsToUpgrade[nextTier], Config.UpgradePrice[nextTier]
 		local ready = floors >= need and state.cash >= cost
-		local upRow = row(buildList, `Upgrade floors to {tierName(nextTier)}`, `{money(cost)} · floors {floors}/{need}`, 4)
-		button(if ready then "Upgrade" else "Not yet", if ready then GOLD else SLATE, UDim2.new(0.8, 0, 1, 0), upRow, function()
+		local upRow = row(buildList, `Upgrade floors to {tierName(nextTier)}`, `{money(cost)} · lay {need} floors first`, 3)
+		local up = UIKit.button(if ready then "Upgrade" else "Not yet", "Gold", UDim2.new(0.8, 0, 1, 0), upRow, function()
 			if ready then
 				request("upgradeFloors")
 			end
 		end)
+		UIKit.setEnabled(up, ready)
+		local setFloors, floorsBar = UIKit.bar("Gold", UDim2.new(1, -8, 0, 20), buildList)
+		floorsBar.LayoutOrder = 4
+		setFloors(floors, need, `Floors {floors} / {need}`)
 	else
-		label("Your floors are at the top tier.", UDim2.new(1, -8, 0, 30), buildList, MUTED).LayoutOrder = 4
+		local top = UIKit.text("Your floors are at the top tier.", "Body", UDim2.new(1, -8, 0, 26), buildList, Theme.Colour.Muted)
+		top.TextXAlignment, top.LayoutOrder = Enum.TextXAlignment.Left, 4
 	end
 
 	-- Walls and roofing of every unlocked tier: buy, place what you have, sell what isn't placed.
 	local order = 4
-	for _, section in { { "Wall", "Walls" }, { "Roof", "Roofing" } } do
+	for _, section in { { "Wall", "Walls", "wall" }, { "Roof", "Roofing", "roof" } } do
 		order += 1
 		heading(buildList, section[2], order)
-		for _, item in Config.Items do
-			local pieceTier = item.buildTier :: string
-			if item.category ~= section[1] or Config.TierIndex[pieceTier] > Config.TierIndex[tier] then
+		for t, pieceTier in Config.BuildingTiers do
+			if t > Config.TierIndex[tier] then
 				continue
 			end
 			order += 1
-			local spare = state.inventory[item.id] or 0
-			local what = if item.category == "Wall" then `{Config.WallHeight[pieceTier]} studs tall` elseif Config.RoofEdgeKinds[item.kind :: string] then "Goes on a tile edge" else "Covers one tile"
-			local cost = if item.woodCost then `Costs {item.woodCost} wood (you have {state.wood})` else `Costs {money(item.cost)}`
-			local title = item.name .. (if spare > 0 then " ×" .. spare else "") .. (if newTier == pieceTier then "  · NEW" else "")
-			local buttons = row(buildList, title, `{what} · {cost}`, order)
-			-- Buy sits rightmost and never moves; Place and Sell appear to its left once you have some
-			buttons:FindFirstChildWhichIsA("UIListLayout").SortOrder = Enum.SortOrder.LayoutOrder
-			-- wood prices get the wood colour and say "wood", so they never read as cash
-			button(if item.woodCost then `{item.woodCost} wood` else money(item.cost), if item.woodCost then WOOD else GREEN, UDim2.new(0.4, -4, 1, 0), buttons, function()
-				request("buy", item.id)
-			end).LayoutOrder = 3
-			if spare > 0 then
-				button("Place", BLUE, UDim2.new(0.32, -4, 1, 0), buttons, function()
-					local handler = UIController.onPlacePiece
-					if handler then
-						buildPanel.Visible = false
-						handler(item.id)
-					end
-				end).LayoutOrder = 2
-				button("Sell", RED, UDim2.new(0.28, -4, 1, 0), buttons, function()
-					request("sell", item.id)
-				end).LayoutOrder = 1
+			local sub = UIKit.text(`{tierName(pieceTier)}{if newTier == pieceTier then "  · NEW" else ""}`, "Body", UDim2.new(1, -8, 0, 22), buildList, Theme.Colour.Muted)
+			sub.TextXAlignment, sub.LayoutOrder = Enum.TextXAlignment.Left, order
+			order += 1
+			local g = grid(buildList, order, 164)
+			local rank = 0
+			for _, item in Config.Items do
+				if item.category ~= section[1] or item.buildTier ~= pieceTier then
+					continue
+				end
+				rank += 1
+				local spare = state.inventory[item.id] or 0
+				local what = if item.category == "Wall" then `{Config.WallHeight[pieceTier]} studs tall` elseif Config.RoofEdgeKinds[item.kind :: string] then "Goes on a tile edge" else "Covers one tile"
+				local card, actions = itemCell(g, section[3], t, item.name, what, rank)
+				card:SetAttribute("Qty", if spare > 0 then `x{spare}` else nil)
+				card:SetAttribute("Rarity", tierName(pieceTier))
+				card:SetAttribute("Level", if newTier == pieceTier then "NEW" else nil)
+				-- Buy sits rightmost and never moves; Place and Sell appear to its left once you have some.
+				-- Wood prices get the wood colour and the wood icon, so they never read as cash.
+				UIKit.button(if item.woodCost then tostring(item.woodCost) else price(item.cost), if item.woodCost then "Wood" else "Green", if spare > 0 then UDim2.new(0, 56, 1, 0) else UDim2.fromScale(1, 1), actions, function()
+					request("buy", item.id)
+				end, if item.woodCost then "wood" else nil).LayoutOrder = 3
+				if spare > 0 then
+					UIKit.button("Place", "Blue", UDim2.new(0, 52, 1, 0), actions, function()
+						local handler = UIController.onPlacePiece
+						if handler then
+							buildPanel.Visible = false
+							handler(item.id)
+						end
+					end).LayoutOrder = 2
+					UIKit.button("Sell", "Red", UDim2.new(0, 44, 1, 0), actions, function()
+						request("sell", item.id)
+					end).LayoutOrder = 1
+				end
 			end
 		end
 	end
 	local nextUnlock = Config.BuildingTiers[Config.TierIndex[tier] + 1]
 	if nextUnlock then
-		label(`{tierName(nextUnlock)} walls and roofing unlock with the {tierName(nextUnlock)} floor upgrade.`, UDim2.new(1, -8, 0, 30), buildList, MUTED).LayoutOrder = order + 1
+		local note = UIKit.text(`{tierName(nextUnlock)} walls and roofing unlock with the {tierName(nextUnlock)} floor upgrade.`, "Body", UDim2.new(1, -8, 0, 26), buildList, Theme.Colour.Muted)
+		note.TextXAlignment, note.LayoutOrder = Enum.TextXAlignment.Left, order + 1
 	end
 end
 
@@ -350,13 +410,17 @@ end
 -- Take off, then each cooler in the inventory with Fit (or why it won't fit).
 local function renderCooling(rack: any, nextOrder: () -> number)
 	local hot = rack.heat > rack.cooling
-	label(`Cooling · Heat {rack.heat} / Cooling {math.floor(rack.cooling * 10 + 0.5) / 10}`, UDim2.new(1, -8, 0, 28), rackList, if hot then RED else MUTED).LayoutOrder = nextOrder()
+	heading(rackList, "Cooling", nextOrder())
+	-- heat against cooling: full and red once the rack runs hotter than its coolers can take
+	local setHeat, heatBar = UIKit.bar(if hot then "Red" else "Green", UDim2.new(1, -8, 0, 22), rackList)
+	heatBar.LayoutOrder = nextOrder()
+	setHeat(rack.heat, math.max(rack.cooling, 1), `Heat {rack.heat} / Cooling {math.floor(rack.cooling * 10 + 0.5) / 10}`)
 	local fitted = rack.coolers or {}
 	for index, id in fitted do
 		local item = Config.ItemsById[id]
 		if item then
 			local buttons = row(rackList, item.name, coolingHere(item, rack), nextOrder())
-			button("Take off", SLATE, UDim2.new(0.6, 0, 1, 0), buttons, function()
+			UIKit.button("Take off", "Steel", UDim2.new(0.6, 0, 1, 0), buttons, function()
 				request("removeCooler", nil, rack.anchor, index)
 			end)
 		end
@@ -370,16 +434,17 @@ local function renderCooling(rack: any, nextOrder: () -> number)
 			local withIt = table.clone(fitted)
 			table.insert(withIt, item.id)
 			if Config.CoolerLayout(rack.id, withIt) then
-				button("Fit", GREEN, UDim2.new(0.6, 0, 1, 0), choice, function()
+				UIKit.button("Fit", "Green", UDim2.new(0.6, 0, 1, 0), choice, function()
 					request("fitCooler", item.id, rack.anchor)
 				end)
 			else
-				label("No room", UDim2.new(0.6, 0, 1, 0), choice, MUTED)
+				UIKit.text("No room", "Body", UDim2.new(0.6, 0, 1, 0), choice, Theme.Colour.Muted)
 			end
 		end
 	end
 	if not any and #fitted == 0 then
-		label("No coolers in your inventory. Buy one in the Shop.", UDim2.new(1, -8, 0, 50), rackList, MUTED).LayoutOrder = nextOrder()
+		local none = UIKit.text("No coolers in your inventory. Buy one in the Shop.", "Body", UDim2.new(1, -8, 0, 26), rackList, Theme.Colour.Muted)
+		none.TextXAlignment, none.LayoutOrder = Enum.TextXAlignment.Left, nextOrder()
 	end
 end
 
@@ -401,28 +466,47 @@ local function renderRack()
 		return order
 	end
 	renderCooling(rack, nextOrder)
+	heading(rackList, `{rackItem.name} · {Config.RackBays} bays of {tier} slot{if tier == 1 then "" else "s"}`, nextOrder())
 	for bay = 1, Config.RackBays do
-		label(`Bay {bay}`, UDim2.new(1, -8, 0, 28), rackList, MUTED).LayoutOrder = nextOrder()
+		-- A bay: its name, free slots and Place on top; under that its servers as small cards with Take out.
+		local box = make("Frame", { Name = `Bay{bay}`, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = Theme.Colour.NavyRow, LayoutOrder = nextOrder() }, rackList)
+		make("UIStroke", { Color = Theme.Colour.Line, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, box)
+		make("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, box)
+		make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, box)
+		local head = make("Frame", { Name = "Head", Size = UDim2.new(1, 0, 0, TAP), BackgroundTransparency = 1, LayoutOrder = 1 }, box)
 		local first, used = (bay - 1) * tier + 1, 0
+		local strip = make("Frame", { Name = "Servers", Size = UDim2.new(1, 0, 0, 120), BackgroundTransparency = 1, LayoutOrder = 2 }, box)
+		make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, strip)
 		for slot = first, first + tier - 1 do
 			local server = Config.ItemsById[rack.servers[tostring(slot)] or ""]
 			if server then
 				used += server.slots :: number
-				local match = if server.tier == rackItem.tier then " · Match +50%" else ""
-				local buttons = row(rackList, server.name, `{server.slots} slot{if server.slots == 1 then "" else "s"}{match}`, nextOrder())
-				button("Take out", SLATE, UDim2.new(0.6, 0, 1, 0), buttons, function()
+				local mini = make("Frame", { Name = server.name, Size = UDim2.fromOffset(72, 120), BackgroundTransparency = 1, LayoutOrder = slot }, strip)
+				local card = UIKit.card("server", server.tier :: number, mini)
+				card.Size = UDim2.fromOffset(72, 72)
+				card:SetAttribute("Rarity", `T{server.tier}`)
+				card:SetAttribute("Level", if server.tier == rackItem.tier then "+50%" else nil) -- a matching tier earns the bonus
+				local out = UIKit.button("Take out", "Steel", UDim2.new(1, 0, 0, TAP), mini, function()
 					request("unplace", nil, rack.anchor, slot)
 				end)
+				out.Position = UDim2.fromOffset(0, 76)
 			end
 		end
+		if used == 0 then
+			strip:Destroy()
+		end
 		local free = tier - used
+		local title = UIKit.text(`Bay {bay}`, "Body", UDim2.new(0.6, 0, 0, 22), head)
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		local sub = UIKit.text(`{free} of {tier} slot{if tier == 1 then "" else "s"} free`, "Small", UDim2.new(0.6, 0, 0, 18), head, Theme.Colour.Muted)
+		sub.TextXAlignment, sub.Position = Enum.TextXAlignment.Left, UDim2.fromOffset(0, 24)
 		if free > 0 then
 			local picked = choosingBay == bay
-			local buttons = row(rackList, `{free} of {tier} slot{if tier == 1 then "" else "s"} free`, nil, nextOrder())
-			button(if picked then "Cancel" else "Place", if picked then SLATE else GREEN, UDim2.new(0.6, 0, 1, 0), buttons, function()
+			local b = UIKit.button(if picked then "Cancel" else "Place", if picked then "Steel" else "Green", UDim2.fromOffset(120, TAP), head, function()
 				choosingBay = if picked then nil else bay
 				renderRack()
 			end)
+			b.AnchorPoint, b.Position = Vector2.new(1, 0), UDim2.fromScale(1, 0)
 			if picked then
 				local any = false
 				for _, item in Config.Items do
@@ -438,16 +522,18 @@ local function renderRack()
 						local match = if item.tier == rackItem.tier then " · Match +50%" else ""
 						local fitText = if slot then `{item.slots} slot{if item.slots == 1 then "" else "s"}` else "Doesn't fit"
 						local choice = row(rackList, `{item.name} ×{spare}`, `{fitText}{match}`, nextOrder())
-						button("Place", if slot then GREEN else SLATE, UDim2.new(0.6, 0, 1, 0), choice, function()
+						local place = UIKit.button("Place", "Green", UDim2.new(0.6, 0, 1, 0), choice, function()
 							if slot then
 								choosingBay = nil
 								request("place", item.id, rack.anchor, slot)
 							end
 						end)
+						UIKit.setEnabled(place, slot ~= nil)
 					end
 				end
 				if not any then
-					label("No servers in your inventory. Buy one in the Shop.", UDim2.new(1, -8, 0, 50), rackList, MUTED).LayoutOrder = nextOrder()
+					local none = UIKit.text("No servers in your inventory. Buy one in the Shop.", "Body", UDim2.new(1, -8, 0, 26), rackList, Theme.Colour.Muted)
+					none.TextXAlignment, none.LayoutOrder = Enum.TextXAlignment.Left, nextOrder()
 				end
 			end
 		end
@@ -518,34 +604,9 @@ function UIController.openBuild(unlocked: string?)
 	render()
 end
 
--- A titled panel with a close button and a scrolling list.
-local function panel(title: string): (Frame, ScrollingFrame, Frame)
-	local frame = make("Frame", {
-		Size = UDim2.fromScale(0.9, 0.75),
-		Position = UDim2.fromScale(0.5, 0.55),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = PANEL,
-		Visible = false,
-		ZIndex = 5, -- above the menu buttons on small screens
-	}, gui)
-	make("UISizeConstraint", { MaxSize = Vector2.new(620, 520) }, frame)
-	label(title, UDim2.new(1, -120, 0, TAP), frame, WHITE, true).Position = UDim2.fromOffset(14, 6)
-	local bar = make("Frame", { Size = UDim2.new(1, -70, 0, TAP), Position = UDim2.fromOffset(14, 6), BackgroundTransparency = 1 }, frame)
-	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6) }, bar)
-	local close = button("X", RED, UDim2.fromOffset(TAP, TAP), frame, function()
-		frame.Visible = false
-	end)
-	close.Position = UDim2.new(1, -TAP - 8, 0, 6)
-	local list = make("ScrollingFrame", {
-		Size = UDim2.new(1, -16, 1, -TAP - 22),
-		Position = UDim2.fromOffset(8, TAP + 14),
-		BackgroundTransparency = 1,
-		CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 6,
-	}, frame)
-	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-	return frame, list, bar
+-- A titled panel with a close button and a scrolling list, in its screen's accent (style guide 4.1).
+local function panel(title: string, icon: string, accent: string): (Frame, ScrollingFrame, Frame)
+	return UIKit.panel(title, icon, accent, gui)
 end
 
 local function showOfflinePopup(earned: number, seconds: number)
@@ -556,41 +617,39 @@ local function showOfflinePopup(earned: number, seconds: number)
 		earned += old:GetAttribute("Earned") -- one popup, adding up anything not yet collected
 		old:Destroy()
 	end
-	local popup = make("Frame", {
-		Name = "OfflinePopup",
-		ZIndex = 10, -- above the panels
-		Size = UDim2.fromOffset(340, 180),
-		Position = UDim2.fromScale(0.5, 0.5),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = PANEL,
-	}, gui)
+	local popup, body = UIKit.popup("Welcome back", "cash", "Gold", gui)
+	popup.Name = "OfflinePopup"
 	popup:SetAttribute("Earned", earned)
-	local text = label(`While you were away ({away}), your data centre earned`, UDim2.new(1, -28, 0, 50), popup, WHITE)
-	text.Position = UDim2.fromOffset(14, 12)
-	local amount = label(money(earned), UDim2.new(1, -28, 0, 40), popup, GOLD, true)
-	amount.Position = UDim2.fromOffset(14, 64)
-	amount.TextSize = 30
-	local ok = button("Collect", GREEN, UDim2.new(1, -28, 0, TAP), popup, function()
-		popup:Destroy()
+	UIKit.text(`While you were away ({away}), your data centre earned`, "Body", UDim2.new(1, -8, 0, 44), body).LayoutOrder = 1
+	local amount = UIKit.text("$0", "Heading", UDim2.new(1, -8, 0, 40), body, Theme.Colour.Gold)
+	amount.TextSize, amount.LayoutOrder = Theme.Text.Heading.size * 1.6, 2
+	-- the amount counts up to what was earned
+	local shown = Instance.new("NumberValue")
+	shown.Changed:Connect(function(v: number)
+		amount.Text = money(v)
 	end)
-	ok.Position = UDim2.new(0, 14, 1, -TAP - 12)
+	shown.Parent = popup
+	TweenService:Create(shown, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = earned }):Play()
+	UIKit.button("Collect", "Green", UDim2.new(1, -8, 0, TAP), body, function()
+		popup:Destroy()
+	end).LayoutOrder = 3
+	UIKit.open(popup)
 end
 
 local function onState(newState: any)
 	state = newState
-	cashLabel.Text = money(state.cash)
+	setCash(state.cash)
 	incomeLabel.Text = `+{money(state.income)}/s`
-	powerLabel.Text = `Power {state.powerUsed} / {state.powerCap}`
-	powerFill.Size = UDim2.fromScale(if state.powerCap > 0 then math.min(state.powerUsed / state.powerCap, 1) else 0, 1)
-	powerFill.BackgroundColor3 = if state.powerUsed >= state.powerCap then RED else BLUE
-	heatLabel.Text = `Heat {state.heat} / Cooling {state.cooling}`
-	heatLabel.TextColor3 = if state.heat > state.cooling then RED else MUTED
-	woodLabel.Text = `Wood {state.wood} · sell at your stand for {money(state.wood * Config.WoodValue)}`
+	setWood(state.wood)
+	woodValueLabel.Text = `sells for {money(state.wood * Config.WoodValue)} at your stand`
+	setPower(state.powerUsed, state.powerCap, `Power {count(state.powerUsed)} / {count(state.powerCap)}`, if state.powerUsed >= state.powerCap then "Red" else "Blue")
+	-- the heat bar fills with heat against cooling: green while cooling keeps up, red once it doesn't
+	setHeat(state.heat, math.max(state.cooling, 1), `Heat {count(state.heat)} / Cooling {count(state.cooling)}`, if state.heat > state.cooling then "Red" else "Green")
 	if state.message then
 		toast(state.message)
 	end
 	overheatBanner.Visible = state.efficiency < 1
-	overheatBanner.Text = `Overheating! Running at {math.floor(state.efficiency * 100)}%. Fit better cooling to your hot racks.`
+	setOverheat(`Overheating! Running at {math.floor(state.efficiency * 100)}%`, "Fit better cooling to your hot racks.")
 	if state.offlineEarned then
 		showOfflinePopup(state.offlineEarned, state.offlineSeconds)
 	end
@@ -609,60 +668,65 @@ function UIController.start(remotes: Folder)
 	shopRequest = remotes:WaitForChild("ShopRequest") :: RemoteFunction
 	local stateUpdate = remotes:WaitForChild("StateUpdate") :: RemoteEvent
 
-	gui = make("ScreenGui", { Name = "DataCenterUI", ResetOnSpawn = false, IgnoreGuiInset = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, Players.LocalPlayer:WaitForChild("PlayerGui"))
+	gui = make("ScreenGui", {
+		Name = "DataCenterUI",
+		ResetOnSpawn = false,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, -- nothing under Roblox's own buttons
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
+	UIKit.scaled(gui)
 
-	local hud = make("Frame", { Size = UDim2.fromOffset(280, 148), Position = UDim2.new(0.5, 0, 0, 8), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = PANEL }, gui)
-	cashLabel = label("$0", UDim2.new(1, 0, 0, 40), hud, GOLD, true)
-	cashLabel.TextXAlignment = Enum.TextXAlignment.Center
-	cashLabel.TextSize = 30
-	incomeLabel = label("+$0.0/s", UDim2.new(1, 0, 0, 24), hud, MUTED)
-	incomeLabel.TextXAlignment = Enum.TextXAlignment.Center
-	incomeLabel.Position = UDim2.fromOffset(0, 40)
-	powerLabel = label("Power 0 / 0", UDim2.new(1, -24, 0, 20), hud, MUTED)
-	powerLabel.Position = UDim2.fromOffset(12, 66)
-	powerLabel.TextSize = 15
-	local powerBar = make("Frame", { Size = UDim2.new(1, -24, 0, 6), Position = UDim2.fromOffset(12, 86), BackgroundColor3 = ROW }, hud)
-	powerFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = BLUE }, powerBar)
-	heatLabel = label("Heat 0 / Cooling 0", UDim2.new(1, -24, 0, 20), hud, MUTED)
-	heatLabel.Position = UDim2.fromOffset(12, 98)
-	heatLabel.TextSize = 15
-	woodLabel = label("Wood 0", UDim2.new(1, -24, 0, 20), hud, Color3.fromRGB(215, 170, 110))
-	woodLabel.Position = UDim2.fromOffset(12, 120)
-	woodLabel.TextSize = 15
-	overheatBanner = make("TextLabel", {
-		Size = UDim2.fromOffset(360, 36),
-		Position = UDim2.new(0.5, 0, 0, 164),
-		AnchorPoint = Vector2.new(0.5, 0),
-		BackgroundColor3 = RED,
-		TextColor3 = WHITE,
-		Font = Enum.Font.GothamBold,
-		TextSize = 16,
-		Visible = false,
+	-- Top right: Cash with its income under it, Wood with what it sells for, then Power and Heat as thin bars.
+	local hud = make("Frame", {
+		Name = "HUD",
+		Size = UDim2.fromOffset(232, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -8, 0, 8),
+		BackgroundTransparency = 1,
 	}, gui)
+	make("UIListLayout", { Padding = UDim.new(0, 4), HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder }, hud)
+	local cash = UIKit.currencyBar("cash", hud, nil)
+	cash.root.LayoutOrder, setCash = 1, cash.set
+	incomeLabel = UIKit.text("+$0.0/s", "Body", UDim2.fromOffset(212, 20), hud, Theme.Colour.Green)
+	incomeLabel.TextXAlignment, incomeLabel.LayoutOrder = Enum.TextXAlignment.Right, 2
+	local wood = UIKit.currencyBar("wood", hud, nil)
+	wood.root.LayoutOrder, setWood = 3, wood.set
+	woodValueLabel = UIKit.text("", "Small", UDim2.fromOffset(212, 16), hud, Theme.Colour.Muted)
+	woodValueLabel.TextXAlignment, woodValueLabel.LayoutOrder = Enum.TextXAlignment.Right, 4
+	local powerBar, heatBar
+	setPower, powerBar = UIKit.bar("Blue", UDim2.fromOffset(212, 18), hud)
+	setHeat, heatBar = UIKit.bar("Green", UDim2.fromOffset(212, 18), hud)
+	powerBar.LayoutOrder, heatBar.LayoutOrder = 5, 6
+	if UIKit.short() then -- landscape phones: without the wood's sale price
+		woodValueLabel.Visible = false
+	end
 
-	toastLabel = make("TextLabel", {
-		Size = UDim2.fromOffset(320, TAP),
-		Position = UDim2.new(0.5, 0, 1, -110),
-		AnchorPoint = Vector2.new(0.5, 0),
-		BackgroundColor3 = PANEL,
-		TextColor3 = WHITE,
-		Font = Enum.Font.GothamBold,
-		TextSize = 18,
-		Visible = false,
-		ZIndex = 6, -- toasts show above panels
-	}, gui)
+	overheatBanner, setOverheat = UIKit.banner("heat", "Red", gui)
+
+	-- The hotbar first: panels end above it.
+	local tray = UIKit.hotbar(gui)
+	tray.ZIndex = 7 -- above the panels (5), so the open screen's tile shows and the others stay one tap away
 
 	local shopBar
-	shopPanel, shopList, shopBar = panel("Shop")
-	for _, tab in { { "Rack", "Racks" }, { "Server", "Servers" }, { "Power", "Power" }, { "Cooling", "Cooling" }, { "Tool", "Axes" } } do
-		button(tab[2], BLUE, UDim2.fromOffset(84, TAP), shopBar, function()
+	shopPanel, shopList, shopBar = panel("Shop", "shop", "Red")
+	for _, tab in { { "Rack", "Racks", "Purple" }, { "Server", "Servers", "Blue" }, { "Power", "Power", "Gold" }, { "Cooling", "Cooling", "Green" }, { "Tool", "Axes", "Wood" } } do
+		shopTabs[tab[1]] = UIKit.tab(tab[2], ICONS[tab[1]], tab[3], shopBar, function()
 			shopTab = tab[1]
 			render()
 		end)
 	end
-	inventoryPanel, inventoryList = panel("Inventory")
-	rackPanel, rackList = panel("Rack")
-	buildPanel, buildList = panel("Build")
+	inventoryPanel, inventoryList = panel("Inventory", "inventory", "Blue")
+	rackPanel, rackList = panel("Rack", "rack", "Purple")
+	buildPanel, buildList = panel("Build", "build", "Gold")
+	if UIKit.short() then
+		-- Landscape phones: panels sit left of the HUD column instead of covering it (and its corner, where the
+		-- close button stopped taking taps), still wide enough for five compact cards.
+		local reserve = 232 + 24 -- the HUD column, plus a gap
+		for _, p in { shopPanel, inventoryPanel, rackPanel, buildPanel } do
+			p.AnchorPoint, p.Position, p.Size = Vector2.new(0, 0.5), UDim2.new(0, 12, 0.55, 0), UDim2.new(1, -(reserve + 12), 0.8, 0)
+		end
+	end
 
 	-- Rack prompts: only the plot's owner sees them; "Open rack" opens the rack panel.
 	local plots = Workspace:WaitForChild("Plots")
@@ -690,36 +754,36 @@ function UIController.start(remotes: Folder)
 	-- Custom-style prompts (the rack's) show as hints above the hotbar instead of over the rack: one row
 	-- per prompt naming its key. A row is also a button, so touch players can tap or hold it.
 	local hints = make("Frame", {
-		Size = UDim2.fromOffset(360, 0),
+		Name = "Hints",
+		Size = UDim2.fromOffset(360, 0), -- clear of the HUD column on a landscape phone
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Position = UDim2.new(0.5, 0, 1, -96), -- clears the Roblox hotbar
 		AnchorPoint = Vector2.new(0.5, 1),
 		BackgroundTransparency = 1,
 	}, gui)
 	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, hints)
-	local hintRows: { [ProximityPrompt]: TextButton } = {}
+	local hintRows: { [ProximityPrompt]: GuiButton } = {}
 	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
 		if prompt.Style ~= Enum.ProximityPromptStyle.Custom or hintRows[prompt] then
 			return
 		end
+		local touch = inputType == Enum.ProximityPromptInputType.Touch
 		local key = if inputType == Enum.ProximityPromptInputType.Gamepad
-			then prompt.GamepadKeyCode.Name
-			elseif inputType == Enum.ProximityPromptInputType.Touch then "Tap"
+			then string.gsub(prompt.GamepadKeyCode.Name, "^Button", "")
 			else prompt.KeyboardKeyCode.Name
-		local row = make("TextButton", {
-			Text = `{if prompt.HoldDuration > 0 then "Hold " else ""}[{key}]  {prompt.ActionText} · {prompt.ObjectText}`,
-			Size = UDim2.new(1, 0, 0, TAP),
-			BackgroundColor3 = PANEL,
-			BackgroundTransparency = 0.15,
-			TextColor3 = WHITE,
-			Font = Enum.Font.GothamBold,
-			TextSize = 18,
-			AutoButtonColor = false,
-			LayoutOrder = if prompt.HoldDuration > 0 then 2 else 1,
-		}, hints)
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }, row)
-		local fill = make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = GREEN, BackgroundTransparency = 0.5, ZIndex = 0 }, row)
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }, fill)
+		-- a slanted dark row: the key in a white square on the left, then what it does
+		local row = UIKit.button("", "NavyDeep", UDim2.new(1, 0, 0, Theme.Tap), hints, function() end)
+		row.LayoutOrder = if prompt.HoldDuration > 0 then 2 else 1
+		local text = row:FindFirstChildWhichIsA("TextLabel") :: TextLabel
+		text.Text = `{if prompt.HoldDuration > 0 then (if touch then "Hold  " else "Hold ") else (if touch then "Tap  " else "")}{prompt.ActionText} · {prompt.ObjectText}`
+		text.TextXAlignment = Enum.TextXAlignment.Left
+		text.Position, text.Size = UDim2.fromOffset(if touch then 18 else 52, 0), UDim2.new(1, if touch then -30 else -64, 1, 0)
+		if not touch then
+			local k = UIKit.keybind(key, row)
+			k.AnchorPoint, k.Position, k.Size = Vector2.new(0, 0.5), UDim2.new(0, 18, 0.5, 0), UDim2.fromOffset(26, 26)
+		end
+		-- a hold fills a green strip inside the row's slanted ends
+		local track = make("Frame", { Name = "Track", Size = UDim2.new(1, -36, 0, 4), Position = UDim2.new(0, 18, 1, -8), BackgroundTransparency = 1, ClipsDescendants = true }, row)
+		make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = Theme.Colour.Green }, track)
 		row.MouseButton1Down:Connect(function()
 			prompt:InputHoldBegin()
 		end)
@@ -741,37 +805,65 @@ function UIController.start(remotes: Folder)
 	ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt: ProximityPrompt)
 		local row = hintRows[prompt]
 		if row then
-			TweenService:Create((row :: any).Fill, TweenInfo.new(prompt.HoldDuration), { Size = UDim2.fromScale(1, 1) }):Play()
+			TweenService:Create((row :: any).Track.Fill, TweenInfo.new(prompt.HoldDuration), { Size = UDim2.fromScale(1, 1) }):Play()
 		end
 	end)
 	ProximityPromptService.PromptButtonHoldEnded:Connect(function(prompt: ProximityPrompt)
 		local row = hintRows[prompt]
 		if row then
-			TweenService:Create((row :: any).Fill, TweenInfo.new(0.1), { Size = UDim2.fromScale(0, 1) }):Play()
+			TweenService:Create((row :: any).Track.Fill, TweenInfo.new(0.1), { Size = UDim2.fromScale(0, 1) }):Play()
 		end
 	end)
 
-	local menu = make("Frame", { Size = UDim2.fromOffset(150, TAP * 3 + 16), Position = UDim2.new(0, 12, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 }, gui)
-	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, menu) -- Shop first, whatever the names
-	local shopButton = button("Shop", GREEN, UDim2.new(1, 0, 0, TAP), menu, function()
-		shopPanel.Visible = not shopPanel.Visible
-		inventoryPanel.Visible, rackPanel.Visible, buildPanel.Visible = false, false, false
-		render()
-	end)
-	local inventoryButton = button("Inventory", BLUE, UDim2.new(1, 0, 0, TAP), menu, function()
-		inventoryPanel.Visible = not inventoryPanel.Visible
-		shopPanel.Visible, rackPanel.Visible, buildPanel.Visible = false, false, false
-		render()
-	end)
+	-- The hotbar: one tile per screen, in that screen's accent. It sits just above Roblox's own tool bar (the
+	-- axes), and the hints sit above it. Each tile rises while its panel is open, however the panel was opened.
+	local all = { shopPanel, inventoryPanel, rackPanel, buildPanel }
+	local function toggle(open: Frame)
+		return function()
+			for _, p in all do
+				if p == open and not p.Visible then
+					UIKit.open(p)
+				elseif p.Visible then
+					UIKit.close(p)
+				end
+			end
+			render()
+		end
+	end
+	-- On a short screen a panel covers the hotbar's height, so the hotbar hides while one is open; the prompt hints
+	-- always do.
+	local function syncTray()
+		local anyOpen = false
+		for _, p in all do
+			anyOpen = anyOpen or p.Visible
+		end
+		tray.Visible = not (anyOpen and UIKit.short())
+		hints.Visible = not anyOpen -- the prompt hints sit where an open panel's bottom is
+	end
+	for _, p in all do
+		p:GetPropertyChangedSignal("Visible"):Connect(syncTray)
+	end
 	-- Named so TutorialController can highlight them.
-	shopButton.Name, shopButton.LayoutOrder = "ShopButton", 1
-	inventoryButton.Name, inventoryButton.LayoutOrder = "InventoryButton", 2
-	local buildButton = button("Build", Color3.fromRGB(170, 120, 50), UDim2.new(1, 0, 0, TAP), menu, function()
-		buildPanel.Visible = not buildPanel.Visible
-		shopPanel.Visible, inventoryPanel.Visible, rackPanel.Visible = false, false, false
-		render()
-	end)
-	buildButton.Name, buildButton.LayoutOrder = "BuildButton", 3
+	for order, spec in { { "Shop", "shop", "Red", shopPanel }, { "Inventory", "inventory", "Blue", inventoryPanel }, { "Build", "build", "Gold", buildPanel } } do
+		local tile = UIKit.hotbarTile(spec[1], spec[2], spec[3], tray, toggle(spec[4]))
+		tile.Name = spec[1] .. "Button"
+		tile.Parent.LayoutOrder = order;
+		(spec[4] :: Frame):GetPropertyChangedSignal("Visible"):Connect(function()
+			UIKit.setTileOpen(tile, (spec[4] :: Frame).Visible)
+		end)
+	end
+	-- Roblox's tool bar takes the bottom 70 px; on touch the tray also clears the thumbstick's top edge.
+	local function placeHotbar()
+		local lift = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 80 else 72
+		tray.Position = UDim2.new(0.5, 0, 1, -lift)
+		-- centred above the tray; on a short screen at the left, clear of the HUD column
+		local left = UIKit.short()
+		hints.AnchorPoint = Vector2.new(if left then 0 else 0.5, 1)
+		hints.Position = UDim2.new(if left then 0 else 0.5, if left then 12 else 0, 1, -lift - tray.Size.Y.Offset - 16)
+		UIKit.fitPanels()
+	end
+	placeHotbar()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(placeHotbar)
 
 	stateUpdate.OnClientEvent:Connect(onState)
 end
