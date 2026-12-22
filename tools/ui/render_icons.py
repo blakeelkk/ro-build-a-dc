@@ -17,55 +17,62 @@ OUT = os.path.join(ROOT, "assets", "ui", "icons")
 SIZE, FILL, AZ, EL = 512, 0.85, -35, 16
 
 
-def render_all():
+def shoot(meshes, path):
+    """Frame meshes in the open scene with the icon camera and render them to path."""
     import bpy
     from mathutils import Vector
+
+    sc = bpy.context.scene
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ v.co for o in meshes for v in o.data.vertices]
+    centre = sum(pts, Vector()) / len(pts)
+    a, e = math.radians(AZ), math.radians(EL)
+    d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
+    cam_data = bpy.data.cameras.new("IconCam")
+    cam_data.type = "ORTHO"
+    cam = bpy.data.objects.new("IconCam", cam_data)
+    sc.collection.objects.link(cam)
+    cam.location = centre + d * 50
+    cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.update()
+    # project every vertex onto the camera's right and up axes to find the object's size on screen
+    rot = cam.matrix_world.to_3x3()
+    right, up = rot.col[0], rot.col[1]
+    xs = [(p - centre).dot(right) for p in pts]
+    ys = [(p - centre).dot(up) for p in pts]
+    span = max(max(xs) - min(xs), max(ys) - min(ys))
+    cam_data.ortho_scale = span / FILL
+    cam.location = centre + d * 50 + right * (max(xs) + min(xs)) / 2 + up * (max(ys) + min(ys)) / 2
+    cam_data.clip_end = 200
+    sc.camera = cam
+    sc.render.engine = "BLENDER_EEVEE"
+    sc.render.film_transparent = True
+    sc.render.resolution_x = sc.render.resolution_y = SIZE
+    sc.render.resolution_percentage = 100
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.color_mode = "RGBA"
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def render_all():
+    import bpy
 
     os.makedirs(OUT, exist_ok=True)
     for blend in sorted(glob.glob(os.path.join(SRC, "out_*", "*.blend"))):
         name = os.path.basename(os.path.dirname(blend))[len("out_"):]
         bpy.ops.wm.open_mainfile(filepath=blend)
-        sc = bpy.context.scene
-        ground = sc.objects.get("Ground")  # the skill's stage: never rendered in an icon
+        ground = bpy.context.scene.objects.get("Ground")  # the skill's stage: never rendered in an icon
         if ground:
             ground.hide_render = True
-        meshes = [o for o in sc.objects if o.type == "MESH" and o.name != "Ground"]
-        pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
-        centre = sum(pts, Vector()) / len(pts)
-        a, e = math.radians(AZ), math.radians(EL)
-        d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
-        cam_data = bpy.data.cameras.new("IconCam")
-        cam_data.type = "ORTHO"
-        cam = bpy.data.objects.new("IconCam", cam_data)
-        sc.collection.objects.link(cam)
-        cam.location = centre + d * 50
-        cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
-        bpy.context.view_layer.update()
-        # project every corner onto the camera's right and up axes to find the object's size on screen
-        rot = cam.matrix_world.to_3x3()
-        right, up = rot.col[0], rot.col[1]
-        xs = [(p - centre).dot(right) for p in pts]
-        ys = [(p - centre).dot(up) for p in pts]
-        span = max(max(xs) - min(xs), max(ys) - min(ys))
-        cam_data.ortho_scale = span / FILL
-        cam.location = centre + d * 50 + right * (max(xs) + min(xs)) / 2 + up * (max(ys) + min(ys)) / 2
-        cam_data.clip_end = 200
-        sc.camera = cam
-        sc.render.engine = "BLENDER_EEVEE"
-        sc.render.film_transparent = True
-        sc.render.resolution_x = sc.render.resolution_y = SIZE
-        sc.render.resolution_percentage = 100
-        sc.render.image_settings.file_format = "PNG"
-        sc.render.image_settings.color_mode = "RGBA"
-        sc.render.filepath = os.path.join(OUT, f"{name}.png")
-        bpy.ops.render.render(write_still=True)
+        shoot([o for o in bpy.context.scene.objects if o.type == "MESH" and o.name != "Ground"], os.path.join(OUT, f"{name}.png"))
         print("ICON", name)
 
 
-def sheet():
+def sheet(folder=OUT):
     from PIL import Image, ImageDraw
 
-    icons = sorted(glob.glob(os.path.join(OUT, "*.png")))
+    icons = sorted(glob.glob(os.path.join(folder, "*.png")))
     icons = [p for p in icons if not p.endswith("sheet.png")]
     cell, cols = 136, 8
     rows = math.ceil(len(icons) / cols)
@@ -77,8 +84,8 @@ def sheet():
         out.alpha_composite(im.resize((112, 112), Image.LANCZOS), (x + 12, y + 8))
         out.alpha_composite(im.resize((32, 32), Image.LANCZOS), (x + 12, y + 124))  # the smallest size the guide uses
         d.text((x + 52, y + 132), os.path.basename(p)[:-4], fill=(255, 255, 255, 255))
-    out.save(os.path.join(OUT, "sheet.png"))
-    print("SHEET", os.path.join(OUT, "sheet.png"), len(icons))
+    out.save(os.path.join(folder, "sheet.png"))
+    print("SHEET", os.path.join(folder, "sheet.png"), len(icons))
 
 
 if __name__ == "__main__":

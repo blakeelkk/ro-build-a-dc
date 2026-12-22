@@ -154,7 +154,12 @@ local function itemCell(parent: Instance, icon: string, rarity: number, name: st
 	return cell:FindFirstChild("Card") :: Frame, actions
 end
 
-local ICONS = { Rack = "rack", Server = "server", Power = "generator", Cooling = "cooler", Tool = "axe" }
+local ICONS = { Rack = "rack", Server = "server", Power = "generator", Cooling = "cooler", Tool = "axe", Wall = "wall", Roof = "roof" }
+
+-- An item's own icon (Theme.Icon by item id), or its category's until it has one.
+local function iconOf(item: any): string
+	return if Theme.Icon[item.id] then item.id else ICONS[item.category]
+end
 
 local function detailOf(item: any): string
 	if item.category == "Rack" then
@@ -201,7 +206,7 @@ local function renderShop()
 		for _, item in Config.Items do
 			if item.category == shopTab then
 				rank += 1
-				local card, actions = itemCell(g, ICONS[shopTab], item.tier or rank, item.name, detailOf(item), rank)
+				local card, actions = itemCell(g, iconOf(item), item.tier or rank, item.name, detailOf(item), rank)
 				card:SetAttribute("Rarity", if item.tier then `Tier {item.tier}` else nil)
 				if shopTab == "Tool" then
 					-- Axes: buy once, never sold. The best one owned is the one in hand.
@@ -251,7 +256,7 @@ local function renderInventory()
 	for _, item in Config.Items do
 		local count = state.inventory[item.id]
 		if count and item.category == "Rack" then
-			local card, actions = itemCell(racks, "rack", item.tier, item.name, detailOf(item), item.tier)
+			local card, actions = itemCell(racks, iconOf(item), item.tier, item.name, detailOf(item), item.tier)
 			card:SetAttribute("Qty", `x{count}`)
 			card:SetAttribute("Rarity", `Tier {item.tier}`)
 			UIKit.button("Place", "Green", UDim2.fromScale(1, 1), actions, function()
@@ -273,7 +278,7 @@ local function renderInventory()
 	for _, item in Config.Items do
 		local count = state.inventory[item.id]
 		if count and item.category == "Server" then
-			local card, actions = itemCell(servers, "server", item.tier, item.name, detailOf(item), item.tier)
+			local card, actions = itemCell(servers, iconOf(item), item.tier, item.name, detailOf(item), item.tier)
 			card:SetAttribute("Qty", `x{count}`)
 			card:SetAttribute("Rarity", `Tier {item.tier}`)
 			local hint = UIKit.text("Open a rack to place", "Small", UDim2.fromScale(1, 1), actions, Theme.Colour.Muted)
@@ -340,7 +345,7 @@ local function renderBuild()
 
 	-- Walls and roofing of every unlocked tier: buy, place what you have, sell what isn't placed.
 	local order = 4
-	for _, section in { { "Wall", "Walls", "wall" }, { "Roof", "Roofing", "roof" } } do
+	for _, section in { { "Wall", "Walls" }, { "Roof", "Roofing" } } do
 		order += 1
 		heading(buildList, section[2], order)
 		for t, pieceTier in Config.BuildingTiers do
@@ -360,7 +365,7 @@ local function renderBuild()
 				rank += 1
 				local spare = state.inventory[item.id] or 0
 				local what = if item.category == "Wall" then `{Config.WallHeight[pieceTier]} studs tall` elseif Config.RoofEdgeKinds[item.kind :: string] then "Goes on a tile edge" else "Covers one tile"
-				local card, actions = itemCell(g, section[3], t, item.name, what, rank)
+				local card, actions = itemCell(g, iconOf(item), t, item.name, what, rank)
 				card:SetAttribute("Qty", if spare > 0 then `x{spare}` else nil)
 				card:SetAttribute("Rarity", tierName(pieceTier))
 				card:SetAttribute("Level", if newTier == pieceTier then "NEW" else nil)
@@ -482,7 +487,7 @@ local function renderRack()
 			if server then
 				used += server.slots :: number
 				local mini = make("Frame", { Name = server.name, Size = UDim2.fromOffset(72, 120), BackgroundTransparency = 1, LayoutOrder = slot }, strip)
-				local card = UIKit.card("server", server.tier :: number, mini)
+				local card = UIKit.card(iconOf(server), server.tier :: number, mini)
 				card.Size = UDim2.fromOffset(72, 72)
 				card:SetAttribute("Rarity", `T{server.tier}`)
 				card:SetAttribute("Level", if server.tier == rackItem.tier then "+50%" else nil) -- a matching tier earns the bonus
