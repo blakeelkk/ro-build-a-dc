@@ -24,7 +24,7 @@ Floors upgrade together, plot-wide. An upgrade is an expensive milestone, and it
 | Upgrade price | (the start) | $50,000 | $750,000 |
 | Floored tiles needed | (none) | 16 | 48 |
 
-- **Tier-up:** the server fires `BuildingTierUp` with a banner ("You can now purchase stone brick walls and slate roofing", or the Industrial version). The client shows it full screen for 4 seconds with a fanfare in the Effects group ([[Settings and Sound]]), then opens the Build panel with that tier's rows marked NEW.
+- **Tier-up:** the server fires `BuildingTierUp` with a banner ("You can now purchase stone brick walls and slate roofing", or the Industrial version). The client dims the screen and pops in a slanted ribbon in the new tier's colour (Stone steel, Industrial purple) with the upgrade icon, for 4 seconds with a fanfare in the Effects group ([[Settings and Sound]]), then opens the Build panel with that tier's pieces marked NEW ([[UI and Style]]).
 - **Refunds:** taking up a floor refunds half the current tier's floor price (in wood at the Wood tier). Walls and roof items sell at the usual 50%, but only while they aren't placed.
 
 ## Rack gates
@@ -56,8 +56,8 @@ A roof tile is held when a wall on one of its edges is no taller than the roof. 
 | `src/Server/Inventory.luau` | Counts placed pieces, charges wood for Wood-tier pieces, refuses to sell a placed piece, applies the rack gates, and repair takes down pieces a save doesn't own. |
 | `src/Server/Services/EconomyService.luau` | Seven `ShopRequest` actions, each only while standing on your own plot ([[Remotes and Security]]); `StateUpdate` carries `building`. |
 | `src/Server/Services/BuildingService.luau` | Draws the building into `plot.Building`. Each placed piece is its own Model with `PieceWhat` and `PieceKey` attributes, and an unchanged building isn't redrawn. |
-| `src/Client/BuildController.luau` | Floor mode, piece placement with a green or red ghost (R turns, Q/E or ▼/▲ change the height), Pick up mode, and the tier-up banner. Rack prompts are off while a mode is open, because they also use E. |
-| `src/Client/UIController.luau` | The Build button and panel: floors, the next upgrade, then Walls and Roofing rows with Buy, Place and Sell. Wood prices are brown buttons that say "wood". |
+| `src/Client/BuildController.luau` | Floor mode, piece placement with a green or red ghost, Pick up mode, and the tier-up banner. The bar's buttons carry their keys in chips: Turn R, Lower Q, Raise E, Done X; what's in hand shows on a dark strip above. Rack prompts are off while a mode is open, because they also use E. |
+| `src/Client/UIController.luau` | The Build tile on the hotbar and the gold Build panel: Floor mode and Pick up mode as big buttons, the next upgrade with a floors bar, then walls and roofing as card grids by tier. A card's Buy stays rightmost; Place and Sell appear beside it once you own spares. Wood prices are brown buttons with the wood icon. |
 
 ## Save
 

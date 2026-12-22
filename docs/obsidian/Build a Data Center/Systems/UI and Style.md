@@ -1,0 +1,88 @@
+---
+type: system
+status: built
+version: v0.5
+updated: 2026-12-22
+tags:
+  - build-a-data-center
+  - system
+  - ui
+---
+
+# UI and Style
+
+Every screen in the game is built from one shared kit, to one style. The full spec is the [UI style guide](../../../ui-style-guide.md) (`docs/ui-style-guide.md`): colours, type, every part, layout rules, motion, a checklist for new UI, and the asset IDs. The build plan was `docs/superpowers/plans/2026-12-22-ui-uplift.md`. Merged into `dev` in PR #18 (2026-12-22).
+
+The style was studied from the owner's chosen reference, a paid "studs" UI pack on BuiltByBit. None of its images are used: all the art here is our own.
+
+## The look
+
+- **Slanted** buttons, title ribbons, chips and the hotbar tray, leaning right about 10°. Panels and cards stay square.
+- **Dark navy panels** (`#1E2235`) with faint diagonal stripes, framed in the screen's **accent colour**: Shop red, Inventory blue, Build gold, Rack purple, Settings and the tutorial steel.
+- **Big 3D icons that break the frame**: out of a panel's ribbon, above a hotbar tile, over a currency bar's end.
+- **One font**, Fredoka One, white with a dark stroke. Sizes: Title 34, Heading 22, Body 16, Small 13. Nothing under 13 px (a long item name may shrink to 12).
+- **Studded item cards** coloured by tier (Common grey → Mythical pink), with chips for the count, tier and level.
+- **Taps are at least 44 px** everywhere.
+
+## Code
+
+| File | What it is |
+| --- | --- |
+| `src/Client/UI/Theme.luau` | Every colour (each accent with a darker partner), the rarity colours, the font and type sizes, and the sprite and icon asset IDs. |
+| `src/Client/UI/UIKit.luau` | The parts: `text`, `button` (+ `setEnabled`), `panel` (+ `open`, `close`), `popup`, `tab`, `chip`, `badge`, `keybind`, `bar`, `card`, `currencyBar`, `hotbar` and `hotbarTile`, `banner`, `toggle`, `slider`, `row`, `toast`, and `scaled` for each ScreenGui. |
+
+Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.Theme`). The controllers that use them: `UIController` (HUD, hotbar, Shop, Inventory, Rack, Build, toasts, banners, the offline popup, prompt hints), `TutorialController`, `SettingsController`, `PlacementController` and `BuildController`. The server's "Tile cleared!" label in `ForestService` sets the font, gold and stroke by hand, because server code can't require the client kit.
+
+> [!tip] Sprites fail safe
+> Every sprite-backed part starts with a flat background in its own colour, and turns it see-through once the image has loaded. A sprite that never loads still shows a readable flat block.
+
+## Screens
+
+- **HUD (top right):** Cash and Wood bars that count up, income under Cash, the wood's sale price, and thin Power and Heat bars (Heat goes red when it outruns cooling).
+- **Hotbar (bottom centre):** Shop, Inventory and Build tiles. The open screen's tile rises and grows. The tiles keep the names `ShopButton`, `InventoryButton` and `BuildButton` for the [[Tutorial]]. The tray sits just above Roblox's own tool bar (the axes) and draws above panels.
+- **Shop:** five icon tabs (Racks, Servers, Power, Cooling, Axes) and a grid of item cards: count chip, tier chip, name, stats, and a Buy (short prices like "$12K") and Sell button. Counts update in place, so nothing moves under a finger.
+- **Inventory:** cards for racks waiting to be placed (Place) and servers waiting ("Open a rack to place"). See [[Server Inventory]].
+- **Rack:** a heat-versus-cooling bar, cooler rows (Take off, Fit), then each bay as a box with its servers as small tier cards (with "+50%" when the tier matches) and Take out, plus Place for free slots. See [[Racks and Servers]].
+- **Build:** Floor mode and Pick up mode as two big buttons, the next upgrade with a floors bar, and walls and roofing as card grids by tier. Wood prices show the wood icon and a number. See [[Building]].
+- **Toasts:** slide up above the hotbar; refusals have a red edge, successes green.
+- **Banners:** the overheat ribbon pinned at the top; the tier-up ribbon across the middle in the new tier's colour, popping in.
+- **Popups:** "Welcome back" for [[Offline Earnings]] (the amount counts up); the tutorial's "Next step" card.
+- **Placement bars:** kit buttons with the key in a white chip (Turn R, Cancel Q; Lower Q, Raise E, Done X), and what's in hand on a dark strip.
+- **Settings:** a slanted gear with the settings icon opens a steel popup with three sliders. See [[Settings and Sound]].
+- **Prompt hints:** a rack's prompts show as slanted rows with the key in a white square, above the hotbar. They hide while a panel is open.
+
+## Phones and small screens
+
+| Screen | What changes |
+| --- | --- |
+| **Short** (under 600 tall: landscape phones) | Panels are 80% of the height and sit left of the HUD. Tabs 52 tall, item cards 96 px without their stats line, hotbar tiles 56 px, and the hotbar hides while a panel is open. The HUD drops the wood's sale price; prompt hints move left. |
+| **Narrow** (under 1,220 wide: portrait phones, tablets) | Panels start below the HUD instead of beside it, and tabs shrink to fit. |
+| **Tall** | A panel ends just above the hotbar and grows up to 720 × 480. |
+
+Scale never drops below 1 on small screens, so taps stay 44 px and text stays readable; layouts fit by their scale sizes instead.
+
+Checked with every panel open at 390 × 844, 844 × 390, 667 × 375, 1180 × 820 and 1920 × 1080: no overlaps, taps 44 px, text 13 px.
+
+## Art
+
+- **Icons:** 22 faceted 3D icons (axe, build, cash, check, clock, cooler, floor, generator, gift, heat, income, inventory, lock, power, rack, roof, server, settings, shop, upgrade, wall, wood). Models in `tools/blender/models/icons/` (the faceted-stud style, not [[Voxel Models|voxel]]), rendered by `tools/ui/render_icons.py` to `assets/ui/icons/`.
+- **Sprites:** 9 white sprites tinted in code (slanted button, ribbon, bar, chip and square; stripes, studs, dashes, badge), made by `tools/ui/make_sprites.py` into `assets/ui/`. The slanted ones 9-slice sideways only, so their slanted ends stay whole.
+- All were uploaded as Images; the IDs are in `Theme` and the guide's section 9.
+
+## Checking new UI
+
+- `tools/ui/gallery.luau`: one of every part on screen, in a playtest. Set `BROKEN = true` to check the flat fallback.
+- `tools/ui/sweep.luau`: open each screen and it lists buttons under 44 px, text under 12 px, overlaps and pieces off-screen.
+
+> [!warning] Studio testing gotchas
+> - The Device Simulator's touch phones never receive scripted clicks. Click through on custom **desktop-form** devices at phone sizes, then delete them.
+> - Inside the simulator, a band near the top swallows clicks; it isn't there at real desktop size.
+> - Argon left duplicate copies of some modules in Studio, and once a stale `BuildController` ran ahead of the synced one. Check the running script's `Source`, and delete stale duplicates before publishing ([[Repo and Tooling]]).
+
+## Open
+
+- [ ] Check on a real phone (only the simulator so far).
+- [ ] Layout is chosen at start, so rotating a phone mid-game doesn't re-lay it out (phones are landscape-only by default).
+- [ ] Take off / Take out / Cancel buttons look close to disabled ones.
+- [ ] The tier-up banner text is small for a celebration; the planned sparkle was skipped.
+- [ ] The rack placement bar never got the item-name chip the plan mentioned.

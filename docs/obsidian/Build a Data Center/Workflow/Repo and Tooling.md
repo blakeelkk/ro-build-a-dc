@@ -1,7 +1,7 @@
 ---
 type: workflow
 status: active
-updated: 2026-12-18
+updated: 2026-12-22
 tags:
   - build-a-data-center
   - workflow
@@ -19,15 +19,20 @@ tags:
 
 > [!warning] Argon can miss changes, or sync backwards
 > Argon has missed file edits and branch switches, so Studio kept running old scripts. It has also synced from Studio back to disk and undone edits. After editing, check the script's `Source` in Studio matches the file; if not, save the file again or restart `argon serve` and reconnect.
+> - It can leave **duplicate copies** of a script in Studio, and a stale one can run instead of the synced one (a stale `BuildController` did, 2026-12-22). Delete stale duplicates in Studio.
+> - It also rewrites files with different **line endings**, so `git status` shows them modified with no real change. Check with `git diff --ignore-cr-at-eol`; if empty, `git checkout -- <file>` loses nothing.
+> - On 2026-12-22 it wrote pre-warehouse copies of three server services back to disk, which broke the game until they were restored from git.
 
 - **Packages:** Wally. ProfileStore goes in `[server-dependencies]` → `ServerPackages` ([[Decision - Use ProfileStore]]).
 - **Models:** Blender 5.3 with the Blender MCP; scripts in `tools/blender/` ([[Voxel Models]]). If the MCP isn't connected, Blender runs headless: `blender.exe -b --factory-startup --python <script> -- export`.
+- **UI art and checks:** `tools/ui/` ([[UI and Style]]). `make_sprites.py` draws the sprites with Pillow (`py -m pip install --user pillow`); `render_icons.py` renders the icon models in `tools/blender/models/icons/` (built with the faceted stud models skill) to PNGs; `gallery.luau` and `sweep.luau` run in a playtest to show every part and to list layout problems.
 - **Studio MCP:** Claude drives Studio (run Luau, playtest, screenshots, Open Cloud uploads, save the place). Testing tips are in the latest handover in `docs/handovers/`.
 - **PDF reader:** Poppler, so Claude can read PDF pages as images.
 
-## Current state (2026-12-18)
+## Current state (2026-12-22)
 
 - v0.0–v0.4, manual rack placement, voxel racks, servers and trees, and eight 11 × 11 forest plots are all merged into `dev`.
+- v0.5 Building (PR #17) and the UI uplift (PR #18) are merged into `dev`.
 - v0.4 isn't published yet. Before publishing: set Max Players to 8 and turn on API access in Studio, then run the README's release checklist.
 - Leftover design-stage files sit in the repo root: `concepts_brief.md` and the six `*_report.md` review reports.
 

@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.4
-updated: 2026-12-21
+updated: 2026-12-22
 tags:
   - build-a-data-center
   - system
@@ -12,12 +12,13 @@ tags:
 
 ## The settings button
 
-A small round gear sits in the top bar, just right of Roblox's chat button. It opens a settings panel at the top left with three volume sliders: **Animal noises**, **Ambience** and **Sound effects**.
+A small slanted gear (the settings icon on a dark square) sits in the top bar, just right of Roblox's chat button. It opens a steel Settings popup in the middle of the screen with three volume sliders: **Animal noises**, **Ambience** and **Sound effects** ([[UI and Style]]). On a short screen the popup shrinks to fit and its list scrolls.
 
 - **Code:** `src/Client/SettingsController.luau`.
 - **Placement:** the gear's ScreenGui uses `ScreenInsets = TopbarSafeInsets`, so Roblox puts it in the top bar's free space after its own buttons, wherever those are. It's 44 px, the size of Roblox's own top bar buttons.
 - **Sliders:**
-  - Press or drag anywhere along the 28 px track.
+  - Press or drag anywhere along the 44 px tap area around the track.
+  - Its own slider, not the kit's: it saves only when you let go, and follows the saved volume on join.
   - The volume changes at once while dragging.
   - Letting go sends all three volumes to the server with `SaveSettings` ([[Remotes and Security]]).
 - **Saving:** the server checks the values (real numbers, clamped to 0–1) and keeps them in the save as `settings` ([[Save System]]). On join they are copied to the player attributes `AnimalVolume`, `AmbienceVolume` and `EffectsVolume` for the client to read. A self-check covers the checks and the old-save default.

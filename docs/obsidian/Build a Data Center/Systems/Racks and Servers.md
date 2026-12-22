@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.1
-updated: 2026-12-21
+updated: 2026-12-22
 tags:
   - build-a-data-center
   - system
@@ -64,7 +64,7 @@ A server fits any rack of its tier or higher (see [[#Bays and slots]]). A server
 ## Placing racks
 
 - Pick a rack from the hotbar to enter placement mode. A see-through copy of the rack model follows the pointer, green where it fits and red where it doesn't, with an arrow showing its front.
-- The tile under the pointer is the pivot; long racks trail their other tiles behind the front. Turn it clockwise in four facings (saved as `facing` 0–3); the buttons sit at the bottom left.
+- The tile under the pointer is the pivot; long racks trail their other tiles behind the front. Turn it clockwise in four facings (saved as `facing` 0–3); the buttons sit at the bottom left, with their keys in chips (Turn R, Cancel Q).
 - It fits only on cleared tiles not taken by another rack, and where no tree is inside the rack's box ([[Forest and Wood#Trees and rack placement]]). The server checks all of this again (`Inventory.placeRack`).
 - Placement mode stays open while you have more of that rack, so you can place several in a row.
 - A placed rack can be picked up; it and its servers go back to the inventory.
@@ -93,6 +93,6 @@ Coolers fit onto racks; they no longer sit along the plot's front wall. Design: 
 
 ## Models
 
-The racks, servers and coolers are voxel models from Blender ([[Voxel Models]]). A placed rack's prompts show as hints above the hotbar. Opening a rack shows each bay with its servers, then "N of M slots free" and a Place button.
+The racks, servers and coolers are voxel models from Blender ([[Voxel Models]]). A placed rack's prompts show as hints above the hotbar: slanted rows with the key in a white square. Opening a rack shows the purple Rack panel: a heat-versus-cooling bar, the coolers, then each bay as a box with "N of M slots free", a Place button, and its servers as small tier cards with Take out ([[UI and Style]]).
 
 Related: [[Economy]], [[Plots and Slots]]
