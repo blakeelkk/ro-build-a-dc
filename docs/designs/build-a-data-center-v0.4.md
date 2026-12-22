@@ -18,7 +18,7 @@ Build a Data Center is a Roblox tycoon. A player spawns in a forest plot, chops 
 | v0.3 Forest | Tile grid, trees, chopping, axes, wood sold at a stand | Private testers |
 | v0.4 Tutorial and shared zone | Popup tutorial, 6-player shared forest, leaderboard | **Public** |
 
-v0.5 to v1.0 (leaks, prestige, skill tree, polish) are outside this document. Where they affect a choice made here (save fields that must survive prestige, offline-earnings settings that skills will raise), that is called out.
+v0.5 to v1.0 are outside this document. **v0.5 is now Building** (floors, walls and roofs in three tiers): see `docs/superpowers/specs/2026-12-21-warehouse-building-design.md`; leaks, prestige, the skill tree and polish move later. Where they affect a choice made here (save fields that must survive prestige, offline-earnings settings that skills will raise), that is called out.
 
 Sources: `docs/Build a Data Center Game Design Doc.pdf` (game rules and numbers), `concepts_brief.md` (decisions made during brainstorming), and the author's decisions while drafting this document.
 
@@ -252,7 +252,7 @@ A tier-N rack has N slots and a tier-N server fills N adjacent slots (manual pla
 *   **Servers keep the design doc's numbers.** Racks draw no power and make no heat. The rack's price is added on top, so payback per server is slightly longer than the design doc's 25 to 80 seconds.
 *   **Tier match bonus.** Any server can go in any rack. A server in a rack of the same tier earns `Config.MatchBonus` (1.5×, a starting value) times its listed income; in any other rack it earns its listed income. Power draw and heat don't change. A tier 4 rack full of tier 1 servers therefore earns less than one full of tier 4 servers, so players gain most by upgrading racks and servers together.
 *   **Inventory.** Owned servers that are in no rack: `items[id]` minus the number of that id placed. Inventory servers earn nothing, draw no power and make no heat. The inventory isn't a separate saved field; it is worked out from `items` and `placements`.
-*   **Buying a rack** adds it to the inventory. The player places it from the Inventory panel (refusals: "None in inventory", "Doesn't fit there", "Clear the trees first", "Something's already there") and can pick it up again with its "Pick up" prompt; pick-up goes through the prompt's server-side `Triggered`, not a remote.
+*   **Buying a rack** adds it to the inventory. The player places it from the Inventory panel (refusals: "None in inventory", "Doesn't fit there", "Clear the trees first", "Something's already there"; from v0.5 also "Floor these tiles first (Build → Floor)", "Upgrade floors to Stone first", "Upgrade floors to Industrial first", "A wall is in the way") and can pick it up again with its "Pick up" prompt; pick-up goes through the prompt's server-side `Triggered`, not a remote.
 *   **Buying a server** adds it to the inventory. Servers are never placed automatically.
 *   **Placing a server**: the player walks to a rack, opens it with its "Open rack" prompt and picks a slot, then a server. Refusals: "None in inventory", "No rack there", "Doesn't fit there", and (v0.2) "Not enough power".
 *   **Taking a server out** of a rack moves it to the inventory.
@@ -310,7 +310,7 @@ All created by `Main` at startup in `ReplicatedStorage.Remotes`; clients wait fo
 | Remote | Kind | Direction | Arguments | Rate limit |
 | --- | --- | --- | --- | --- |
 | `StateUpdate` | RemoteEvent | server → client | state table | — |
-| `ShopRequest` | RemoteFunction | client → server | `action, itemId, a, b`: `"buy"`/`"sell"` with an item id; `"placeRack"`, rack id, anchor key, `turned` (boolean; must stand on own plot); `"place"`, server id, anchor key, start slot; `"unplace"`, nil, anchor key, start slot (both within `Config.RackRange` of the rack). Any other shape: "Bad request". (`"buyExpansion"` was v0.1–v0.2 only.) | 10 per second |
+| `ShopRequest` | RemoteFunction | client → server | `action, itemId, a, b`: `"buy"`/`"sell"` with an item id; `"placeRack"`, rack id, anchor key, `turned` (boolean; must stand on own plot); `"place"`, server id, anchor key, start slot; `"unplace"`, nil, anchor key, start slot (both within `Config.RackRange` of the rack). From v0.5, the building actions (each only while standing on your own plot): `"floor"`/`"removeFloor"`, nil, tile; `"upgradeFloors"`; `"placeWall"`/`"placeEdge"`, item id, edge key; `"placeRoof"`, item id, tile, `{ height, facing }`; `"pickUpPiece"`, `"wall"`/`"roof"`/`"edge"`, key. Any other shape: "Bad request". (`"buyExpansion"` was v0.1–v0.2 only.) | 10 per second |
 | `TutorialStep` | RemoteEvent | server → client | `{ id, target, text }`, or `{ id = "done" }` to hide the popup | none |
 | `TutorialSkip` | RemoteFunction | client → server | none (as built: a RemoteFunction through `Net.handle`, which already has the rate limit, instead of a two-way event) | 2 per second |
 

@@ -58,6 +58,7 @@ v0.0–v0.4 are built and merged into `dev`. So are manual rack placement, voxel
 - [[Map and Terrain]]: the river valley, bridges, one-way speed lanes, hills, waterfall, lake and wildlife
 - [[Lighting and Sky]]
 - [[Settings and Sound]]: the gear by the chat button, volume sliders, forest ambience and animal calls
+- [[Building]]: floors, walls and roofs in three tiers (Wood, Stone, Industrial), the rack gates and the Build panel (v0.5)
 - [[Tutorial]]
 - [[Remotes and Security]]
 - [[Logging and Self-checks]]
