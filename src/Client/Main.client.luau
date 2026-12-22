@@ -1,10 +1,11 @@
 --!strict
--- Main (client): waits for the server's remotes, then starts the UI, the rack preview, the tutorial, the world's
+-- Main (client): waits for the server's remotes, then starts the UI, the rack and building previews, the tutorial, the world's
 -- life and sound, and the settings menu.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AudioController = require(script.Parent.AudioController)
+local BuildController = require(script.Parent.BuildController)
 local ToolHoldController = require(script.Parent.ToolHoldController)
 local DayCycleController = require(script.Parent.DayCycleController)
 local PlacementController = require(script.Parent.PlacementController)
@@ -17,6 +18,7 @@ local UIController = require(script.Parent.UIController)
 local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
 UIController.start(remotes)
 PlacementController.start()
+BuildController.start(remotes) -- floors, walls and roofs (v0.5), and the tier-up banner
 TutorialController.start(remotes)
 DayCycleController.start()
 SpeedPathController.start()

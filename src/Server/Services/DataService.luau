@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local Building = require(ReplicatedStorage.Building)
 local Config = require(ReplicatedStorage.DataCenterConfig)
 local ProfileStore = require(ServerScriptService.ServerPackages.ProfileStore)
 local Inventory = require(script.Parent.Parent.Inventory)
@@ -25,6 +26,8 @@ export type SaveData = {
 	tool: string, -- best axe owned (v0.3)
 	tutorialDone: { [string]: boolean }, -- steps shown, plus skipped = true (v0.4)
 	settings: { animals: number, ambience: number, effects: number }, -- sound volumes, 0 to 1 (Reconcile gives older saves these)
+	-- v0.5: the floor tier (plot-wide) and each storey's floors, walls, edge pieces and roofs; only storey "0" is used yet
+	building: { tier: string, storeys: { [string]: Building.Storey } },
 }
 
 local function startingTiles(): { [string]: boolean }
@@ -48,6 +51,7 @@ local function newSave(): SaveData
 		tool = Config.StartingTool,
 		tutorialDone = {},
 		settings = { animals = 1, ambience = 1, effects = 1 },
+		building = { tier = "wood", storeys = { ["0"] = { floors = {}, walls = {}, edges = {}, roofs = {} } } },
 	}
 end
 

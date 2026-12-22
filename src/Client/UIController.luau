@@ -1,5 +1,5 @@
 --!strict
--- UIController: HUD, shop, inventory, the rack panel, refusal toasts and the offline-earnings popup.
+-- UIController: HUD, shop, inventory, the rack panel, the Build panel, refusal toasts and the offline-earnings popup.
 -- Built in code. Shows what StateUpdate sends; reads the Workspace only to open the rack panel
 -- from a rack's prompt and to close it when the player walks away.
 
@@ -22,6 +22,7 @@ local BLUE = Color3.fromRGB(60, 120, 220)
 local GREEN = Color3.fromRGB(45, 160, 90)
 local RED = Color3.fromRGB(190, 60, 60)
 local GOLD = Color3.fromRGB(240, 190, 60)
+local WOOD = Color3.fromRGB(150, 100, 50) -- prices paid in wood
 local SLATE = Color3.fromRGB(85, 92, 115) -- secondary buttons, visible on ROW
 local TAP = 44 -- minimum tap target height, in pixels
 
@@ -32,6 +33,7 @@ local lastSignature = ""
 local openRack: string? = nil -- the anchor of the rack shown in the rack panel
 local choosingBay: number? = nil -- the bay whose server list is shown
 local rackSignature = ""
+local newTier: string? = nil -- after a tier-up, that tier's walls and roofing are marked New in the Build panel
 
 local gui: ScreenGui
 local cashLabel: TextLabel
@@ -48,10 +50,16 @@ local inventoryPanel: Frame
 local inventoryList: ScrollingFrame
 local rackPanel: Frame
 local rackList: ScrollingFrame
+local buildPanel: Frame
+local buildList: ScrollingFrame
 local render: () -> ()
 
 -- Set by PlacementController; the Inventory panel's "Place" button on a rack calls it.
 UIController.placeRackHandler = nil :: ((rackId: string) -> ())?
+-- Set by BuildController: placing a wall or roof piece from the inventory, and the Build panel's two modes.
+UIController.onPlacePiece = nil :: ((itemId: string) -> ())?
+UIController.onFloorMode = nil :: (() -> ())?
+UIController.onPickUpMode = nil :: (() -> ())?
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
 	local instance = Instance.new(className)
@@ -235,6 +243,94 @@ local function renderInventory()
 	end
 end
 
+local function tierName(tier: string): string
+	return string.upper(string.sub(tier, 1, 1)) .. string.sub(tier, 2)
+end
+
+-- The Build panel: the floor tier, laying floors, picking pieces up, and the next floor upgrade.
+local function renderBuild()
+	clearList(buildList)
+	local building = state.building
+	local floors = 0
+	for _ in building.storeys["0"].floors do
+		floors += 1
+	end
+	local tier = building.tier
+	local price = Config.FloorPrice[tier]
+	local floorPrice = if price.wood then `{price.wood} wood` else money(price.cash or 0)
+	heading(buildList, `{tierName(tier)} floors · {floors} laid`, 1)
+	local floorRow = row(buildList, "Floor", `Lay one on a cleared tile: {floorPrice}`, 2)
+	button("Floor mode", GREEN, UDim2.new(0.8, 0, 1, 0), floorRow, function()
+		local handler = UIController.onFloorMode
+		if handler then
+			buildPanel.Visible = false
+			handler()
+		end
+	end)
+	local pickRow = row(buildList, "Pick up", "Click a placed piece to take it back", 3)
+	button("Pick up mode", SLATE, UDim2.new(0.8, 0, 1, 0), pickRow, function()
+		local handler = UIController.onPickUpMode
+		if handler then
+			buildPanel.Visible = false
+			handler()
+		end
+	end)
+	local nextTier = Config.BuildingTiers[Config.TierIndex[tier] + 1]
+	if nextTier then
+		local need, cost = Config.FloorsToUpgrade[nextTier], Config.UpgradePrice[nextTier]
+		local ready = floors >= need and state.cash >= cost
+		local upRow = row(buildList, `Upgrade floors to {tierName(nextTier)}`, `{money(cost)} · floors {floors}/{need}`, 4)
+		button(if ready then "Upgrade" else "Not yet", if ready then GOLD else SLATE, UDim2.new(0.8, 0, 1, 0), upRow, function()
+			if ready then
+				request("upgradeFloors")
+			end
+		end)
+	else
+		label("Your floors are at the top tier.", UDim2.new(1, -8, 0, 30), buildList, MUTED).LayoutOrder = 4
+	end
+
+	-- Walls and roofing of every unlocked tier: buy, place what you have, sell what isn't placed.
+	local order = 4
+	for _, section in { { "Wall", "Walls" }, { "Roof", "Roofing" } } do
+		order += 1
+		heading(buildList, section[2], order)
+		for _, item in Config.Items do
+			local pieceTier = item.buildTier :: string
+			if item.category ~= section[1] or Config.TierIndex[pieceTier] > Config.TierIndex[tier] then
+				continue
+			end
+			order += 1
+			local spare = state.inventory[item.id] or 0
+			local what = if item.category == "Wall" then `{Config.WallHeight[pieceTier]} studs tall` elseif Config.RoofEdgeKinds[item.kind :: string] then "Goes on a tile edge" else "Covers one tile"
+			local cost = if item.woodCost then `Costs {item.woodCost} wood (you have {state.wood})` else `Costs {money(item.cost)}`
+			local title = item.name .. (if spare > 0 then " ×" .. spare else "") .. (if newTier == pieceTier then "  · NEW" else "")
+			local buttons = row(buildList, title, `{what} · {cost}`, order)
+			-- Buy sits rightmost and never moves; Place and Sell appear to its left once you have some
+			buttons:FindFirstChildWhichIsA("UIListLayout").SortOrder = Enum.SortOrder.LayoutOrder
+			-- wood prices get the wood colour and say "wood", so they never read as cash
+			button(if item.woodCost then `{item.woodCost} wood` else money(item.cost), if item.woodCost then WOOD else GREEN, UDim2.new(0.4, -4, 1, 0), buttons, function()
+				request("buy", item.id)
+			end).LayoutOrder = 3
+			if spare > 0 then
+				button("Place", BLUE, UDim2.new(0.32, -4, 1, 0), buttons, function()
+					local handler = UIController.onPlacePiece
+					if handler then
+						buildPanel.Visible = false
+						handler(item.id)
+					end
+				end).LayoutOrder = 2
+				button("Sell", RED, UDim2.new(0.28, -4, 1, 0), buttons, function()
+					request("sell", item.id)
+				end).LayoutOrder = 1
+			end
+		end
+	end
+	local nextUnlock = Config.BuildingTiers[Config.TierIndex[tier] + 1]
+	if nextUnlock then
+		label(`{tierName(nextUnlock)} walls and roofing unlock with the {tierName(nextUnlock)} floor upgrade.`, UDim2.new(1, -8, 0, 30), buildList, MUTED).LayoutOrder = order + 1
+	end
+end
+
 local function rackOf(anchor: string?): any
 	for _, rack in (if state and anchor then state.racks else {}) do
 		if rack.anchor == anchor then
@@ -409,6 +505,17 @@ render = function()
 	if inventoryPanel.Visible then
 		renderInventory()
 	end
+	if buildPanel.Visible then
+		renderBuild()
+	end
+end
+
+-- Opens the Build panel; after a tier-up, that tier's walls and roofing are marked New.
+function UIController.openBuild(unlocked: string?)
+	newTier = unlocked or newTier
+	buildPanel.Visible = true
+	shopPanel.Visible, inventoryPanel.Visible, rackPanel.Visible = false, false, false
+	render()
 end
 
 -- A titled panel with a close button and a scrolling list.
@@ -489,7 +596,9 @@ local function onState(newState: any)
 	end
 	updateRackPanel()
 	-- Rebuild the lists only when what is owned changes, so a button isn't replaced mid-tap.
-	local signature = HttpService:JSONEncode({ state.items, state.racks, state.tool })
+	local nextTier = Config.BuildingTiers[Config.TierIndex[state.building.tier] + 1]
+	local affordable = nextTier ~= nil and state.cash >= Config.UpgradePrice[nextTier] -- the Upgrade button lights up
+	local signature = HttpService:JSONEncode({ state.items, state.racks, state.tool, state.inventory, state.building, affordable, buildPanel.Visible and state.wood })
 	if signature ~= lastSignature then
 		lastSignature = signature
 		render()
@@ -553,6 +662,7 @@ function UIController.start(remotes: Folder)
 	end
 	inventoryPanel, inventoryList = panel("Inventory")
 	rackPanel, rackList = panel("Rack")
+	buildPanel, buildList = panel("Build")
 
 	-- Rack prompts: only the plot's owner sees them; "Open rack" opens the rack panel.
 	local plots = Workspace:WaitForChild("Plots")
@@ -641,21 +751,27 @@ function UIController.start(remotes: Folder)
 		end
 	end)
 
-	local menu = make("Frame", { Size = UDim2.fromOffset(150, TAP * 2 + 8), Position = UDim2.new(0, 12, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 }, gui)
+	local menu = make("Frame", { Size = UDim2.fromOffset(150, TAP * 3 + 16), Position = UDim2.new(0, 12, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 }, gui)
 	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, menu) -- Shop first, whatever the names
 	local shopButton = button("Shop", GREEN, UDim2.new(1, 0, 0, TAP), menu, function()
 		shopPanel.Visible = not shopPanel.Visible
-		inventoryPanel.Visible, rackPanel.Visible = false, false
+		inventoryPanel.Visible, rackPanel.Visible, buildPanel.Visible = false, false, false
 		render()
 	end)
 	local inventoryButton = button("Inventory", BLUE, UDim2.new(1, 0, 0, TAP), menu, function()
 		inventoryPanel.Visible = not inventoryPanel.Visible
-		shopPanel.Visible, rackPanel.Visible = false, false
+		shopPanel.Visible, rackPanel.Visible, buildPanel.Visible = false, false, false
 		render()
 	end)
 	-- Named so TutorialController can highlight them.
 	shopButton.Name, shopButton.LayoutOrder = "ShopButton", 1
 	inventoryButton.Name, inventoryButton.LayoutOrder = "InventoryButton", 2
+	local buildButton = button("Build", Color3.fromRGB(170, 120, 50), UDim2.new(1, 0, 0, TAP), menu, function()
+		buildPanel.Visible = not buildPanel.Visible
+		shopPanel.Visible, inventoryPanel.Visible, rackPanel.Visible = false, false, false
+		render()
+	end)
+	buildButton.Name, buildButton.LayoutOrder = "BuildButton", 3
 
 	stateUpdate.OnClientEvent:Connect(onState)
 end

@@ -4,7 +4,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Building = require(ReplicatedStorage.Building)
 local Config = require(ReplicatedStorage.DataCenterConfig) -- checks its own items on load
+local Construction = require(script.Parent.Construction)
 local DataService = require(script.Parent.Services.DataService)
 local ForestService = require(script.Parent.Services.ForestService)
 local Inventory = require(script.Parent.Inventory)
@@ -444,6 +446,10 @@ function SelfChecks.run()
 				assert(#fixes == 0, `{module.Name}: repair changed it: {table.concat(fixes, "; ")}`)
 				assert(data.version == Config.SaveVersion, `{module.Name}: upgraded to the current version`)
 				assert(type(data.tutorialDone) == "table" and type(data.clearedTiles) == "table", `{module.Name}: every template key present`)
+				assert(data.building and data.building.storeys["0"] and data.building.tier == "wood", `{module.Name}: building added`)
+				for tile in Config.TakenTiles(data.placements) do
+					assert(data.building.storeys["0"].floors[tile], `{module.Name}: floor under the rack at {tile}`)
+				end
 				local stats = Config.ComputeStats(data.placements)
 				assert(stats.powerUsed <= stats.powerCap and stats.income > 0, `{module.Name}: a working base`)
 				for id, count in fixture.items do
@@ -571,8 +577,149 @@ function SelfChecks.run()
 		DataService.upgrade(data, Migrations)
 		assert(data.clearedTiles["8,8"] and not data.clearedTiles["6,6"], "cleared tile")
 		assert(data.placements["8,8"] and data.placements["8,8"].rack == "rack_frame" and not data.placements["6,6"], "rack")
-		assert(data.placements.p1 == "gen_diesel" and data.version == 2, "wall slot, version")
+		assert(data.placements.p1 == "gen_diesel" and data.version == Config.SaveVersion, "wall slot, version")
 		assert(Config.StartingTiles[1] == "8,8", "the old middle is still the middle")
+	end)
+
+	check("building: items, edge keys and roof support", function()
+		local walls, roofs = 0, 0
+		for _, item in Config.Items do
+			if item.category == "Wall" then walls += 1 elseif item.category == "Roof" then roofs += 1 end
+		end
+		assert(walls == 12 and roofs == 24, `{walls} walls, {roofs} roofs`)
+		assert(Config.ItemsById.wall_wood_solid.woodCost == 2 and Config.ItemsById.wall_wood_solid.cost == 0, "wood walls cost wood")
+		assert(Config.ItemsById.roof_industrial_flat.cost == 400, "industrial roof price")
+		assert(Config.ItemsById.wall_stone_window.name == "Stone Window Wall", Config.ItemsById.wall_stone_window.name)
+		local a, b = Building.EdgeTiles("3,4,n")
+		assert(a == "3,3" and b == "3,4", "a north edge")
+		local c, d = Building.EdgeTiles("1,1,w")
+		assert(c == nil and d == "1,1", "the grid's west edge")
+		assert(Building.EdgeTiles(`{G + 1},{G + 1},n`) == nil and Building.EdgeTiles("x,1,n") == nil, "off the grid, malformed")
+		assert(Building.ValidRoofHeight(20) and Building.ValidRoofHeight(80) and not Building.ValidRoofHeight(22) and not Building.ValidRoofHeight(84), "roof heights")
+		assert(not Building.ValidRoofHeight(0 / 0) and not Building.ValidRoofHeight("40"), "forged heights")
+		assert(#Building.RackEdges("rack_quantum", "1,1", 0) == 4 and #Building.RackEdges("rack_frame", "1,1", 0) == 0, "edges inside racks")
+		-- Two joined roof tiles at 44: held by a 40-stud Stone wall on one of them; a 52-stud wall holds nothing.
+		local storey: any = { floors = { ["5,5"] = true, ["6,5"] = true }, walls = { ["5,5,w"] = "wall_stone_solid" }, edges = { ["7,5,w"] = "roof_stone_eave" },
+			roofs = { ["5,5"] = { id = "roof_stone_flat", height = 44, facing = 0 }, ["6,5"] = { id = "roof_stone_flat", height = 44, facing = 0 } } }
+		local height = function(id: string): number return Config.WallHeight[Config.ItemsById[id].buildTier :: string] end
+		local tiles, edges = Building.UnheldRoofs(storey, height)
+		assert(#tiles == 0 and #edges == 0, "held")
+		storey.walls["5,5,w"] = "wall_industrial_solid"
+		tiles, edges = Building.UnheldRoofs(storey, height)
+		assert(#tiles == 2 and #edges == 1 and tiles[1] == "5,5", "a taller wall holds nothing up")
+	end)
+
+	check("save v3: floors under racks, tier from racks", function()
+		local data: any = { version = 2, items = { rack_standard = 1, rack_quantum = 1 }, clearedTiles = { ["5,5"] = true, ["5,6"] = true },
+			placements = { ["5,5"] = { rack = "rack_standard", facing = 0, servers = {} } } }
+		DataService.upgrade(data, Migrations)
+		local floors = data.building.storeys["0"].floors
+		assert(floors["5,5"] and floors["5,6"] and not floors["5,7"], "both covered tiles floored")
+		assert(data.building.tier == "industrial", `tier {data.building.tier}: an unplaced quantum rack counts`)
+		assert(data.version == 3, "version")
+	end)
+
+	-- A save with a 7 x 7 cleared block from 1,1, plenty of cash and wood, and no building yet.
+	local function builder(): any
+		return { cash = 2e6, wood = 200, items = {}, placements = {}, clearedTiles = land(49), tool = "axe_hand",
+			building = { tier = "wood", storeys = { ["0"] = { floors = {}, walls = {}, edges = {}, roofs = {} } } } }
+	end
+
+	check("building: floors, walls, roofs and refusals", function()
+		local data = builder()
+		local storey = data.building.storeys["0"]
+		local function expect(want: string, ok: boolean, message: string)
+			assert(not ok and message == want, `wanted "{want}", got {ok} "{message}"`)
+		end
+		-- Floors: 21 tiles (rows 1 to 3) at 4 wood each, then Stone
+		expect("Clear the trees first", Construction.floor(data, "9,9"))
+		for y = 1, 3 do
+			for x = 1, 7 do
+				assert(Construction.floor(data, `{x},{y}`), `floor {x},{y}`)
+			end
+		end
+		assert(data.wood == 200 - 21 * 4, `wood {data.wood}`)
+		expect("Already floored", Construction.floor(data, "1,1"))
+		expect("Upgrade floors first", Inventory.buy(data, "wall_stone_solid"))
+		local ok, message = Construction.upgradeFloors(data)
+		assert(ok and message == "You can now purchase stone brick walls and slate roofing", message)
+		assert(data.cash == 2e6 - 50000 and data.building.tier == "stone", "paid for Stone")
+		expect("Lay 48 floors to upgrade (21/48)", Construction.upgradeFloors(data))
+		-- Rack gates
+		assert(Inventory.buy(data, "rack_small") and Inventory.buy(data, "rack_frame") and Inventory.buy(data, "rack_quantum"), "buy racks")
+		expect("Floor these tiles first (Build → Floor)", Inventory.placeRack(data, "rack_small", "1,4", 0))
+		assert(Inventory.placeRack(data, "rack_frame", "1,4", 0) and Inventory.pickUpRack(data, "1,4"), "an open frame needs no floor")
+		expect("Upgrade floors to Industrial first", Inventory.placeRack(data, "rack_quantum", "1,1", 0))
+		-- Walls and roofs
+		assert(Inventory.buy(data, "wall_stone_solid") and Construction.placeWall(data, "2,2,w", "wall_stone_solid"), "a stone wall")
+		expect("None in inventory", Construction.placeWall(data, "3,2,w", "wall_stone_solid"))
+		assert(Inventory.buy(data, "wall_stone_solid"), "a spare wall")
+		expect("Floor a tile beside it first", Construction.placeWall(data, "3,6,w", "wall_stone_solid"))
+		assert(Inventory.sell(data, "wall_stone_solid"), "sell the spare")
+		assert(Inventory.buy(data, "roof_stone_flat") and Inventory.buy(data, "roof_stone_eave"), "buy roof pieces")
+		expect("Bad height", Construction.placeRoof(data, "2,2", "roof_stone_flat", 22, 0))
+		expect("Bad facing", Construction.placeRoof(data, "2,2", "roof_stone_flat", 40, 1.5))
+		expect("Bad facing", Construction.placeRoof(data, "2,2", "roof_stone_flat", 40, 4))
+		expect("Needs a wall to hold it up", Construction.placeRoof(data, "2,2", "roof_stone_flat", 36, 0))
+		expect("Unknown item", Construction.placeRoof(data, "2,2", "roof_stone_eave", 40, 0))
+		expect("Unknown item", Construction.placeRoof(data, "2,2", "rack_small", 40, 0))
+		expect("Unknown item", Construction.placeEdge(data, "2,2,n", "roof_stone_flat"))
+		expect("Needs a roof beside it", Construction.placeEdge(data, "2,2,n", "roof_stone_eave"))
+		assert(storey.roofs["2,2"] == nil, "refusals change nothing")
+		assert(Construction.placeRoof(data, "2,2", "roof_stone_flat", 40, 0), "a roof at 40 on a 40-stud wall")
+		assert(Construction.placeRoof(data, "2,2", "roof_stone_flat", 44, 1), "re-placing the same piece swaps it")
+		assert(Construction.placeEdge(data, "2,2,n", "roof_stone_eave"), "an eave beside the roof")
+		-- Swaps: the old wall goes back; a taller wall drops the roof it was the only thing holding up
+		assert(Inventory.buy(data, "wall_stone_window") and Construction.placeWall(data, "2,2,w", "wall_stone_window"), "swap in a window")
+		assert(Inventory.unplaced(data).wall_stone_solid == 1 and storey.roofs["2,2"], "the solid wall is back; the roof stays")
+		local floored = 21
+		for y = 4, 7 do
+			for x = 1, 7 do
+				if floored < 48 then
+					assert(Construction.floor(data, `{x},{y}`), `floor {x},{y}`)
+					floored += 1
+				end
+			end
+		end
+		assert(Construction.upgradeFloors(data) and data.building.tier == "industrial", "Industrial")
+		assert(Inventory.buy(data, "wall_industrial_solid") and Construction.placeWall(data, "2,2,w", "wall_industrial_solid"), "swap in a 52-stud wall")
+		assert(storey.roofs["2,2"] == nil and storey.edges["2,2,n"] == nil, "the roof and its eave came down")
+		local spare = Inventory.unplaced(data)
+		assert(spare.roof_stone_flat == 1 and spare.roof_stone_eave == 1 and spare.wall_stone_window == 1, "all back in the inventory")
+		-- Racks and floors
+		assert(Inventory.buy(data, "rack_standard") and Inventory.placeRack(data, "rack_standard", "4,2", 0), "a 1 x 2 rack on 4,2 and 4,3")
+		expect("A rack is on it", Construction.removeFloor(data, "4,3"))
+		expect("A rack is in the way", Construction.placeWall(data, "4,3,n", "wall_stone_solid"))
+		assert(Construction.placeWall(data, "1,7,w", "wall_stone_solid"), "a wall on the grid's west edge")
+		expect("A wall stands on it", Construction.removeFloor(data, "1,7"))
+		assert(Construction.removeFloor(data, "3,1") and data.cash % 1 == 0, "a floor with nothing on it comes up, half refunded")
+		-- Selling a placed piece is refused
+		expect("Pick it up first", Inventory.sell(data, "wall_industrial_solid"))
+		assert(storey.walls["2,2,w"] == "wall_industrial_solid", "and it stays placed")
+		-- Splitting a roof: a row held only at its west end loses its east tile when the middle comes out
+		assert(Construction.placeWall(data, "1,5,w", "wall_stone_window"), "a wall at the west end")
+		for _ = 1, 3 do assert(Inventory.buy(data, "roof_industrial_flat")) end
+		for x = 1, 3 do
+			assert(Construction.placeRoof(data, `{x},5`, "roof_industrial_flat", 56, 0), `roof {x},5`)
+		end
+		expect("Nothing there", Construction.pickUp(data, "9,9", "roof"))
+		expect("Nothing there", Construction.pickUp(data, "2,5", "floor"))
+		assert(Construction.pickUp(data, "2,5", "roof"), "take out the middle")
+		assert(storey.roofs["1,5"] and not storey.roofs["3,5"], "the east tile fell")
+		assert(Inventory.unplaced(data).roof_industrial_flat == 2, "both back in the inventory")
+		-- Repair: a placed piece the save doesn't own comes down
+		data.items.wall_stone_window = 0
+		Inventory.repair(data)
+		assert(storey.walls["1,5,w"] == nil and storey.roofs["1,5"] == nil, "an unowned wall and the roof it held come down")
+	end)
+
+	check("building: old Quantum save keeps Industrial", function()
+		local data: any = { version = 2, items = { rack_quantum = 1 }, clearedTiles = { ["5,5"] = true, ["6,5"] = true, ["5,6"] = true, ["6,6"] = true },
+			placements = { ["5,5"] = { rack = "rack_quantum", facing = 0, servers = {} } }, cash = 1e7, wood = 0 }
+		DataService.upgrade(data, Migrations)
+		local ok, message = Construction.upgradeFloors(data)
+		assert(not ok and message == "Already the top tier", message)
+		assert(Construction.rackAllowed(data, "rack_quantum", "5,5", 0), "the rack still passes")
 	end)
 
 	Log.info("SelfChecks", "all passed")

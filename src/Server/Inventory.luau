@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.DataCenterConfig)
+local Construction = require(script.Parent.Construction)
 
 local Inventory = {}
 
@@ -70,9 +71,9 @@ local function startSlotsDescending(contents: any): { number }
 	return starts
 end
 
--- How many of an item are placed, counting racks and the servers and coolers on them.
+-- How many of an item are placed, counting racks, the servers and coolers on them, and building pieces.
 function Inventory.placedCount(data: any, id: string): number
-	local count = 0
+	local count = Construction.placedPieces(data, id)
 	for _, contents in data.placements do
 		if contents == id then
 			count += 1
@@ -173,6 +174,10 @@ function Inventory.placeRack(data: any, rackId: string, anchorKey: string, facin
 		if taken[tile] or data.placements[tile] ~= nil then
 			return false, "Something's already there"
 		end
+	end
+	local allowed, why = Construction.rackAllowed(data, rackId, anchorKey, facing)
+	if not allowed then
+		return false, why
 	end
 	data.placements[anchorKey] = { rack = rackId, facing = facing, servers = {} }
 	return true, `Placed {item.name}`
@@ -308,8 +313,15 @@ function Inventory.buy(data: any, id: string): (boolean, string)
 	if item.category == "Tool" and Config.ItemsById[data.tool].cost >= item.cost then
 		return false, "You already have this axe or a better one"
 	end
+	local building = item.category == "Wall" or item.category == "Roof"
+	if building and Config.TierIndex[item.buildTier :: string] > Config.TierIndex[data.building.tier] then
+		return false, "Upgrade floors first"
+	end
 	if data.cash < item.cost then
 		return false, "Not enough cash"
+	end
+	if item.woodCost and item.woodCost > data.wood then
+		return false, "Not enough wood"
 	end
 	if WALL_PREFIX[item.category] and Inventory.categoryCount(data, item.category) >= Config.MaxPerSupportCategory then
 		return false, "Limit reached"
@@ -323,6 +335,9 @@ function Inventory.buy(data: any, id: string): (boolean, string)
 		end
 	end
 	data.cash -= item.cost
+	if item.woodCost then
+		data.wood -= item.woodCost
+	end
 	return true, `Bought {item.name}`
 end
 
@@ -370,7 +385,13 @@ function Inventory.sell(data: any, id: string): (boolean, string)
 		end
 	end
 	local removed
-	if item.category == "Server" then
+	if item.category == "Wall" or item.category == "Roof" then
+		if not Inventory.unplaced(data)[id] then
+			return false, "Pick it up first" -- never take a placed piece down by selling it
+		end
+		data.items[id] -= 1
+		removed = true
+	elseif item.category == "Server" then
 		removed = Inventory.removeServer(data, id)
 	elseif (item.category == "Rack" or item.category == "Cooling") and Inventory.unplaced(data)[id] then
 		data.items[id] -= 1
@@ -394,6 +415,9 @@ function Inventory.sell(data: any, id: string): (boolean, string)
 		return false, "None owned"
 	end
 	data.cash += item.cost * Config.SellRefund
+	if item.woodCost then
+		data.wood += item.woodCost * Config.SellRefund
+	end
 	return true, `Sold {item.name}`
 end
 
@@ -593,7 +617,38 @@ function Inventory.repair(data: any): { string }
 			end
 		end
 	end
-	-- 4. Servers drawing more power than is made: take them out, last rack first, highest start slot first
+	-- 4. Building pieces placed more than owned (or not pieces at all) come down; then whatever they held up
+	if type(data.building) == "table" then
+		for _, storey in data.building.storeys do
+			for _, kind in { "walls", "edges", "roofs" } do
+				local pieces = storey[kind]
+				local keys = {}
+				for key in pieces do
+					table.insert(keys, key)
+				end
+				table.sort(keys)
+				for i = #keys, 1, -1 do
+					local entry = pieces[keys[i]]
+					local id = if kind == "roofs" then (if type(entry) == "table" then entry.id else nil) else entry
+					local item = if type(id) == "string" then Config.ItemsById[id] else nil
+					local valid = item ~= nil and (item.category == "Wall") == (kind == "walls")
+						and (item.category == "Wall" or (Config.RoofEdgeKinds[item.kind :: string] == true) == (kind == "edges"))
+						and (kind ~= "roofs" or (type(entry.height) == "number" and Config.ValidFacing(entry.facing)))
+					if not valid or Inventory.placedCount(data, id) > (data.items[id] or 0) then
+						pieces[keys[i]] = nil
+						table.insert(fixes, `removed {tostring(id)} from {kind} {keys[i]}`)
+					end
+				end
+			end
+		end
+		if data.building.storeys["0"] then
+			local dropped = Construction.dropUnheld(data)
+			if dropped > 0 then
+				table.insert(fixes, `took down {dropped} roof pieces nothing held up`)
+			end
+		end
+	end
+	-- 5. Servers drawing more power than is made: take them out, last rack first, highest start slot first
 	if Config.PowerAndHeat then
 		local stats = Config.ComputeStats(data.placements)
 		local racks = Inventory.rackAnchors(data)

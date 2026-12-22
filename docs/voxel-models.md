@@ -62,6 +62,44 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
     the chainsaw (from `GRIP` and `FRONT_GRIP` in `tools.py`, in the mesh's own frame, times 0.7): the
     server welds `RightHandGrip` to the root in the rest pose, and ToolHoldController reaches the hands to the grips and
     plays the axe swing and the chainsaw's cutting pose.
+  - Warehouse walls (v0.5, `walls.py`): all 12 walls (3 tiers x 4 kinds) are voxel models, one MeshPart each, built with
+    `finish(..., merge=True)`: `voxel.py`'s greedy merging joins flat same-colour faces, which cut each wall from
+    7,600-15,500 triangles to 370-2,960. Voxel 0.5 studs; 24 wide, 2 deep, 64/80/104 tall; openings match
+    BuildingService (window band from 60% of the height, 8 studs; doorway 4 x 7; loading 10 x 14, its door standing
+    open). Templates `ServerStorage.BuildingModels.wall_<tier>_<kind>`, scaled to exactly 12 wide, pivot at the
+    bottom centre of the wall body (sills and frames stand 0.5 proud in front), CollisionFidelity
+    PreciseConvexDecomposition so doorways can be walked through. BuildingService draws a wall from its template and
+    falls back to parts only without one. Asset IDs: wood solid 126707758098354, window 95497072460085, doorway
+    93060649978494, loading 101798190374794; stone solid 135348705808489, window 76661937125276, doorway
+    75168300957896, loading 94452291450106 (revision 2: shutter raised); industrial solid 93314649597610, window
+    89177321562250, doorway 92154065309031, loading 134425192039754 (revision 2). A fixed model can go up as a new
+    revision of the same asset (PATCH /assets/v1/assets/<id>) instead of a new asset.
+  - Warehouse building details (v0.5), in `ServerStorage.BuildingModels`, each a Model with an invisible `Pivot` part
+    as PrimaryPart (BuildingService places a template by it, then deletes it). Openings take their size from the
+    template (`templateSize` in BuildingService); a missing template is drawn as plain parts instead.
+    - **Our own models**, built with the faceted stud skill (clean prop finish, studs at pitch 0.5), not `voxel.py`:
+      sources in `tools/blender/models/building/*.py`, GLBs in `assets/models/Building_*.glb`. One MeshPart each, scale
+      1 unit = 1 stud. Pivot at the bottom centre, except the truss and beam, which hang from their top centre.
+      Asset IDs: window_band 73442117170856 (a frame only: the glass is a part), doorway_frame 95619549070923,
+      pillar_cap_stone 139300437581908 and pillar_cap_industrial 109829808559089 (both unused since the walls were
+      restyled: pillars have no caps), truss_industrial 107773414326227,
+      beam_timber 74032250620346. The importer turned each one by a random angle about the vertical axis: it was
+      squared up in Studio.
+    - **Store models**: door_wood is *Rural Sliding Door* (8219872065, by bbsflare), scaled to 10 wide (the opening is
+      as tall as the door), merged by material and colour from 31 parts to 3 (the original is kept at
+      `ServerStorage.door_wood_original`). lamp_industrial is *Hanging Industrial Ceiling Light* (13407781492, by LeFishe22), merged into one
+      union per material and colour (12 parts to 4, so a full Industrial plot stays under 1,200 parts), with its
+      SurfaceLight at Brightness 1 with shadows on (so light stays inside the walls). The unmerged original is kept
+      at `ServerStorage.lamp_industrial_original`. The two cube3D shutters (129982592563384, 84938476411189) are
+      procedural models that only build with their scripts, so they aren't used: Stone and Industrial loading doors
+      are a plain metal part.
+    - **Materials** in MaterialService (in `AssistantMaterials` subfolders), made with `generate_material`:
+      only RustedMetal (Industrial roofs) and CorrugatedWall (Industrial walls, tinted orange-red and teal) are used.
+      Wood and Stone walls and every floor use Roblox's built-in materials instead (WoodPlanks, grey Brick, Concrete):
+      the generated ones looked photoreal next to the game's style. CrackedConcrete, GrimyBrick, LogCabin,
+      RubbleStone, FieldStone and ReclaimedPlanks are earlier tries, now unused. Generate materials only in Edit mode: one made
+      during a playtest is lost when it stops. Each run also left three numbered alternatives
+      (`CrackedConcrete1`..`3` and so on), which nothing uses.
 
 ## Making a model
 
