@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -20,6 +21,7 @@ local AudioController = require(script.Parent.AudioController)
 local Building = require(ReplicatedStorage:WaitForChild("Building"))
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
 local UIController = require(script.Parent.UIController)
+local UIKit = require(script.Parent:WaitForChild("UI"):WaitForChild("UIKit"))
 
 local BuildController = {}
 
@@ -45,7 +47,7 @@ local picked: Model? = nil -- pickup mode: the piece under the pointer
 local context: InputContext
 local bar: Frame
 local barLabel: TextLabel
-local buttons: { [string]: TextButton } = {}
+local buttons: { [string]: ImageButton } = {}
 local rowLayout: UIListLayout
 local barScale: UIScale
 
@@ -278,7 +280,8 @@ local function open(newMode: "floor" | "piece" | "pickup")
 		local roof = not isEdgePiece()
 		buttons.Turn.Visible, buttons.Lower.Visible, buttons.Raise.Visible = roof, roof, roof
 	end
-	buttons.Remove.Text = if removing then "Lay floors" else "Remove floors"
+	local removeLabel = buttons.Remove:FindFirstChildWhichIsA("TextLabel") :: TextLabel
+	removeLabel.Text = if removing then "Lay floors" else "Remove floors"
 	-- Desktop: bottom left. Touch: bottom centre, between the thumbstick and the jump button (about 150 px each),
 	-- shrunk only if the buttons can't fit there.
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -383,17 +386,15 @@ local function tierUp(tier: string, text: string)
 	shade.BackgroundColor3 = Color3.new(0, 0, 0)
 	shade.BackgroundTransparency = 0.35
 	shade.Parent = gui
-	local banner = Instance.new("TextLabel")
-	banner.Size = UDim2.new(0.8, 0, 0, 120)
-	banner.Position = UDim2.fromScale(0.5, 0.45)
-	banner.AnchorPoint = Vector2.new(0.5, 0.5)
-	banner.BackgroundTransparency = 1
-	banner.Text = text
-	banner.TextColor3 = Color3.fromRGB(240, 190, 60)
-	banner.Font = Enum.Font.GothamBlack
-	banner.TextScaled = true
-	banner.TextWrapped = true
-	banner.Parent = shade
+	UIKit.scaled(gui)
+	-- a full-width slanted ribbon in the new tier's colour that pops in (guide 4.11)
+	local banner, setText = UIKit.banner("upgrade", ({ stone = "Steel", industrial = "Purple" })[tier] or "Gold", shade)
+	banner.AnchorPoint, banner.Position, banner.Size, banner.Visible = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.45), UDim2.new(0.9, 0, 0, 84), true
+	setText(`{string.upper(string.sub(tier, 1, 1))}{string.sub(tier, 2)} floors unlocked!`, text)
+	local pop = Instance.new("UIScale")
+	pop.Scale = 0.6
+	pop.Parent = banner
+	TweenService:Create(pop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	local sound = Instance.new("Sound")
 	sound.SoundId = FANFARE
 	sound.SoundGroup = AudioController.groups.effects
@@ -456,14 +457,10 @@ function BuildController.start(remotes: Folder)
 	bar.Parent = gui
 	barScale = Instance.new("UIScale")
 	barScale.Parent = bar
-	barLabel = Instance.new("TextLabel")
-	barLabel.Size = UDim2.new(0, 420, 0, 32)
-	barLabel.BackgroundColor3 = Color3.fromRGB(24, 27, 36)
-	barLabel.BackgroundTransparency = 0.15
-	barLabel.TextColor3 = Color3.new(1, 1, 1)
-	barLabel.Font = Enum.Font.GothamBold
-	barLabel.TextSize = 16
-	barLabel.Parent = bar
+	UIKit.scaled(gui)
+	-- what's in hand, on a dark chip above the buttons
+	barLabel = UIKit.text("", "Body", UDim2.new(0, 420, 0, 32), bar)
+	barLabel.BackgroundColor3, barLabel.BackgroundTransparency = UIKit.Theme.Colour.NavyDeep, 0.1
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, 0, 0, TAP)
 	row.Position = UDim2.fromOffset(0, TAP + 8)
@@ -475,36 +472,28 @@ function BuildController.start(remotes: Folder)
 	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowLayout.Parent = row
 	for order, spec in {
-		{ "Turn", "Turn (R)", Color3.fromRGB(60, 120, 220), 92, turn },
-		{ "Lower", "▼ (Q)", Color3.fromRGB(85, 92, 115), TAP + 30, function() raise(-Config.RoofStep) end },
-		{ "Raise", "▲ (E)", Color3.fromRGB(85, 92, 115), TAP + 30, function() raise(Config.RoofStep) end },
-		{ "Place", "Place", Color3.fromRGB(45, 160, 90), 84, place },
-		{ "Remove", "Remove floors", Color3.fromRGB(170, 120, 50), 150, function()
+		{ "Turn", "Turn", "Blue", 92, turn, "R" },
+		{ "Lower", "Lower", "Steel", TAP + 40, function() raise(-Config.RoofStep) end, "Q" },
+		{ "Raise", "Raise", "Steel", TAP + 40, function() raise(Config.RoofStep) end, "E" },
+		{ "Place", "Place", "Green", 84, place },
+		{ "Remove", "Remove floors", "Gold", 150, function()
 			removing = not removing
-			buttons.Remove.Text = if removing then "Lay floors" else "Remove floors"
+			local removeLabel = buttons.Remove:FindFirstChildWhichIsA("TextLabel") :: TextLabel
+			removeLabel.Text = if removing then "Lay floors" else "Remove floors"
 			updateLabel()
 			aimAt(lastPoint)
 		end },
-		{ "Cancel", "Done (X)", Color3.fromRGB(190, 60, 60), 92, close },
+		{ "Cancel", "Done", "Red", 92, close, "X" },
 	} do
-		local b = Instance.new("TextButton")
-		b.Name = spec[1] :: string
-		b.Text = spec[2] :: string
-		b.Size = UDim2.fromOffset(spec[4] :: number, TAP)
-		b.BackgroundColor3 = spec[3] :: Color3
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.Font = Enum.Font.GothamBold
-		b.TextSize = 18
-		b.LayoutOrder = order
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 8)
-		corner.Parent = b
-		b.Activated:Connect(spec[5] :: () -> ())
-		b.Parent = row
+		local b = UIKit.button(spec[2] :: string, spec[3] :: string, UDim2.fromOffset(spec[4] :: number, TAP), row, spec[5] :: () -> ())
+		b.Name, b.LayoutOrder = spec[1] :: string, order
+		if spec[6] then
+			UIKit.keybind(spec[6] :: string, b)
+		end
 		buttons[spec[1] :: string] = b
 	end
 	local labelCorner = Instance.new("UICorner")
-	labelCorner.CornerRadius = UDim.new(0, 8)
+	labelCorner.CornerRadius = UDim.new(0, 6)
 	labelCorner.Parent = barLabel
 
 	-- Desktop and gamepad: follow the pointer every frame. Touch: aim on a tap in the world.

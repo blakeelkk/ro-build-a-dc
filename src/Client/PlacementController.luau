@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
 local UIController = require(script.Parent.UIController)
+local UIKit = require(script.Parent:WaitForChild("UI"):WaitForChild("UIKit"))
 
 local PlacementController = {}
 
@@ -313,20 +314,14 @@ function PlacementController.start()
 	layout.Padding = UDim.new(0, 8)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = bar
-	for order, spec in { { "Turn (R)", Color3.fromRGB(60, 120, 220), turn }, { "Place", Color3.fromRGB(45, 160, 90), place }, { "Cancel (Q)", Color3.fromRGB(190, 60, 60), close } } do
-		local b = Instance.new("TextButton")
-		b.Text = spec[1] :: string
-		b.Size = UDim2.fromOffset(120, TAP)
-		b.BackgroundColor3 = spec[2] :: Color3
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.Font = Enum.Font.GothamBold
-		b.TextSize = 18
+	UIKit.scaled(gui)
+	-- each action's key sits in a chip on its corner
+	for order, spec in { { "Turn", "Blue", turn, "R" }, { "Place", "Green", place }, { "Cancel", "Red", close, "Q" } } do
+		local b = UIKit.button(spec[1] :: string, spec[2] :: string, UDim2.fromOffset(120, TAP), bar, spec[3] :: () -> ())
 		b.LayoutOrder = order
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 8)
-		corner.Parent = b
-		b.Activated:Connect(spec[3] :: () -> ())
-		b.Parent = bar
+		if spec[4] then
+			UIKit.keybind(spec[4] :: string, b)
+		end
 	end
 
 	-- Desktop and gamepad: follow the pointer every frame. Touch: move on a tap in the world.

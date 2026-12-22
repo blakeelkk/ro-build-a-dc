@@ -8,14 +8,11 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local AudioController = require(script.Parent.AudioController)
+local UIKit = require(script.Parent:WaitForChild("UI"):WaitForChild("UIKit"))
 
 local SettingsController = {}
 
-local WHITE = Color3.new(1, 1, 1)
-local MUTED = Color3.fromRGB(170, 175, 190)
-local PANEL = Color3.fromRGB(24, 27, 36)
-local ROW = Color3.fromRGB(38, 42, 55)
-local BLUE = Color3.fromRGB(60, 120, 220)
+local C = UIKit.Theme.Colour
 local TAP = 44 -- minimum tap target height, in pixels
 
 -- The sliders, in order: the setting's key (Config.SettingAttributes) and its label.
@@ -50,53 +47,40 @@ local function save()
 	end)
 end
 
--- One labelled slider row: a track you press or drag along, its fill, a knob and the percentage.
+-- One labelled slider row: a track you press or drag along, its fill, a knob and the percentage. Its own slider,
+-- not UIKit.slider: it saves only on release and follows the volume the saved setting sets on join.
 local function slider(parent: Instance, order: number, key: string, text: string)
-	local row = make("Frame", { Size = UDim2.new(1, 0, 0, 64), BackgroundColor3 = ROW, LayoutOrder = order }, parent)
-	corner(row)
-	make("TextLabel", {
-		Text = text,
-		Size = UDim2.new(1, -70, 0, 24),
-		Position = UDim2.fromOffset(12, 6),
-		BackgroundTransparency = 1,
-		TextColor3 = WHITE,
-		Font = Enum.Font.GothamBold,
-		TextSize = 16,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, row)
-	local percent = make("TextLabel", {
-		Size = UDim2.new(0, 56, 0, 24),
-		Position = UDim2.new(1, -66, 0, 6),
-		BackgroundTransparency = 1,
-		TextColor3 = MUTED,
-		Font = Enum.Font.Gotham,
-		TextSize = 16,
-		TextXAlignment = Enum.TextXAlignment.Right,
-	}, row)
+	local row = make("Frame", { Size = UDim2.new(1, -8, 0, 78), BackgroundColor3 = C.NavyRow, LayoutOrder = order }, parent)
+	corner(row, UDim.new(0, 6))
+	make("UIStroke", { Color = C.Line, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, row)
+	local title = UIKit.text(text, "Body", UDim2.new(1, -70, 0, 24), row)
+	title.Position, title.TextXAlignment = UDim2.fromOffset(12, 6), Enum.TextXAlignment.Left
+	local percent = UIKit.text("", "Body", UDim2.new(0, 56, 0, 24), row, C.Muted)
+	percent.Position, percent.TextXAlignment = UDim2.new(1, -66, 0, 6), Enum.TextXAlignment.Right
 	-- the hit area is the full tap height; the visible track is a thin bar in its middle
 	local hit = make("TextButton", {
 		Text = "",
 		AutoButtonColor = false,
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -24, 0, 28),
-		Position = UDim2.fromOffset(12, 32),
+		Size = UDim2.new(1, -24, 0, TAP),
+		Position = UDim2.fromOffset(12, 30),
 	}, row)
 	local track = make("Frame", {
-		Size = UDim2.new(1, 0, 0, 6),
+		Size = UDim2.new(1, 0, 0, 12),
 		Position = UDim2.fromScale(0, 0.5),
 		AnchorPoint = Vector2.new(0, 0.5),
-		BackgroundColor3 = Color3.fromRGB(70, 76, 95),
+		BackgroundColor3 = C.NavyDeep,
 	}, hit)
-	corner(track, UDim.new(1, 0))
-	local fill = make("Frame", { BackgroundColor3 = BLUE, Size = UDim2.fromScale(0, 1) }, track)
-	corner(fill, UDim.new(1, 0))
+	corner(track, UDim.new(0, 4))
+	local fill = make("Frame", { BackgroundColor3 = C.Blue, Size = UDim2.fromScale(0, 1) }, track)
+	corner(fill, UDim.new(0, 4))
 	local knob = make("Frame", {
-		Size = UDim2.fromOffset(20, 20),
+		Size = UDim2.fromOffset(16, 24),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0, 0.5),
-		BackgroundColor3 = WHITE,
+		BackgroundColor3 = C.White,
 	}, track)
-	corner(knob, UDim.new(1, 0))
+	corner(knob, UDim.new(0, 4))
 
 	local function show(value: number)
 		fill.Size = UDim2.fromScale(value, 1)
@@ -153,74 +137,28 @@ function SettingsController.start(remotes: Folder)
 		ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets,
 		DisplayOrder = 10,
 	}, playerGui)
-	local gear = make("TextButton", {
-		Name = "Gear",
-		Text = "⚙",
-		Size = UDim2.fromOffset(TAP, TAP), -- Roblox's own top bar buttons are 44 px circles, centred in the bar
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromScale(0, 0.5),
-		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.3,
-		TextColor3 = WHITE,
-		Font = Enum.Font.BuilderSansBold,
-		TextScaled = true,
-		AutoButtonColor = true,
-	}, bar)
-	corner(gear, UDim.new(1, 0))
-	make("UIPadding", {
-		PaddingTop = UDim.new(0.18, 0),
-		PaddingBottom = UDim.new(0.18, 0),
-		PaddingLeft = UDim.new(0.18, 0),
-		PaddingRight = UDim.new(0.18, 0),
-	}, gear)
-
-	-- The panel, just under the top bar on the left.
-	local gui = make("ScreenGui", { Name = "Settings", ResetOnSpawn = false, DisplayOrder = 10, Enabled = false }, playerGui)
-	local panel = make("Frame", {
-		Name = "Panel",
-		Size = UDim2.fromOffset(300, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Position = UDim2.fromOffset(12, 8),
-		BackgroundColor3 = PANEL,
-	}, gui)
-	corner(panel, UDim.new(0, 10))
-	make("UIPadding", {
-		PaddingTop = UDim.new(0, 10),
-		PaddingBottom = UDim.new(0, 12),
-		PaddingLeft = UDim.new(0, 12),
-		PaddingRight = UDim.new(0, 12),
-	}, panel)
-	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, panel)
-	local header = make("Frame", { Size = UDim2.new(1, 0, 0, TAP), BackgroundTransparency = 1, LayoutOrder = 0 }, panel)
-	make("TextLabel", {
-		Text = "Settings",
-		Size = UDim2.new(1, -TAP, 1, 0),
-		BackgroundTransparency = 1,
-		TextColor3 = WHITE,
-		Font = Enum.Font.GothamBold,
-		TextSize = 20,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, header)
-	local close = make("TextButton", {
-		Text = "X",
-		Size = UDim2.fromOffset(TAP, TAP),
-		Position = UDim2.new(1, -TAP, 0, 0),
-		BackgroundColor3 = ROW,
-		TextColor3 = WHITE,
-		Font = Enum.Font.GothamBold,
-		TextSize = 18,
-	}, header)
-	corner(close)
+	-- The panel: a Steel popup with a slider row each, opened and closed by the gear (and its own X).
+	local gui = make("ScreenGui", { Name = "Settings", ResetOnSpawn = false, DisplayOrder = 10 }, playerGui)
+	UIKit.scaled(gui)
+	local panel, list = UIKit.popup("Settings", "settings", "Steel", gui)
+	-- 330 tall, or less on a short screen (its list scrolls)
+	panel.Name, panel.Size = "Panel", UDim2.new(0, 360, 0.95, 0);
+	(panel:FindFirstChildWhichIsA("UISizeConstraint") :: UISizeConstraint).MaxSize = Vector2.new(360, 330)
+	local close = panel:FindFirstChild("Close") :: GuiObject
+	close.Visible = true -- a popup hides its X; this one closes like a panel
 	for index, entry in SLIDERS do
-		slider(panel, index, entry.key, entry.label)
+		slider(list, index, entry.key, entry.label)
 	end
 
-	gear.Activated:Connect(function()
-		gui.Enabled = not gui.Enabled
-	end)
-	close.Activated:Connect(function()
-		gui.Enabled = false
-	end)
+	-- the gear: a slanted dark square with the settings icon (Roblox's own top bar buttons are 44 px)
+	local gear = UIKit.button("", "NavyDeep", UDim2.fromOffset(TAP, TAP), bar, function()
+		if panel.Visible then
+			UIKit.close(panel)
+		else
+			UIKit.open(panel)
+		end
+	end, "settings")
+	gear.Name, gear.AnchorPoint, gear.Position = "Gear", Vector2.new(0, 0.5), UDim2.fromScale(0, 0.5)
 end
 
 return SettingsController

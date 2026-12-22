@@ -8,10 +8,11 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local UIKit = require(script.Parent:WaitForChild("UI"):WaitForChild("UIKit"))
+
 local TutorialController = {}
 
-local GOLD = Color3.fromRGB(240, 190, 60)
-local PANEL = Color3.fromRGB(24, 27, 36)
+local GOLD = UIKit.Theme.Colour.Gold
 local TAP = 44
 
 local player = Players.LocalPlayer
@@ -108,7 +109,7 @@ local function pointAtTree()
 	end)
 end
 
--- A pulsing outline on one of UIController's menu buttons.
+-- A pulsing white outline on one of UIController's hotbar tiles.
 local function pointAtButton(name: string)
 	local ui = player.PlayerGui:FindFirstChild("DataCenterUI")
 	local target = ui and ui:FindFirstChild(name, true)
@@ -117,10 +118,10 @@ local function pointAtButton(name: string)
 	end
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Color = GOLD
+	stroke.Color = Color3.new(1, 1, 1)
 	stroke.Thickness = 3
 	stroke.Parent = target
-	local pulse = TweenService:Create(stroke, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Thickness = 6 })
+	local pulse = TweenService:Create(stroke, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Thickness = 5 })
 	pulse:Play()
 	table.insert(cleanups, function()
 		pulse:Cancel()
@@ -182,53 +183,25 @@ end
 function TutorialController.start(remotes: Folder)
 	skipRemote = remotes:WaitForChild("TutorialSkip") :: RemoteFunction
 	gui = make("ScreenGui", { Name = "TutorialUI", ResetOnSpawn = false, DisplayOrder = 5 }, player:WaitForChild("PlayerGui"))
-	popup = make("Frame", {
-		Size = UDim2.new(0.92, 0, 0, 124),
-		Position = UDim2.new(0.5, 0, 1, -122),
-		AnchorPoint = Vector2.new(0.5, 1),
-		BackgroundColor3 = PANEL,
-		Visible = false,
-	}, gui)
-	make("UIStroke", { Color = GOLD, Thickness = 2 }, popup)
-	make("UISizeConstraint", { MaxSize = Vector2.new(460, 124) }, popup)
-	textLabel = make("TextLabel", {
-		Size = UDim2.new(1, -24, 0, 56),
-		Position = UDim2.fromOffset(12, 8),
-		BackgroundTransparency = 1,
-		TextColor3 = Color3.new(1, 1, 1),
-		Font = Enum.Font.GothamBold,
-		TextSize = 17,
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, popup)
-	local gotIt = make("TextButton", {
-		Text = "Got it",
-		Size = UDim2.new(0.5, -18, 0, TAP),
-		Position = UDim2.new(0.5, 6, 1, -TAP - 10),
-		BackgroundColor3 = Color3.fromRGB(45, 160, 90),
-		TextColor3 = Color3.new(1, 1, 1),
-		Font = Enum.Font.GothamBold,
-		TextSize = 18,
-	}, popup)
-	-- Hides the text but keeps pointing, so the player can still find the target.
-	gotIt.Activated:Connect(function()
-		popup.Visible = false
-	end)
-	local skip = make("TextButton", {
-		Text = "Skip tutorial",
-		Size = UDim2.new(0.5, -18, 0, TAP),
-		Position = UDim2.new(0, 12, 1, -TAP - 10),
-		BackgroundColor3 = Color3.fromRGB(85, 92, 115),
-		TextColor3 = Color3.new(1, 1, 1),
-		Font = Enum.Font.GothamBold,
-		TextSize = 18,
-	}, popup)
-	skip.Activated:Connect(function()
+	UIKit.scaled(gui)
+	-- A small Steel panel above the hotbar: the step's text, then Skip tutorial and Got it.
+	local body
+	popup, body = UIKit.popup("Next step", "check", "Steel", gui)
+	popup.AnchorPoint, popup.Position, popup.Size, popup.Visible = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -164), UDim2.fromOffset(440, 170), false
+	textLabel = UIKit.text("", "Body", UDim2.new(1, -8, 0, 50), body)
+	textLabel.TextXAlignment, textLabel.LayoutOrder = Enum.TextXAlignment.Left, 1
+	local actions = make("Frame", { Size = UDim2.new(1, -8, 0, TAP), BackgroundTransparency = 1, LayoutOrder = 2 }, body)
+	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, actions)
+	UIKit.button("Skip tutorial", "Steel", UDim2.new(0.5, -4, 1, 0), actions, function()
 		hide()
 		task.spawn(function()
 			pcall(skipRemote.InvokeServer, skipRemote)
 		end)
-	end)
+	end).LayoutOrder = 1
+	-- Hides the text but keeps pointing, so the player can still find the target.
+	UIKit.button("Got it", "Green", UDim2.new(0.5, -4, 1, 0), actions, function()
+		popup.Visible = false
+	end).LayoutOrder = 2
 	local stepEvent = remotes:WaitForChild("TutorialStep") :: RemoteEvent
 	stepEvent.OnClientEvent:Connect(show)
 end
