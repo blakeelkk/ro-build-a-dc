@@ -50,7 +50,7 @@ local function pointAt(part: BasePart)
 	highlight.FillTransparency = 0.6
 	highlight.FillColor = GOLD
 	highlight.OutlineColor = GOLD
-	highlight.Adornee = part
+	highlight.Adornee = part:FindFirstChildOfClass("Model") or part -- the wood stand's part is invisible; its stall isn't
 	highlight.Parent = gui
 	local arrow = Instance.new("BillboardGui")
 	arrow.Adornee = part

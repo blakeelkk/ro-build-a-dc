@@ -81,6 +81,21 @@ function PlotService.onPickUp(listener: (owner: Player, anchorKey: string) -> ()
 	table.insert(pickUpListeners, listener)
 end
 
+-- A generator from its template in ServerStorage.PowerModels (named by item id, front facing -Z, pivot at its base,
+-- box collision), turned to face into the plot, or a placeholder block without one.
+local function buildGenerator(slot: string, item: any, frame: CFrame, offset: Vector3, parent: Instance)
+	local templates = ServerStorage:FindFirstChild("PowerModels")
+	local template = templates and templates:FindFirstChild(item.id)
+	if template and template:IsA("Model") then
+		local generator = template:Clone()
+		generator.Name = slot
+		generator:PivotTo(frame * CFrame.new(offset.X, FLOOR_TOP, offset.Z) * CFrame.Angles(0, math.pi, 0))
+		generator.Parent = parent
+	else
+		makePart(slot, ITEM_SIZE, frame * CFrame.new(offset), item.color, parent)
+	end
+end
+
 -- The world centre of the player's rack anchored at anchorKey, or nil.
 function PlotService.rackPosition(player: Player, anchorKey: string): Vector3?
 	local state = plots[player]
@@ -402,7 +417,7 @@ function PlotService.build(player: Player, data: any)
 			local item = Config.ItemsById[contents]
 			local offset = wallSlotOffset(slot)
 			if item and offset then
-				makePart(slot, ITEM_SIZE, frame * CFrame.new(offset), item.color, state.items)
+				buildGenerator(slot, item, frame, offset, state.items)
 			end
 		elseif Config.TileXY(slot) then
 			buildRack(player, slot, contents, frame, state.items, hot[slot])

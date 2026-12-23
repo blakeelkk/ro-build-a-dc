@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.0
-updated: 2026-12-21
+updated: 2026-12-24
 tags:
   - build-a-data-center
   - system
@@ -15,7 +15,7 @@ tags:
 - **Plots face the river.** Each plot has a frame, `Config.PlotFrames[i]`: its centre at ground level, turned so local +Z is the plot's front. The south bank's frames are turned half round. Everything on a plot is placed in its frame on the server and in the placement preview, so tile keys, rack facings and saves mean the same on both banks. Use the frame, not `Config.PlotOrigins`, for anything that depends on direction.
 - **Hidden floors:** each plot's `Floor` part is invisible, with its top flush with the terrain (y = 1). It's still solid, and it's still what the placement preview aims at.
 - **Free plots** grow a scenery forest (`WildForest`, seeded by the plot). It's swapped for the owner's own forest when the plot is claimed, and back when they leave.
-- Generators: slots `p1`–`p12` along the plot's back wall. Coolers fit onto racks ([[Racks and Servers]]).
+- Generators: slots `p1`–`p12` along the plot's back wall, facing into the plot, each drawn from its model ([[Voxel Models]]). Coolers fit onto racks ([[Racks and Servers]]).
 - **Rack slots:** one rack per cleared tile, keyed `"x,y"`. Long racks take 2 tiles and the Quantum Rack 2 × 2 ([[Racks and Servers#Placing racks]]).
-- Everything is built by code, because anything hand-built in Studio is wiped by the next Argon sync ([[Repo and Tooling]]). The exception is the rack, server, cooler and tree meshes: they're imported templates in `ServerStorage` ([[Voxel Models]]).
+- Everything is built by code, because anything hand-built in Studio is wiped by the next Argon sync ([[Repo and Tooling]]). The exception is the rack, server, cooler, generator, wood stand and tree meshes: they're imported templates in `ServerStorage` ([[Voxel Models]]).
 - **Spawning:** there's no `SpawnLocation`. The character is moved onto their own plot, just outside its front edge (`PlotService`, on `CharacterAdded`).

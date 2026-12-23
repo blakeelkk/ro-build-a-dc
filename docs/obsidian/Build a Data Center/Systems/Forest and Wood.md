@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.3
-updated: 2026-12-21
+updated: 2026-12-24
 tags:
   - build-a-data-center
   - system
@@ -50,4 +50,4 @@ A cleared tile can still have a neighbour's canopy hanging over it. A rack can't
 
 ## Selling wood
 
-Wood is kept and sold at a stand on your plot: $5 per wood ([[Decision - Sell wood at a stand]]). The first rack and server ($35) cost about four ring-1 trees.
+Wood is kept and sold at a stand on your plot, a market stall just outside its front edge that works from both sides ([[Voxel Models]]): $5 per wood ([[Decision - Sell wood at a stand]]). The first rack and server ($35) cost about four ring-1 trees.
