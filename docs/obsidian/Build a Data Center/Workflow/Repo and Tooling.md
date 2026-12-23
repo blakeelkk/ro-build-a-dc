@@ -23,6 +23,7 @@ tags:
 > - It also rewrites files with different **line endings**, so `git status` shows them modified with no real change. Check with `git diff --ignore-cr-at-eol`; if empty, `git checkout -- <file>` loses nothing.
 > - On 2026-12-23 `argon serve` stopped noticing edits after running for hours: the plugin said "Synced" but sent old scripts, and saving the files again didn't help. **Restarting `argon serve`** did.
 > - Keep **one Argon plugin** installed, the version that matches the server (2.0.23). The Creator Store copy was 2.0.17, and it's easy to connect the wrong one: check the version number in the panel.
+> - **One person connects Argon to the shared place at a time**, after pulling the latest `dev`. On 2026-12-23 the place filled with 21 December scripts while two people were in the session, and some modules ended up there twice. Before a playtest or publish, check that Studio's scripts match the repo and that none is doubled.
 > - On 2026-12-22 it wrote pre-warehouse copies of three server services back to disk, which broke the game until they were restored from git.
 
 - **Packages:** Wally. ProfileStore goes in `[server-dependencies]` → `ServerPackages` ([[Decision - Use ProfileStore]]).

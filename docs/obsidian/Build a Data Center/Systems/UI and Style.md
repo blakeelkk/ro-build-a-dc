@@ -45,9 +45,9 @@ Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.
 - **Rack:** a heat-versus-cooling bar, cooler rows (Take off, Fit), then each bay as a box with its servers as small tier cards (with "+50%" when the tier matches) and Take out, plus Place for free slots. See [[Racks and Servers]].
 - **Build:** Floor mode and Pick up mode as two big buttons, the next upgrade with a floors bar, and walls and roofing as card grids by tier. Wood prices show the wood icon and a number. See [[Building]].
 - **Toasts:** slide up above the hotbar; refusals have a red edge, successes green.
-- **Banners:** the overheat ribbon pinned at the top; the tier-up ribbon across the middle in the new tier's colour, popping in.
+- **Banners:** the overheat ribbon pinned at the top; the big tier-up ribbon across the middle in the new tier's colour, popping in with a burst of gold and white sparks behind its icon.
 - **Popups:** "Welcome back" for [[Offline Earnings]] (the amount counts up); the tutorial's "Next step" card.
-- **Placement bars:** kit buttons with the key in a white chip (Turn R, Cancel Q; Lower Q, Raise E, Done X), and what's in hand on a dark strip.
+- **Placement bars:** kit buttons with the key in a white chip (Turn R, Cancel Q; Lower Q, Raise E, Done X), and what's in hand on a dark strip (a piece or a rack, with how many are left).
 - **Settings:** a slanted gear with the settings icon opens a steel popup with three sliders. See [[Settings and Sound]].
 - **Prompt hints:** a rack's prompts show as slanted rows with the key in a white square, above the hotbar. They hide while a panel is open.
 
@@ -84,6 +84,3 @@ Checked with every panel open at 390 × 844, 844 × 390, 667 × 375, 1180 × 820
 
 - [ ] Check on a real phone (only the simulator so far).
 - [ ] Layout is chosen at start, so rotating a phone mid-game doesn't re-lay it out (phones are landscape-only by default).
-- [ ] Take off / Take out / Cancel buttons look close to disabled ones.
-- [ ] The tier-up banner text is small for a celebration; the planned sparkle was skipped.
-- [ ] The rack placement bar never got the item-name chip the plan mentioned.

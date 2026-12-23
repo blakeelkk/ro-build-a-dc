@@ -425,7 +425,7 @@ local function renderCooling(rack: any, nextOrder: () -> number)
 		local item = Config.ItemsById[id]
 		if item then
 			local buttons = row(rackList, item.name, coolingHere(item, rack), nextOrder())
-			UIKit.button("Take off", "Steel", UDim2.new(0.6, 0, 1, 0), buttons, function()
+			UIKit.button("Take off", "Blue", UDim2.new(0.6, 0, 1, 0), buttons, function()
 				request("removeCooler", nil, rack.anchor, index)
 			end)
 		end
@@ -491,7 +491,7 @@ local function renderRack()
 				card.Size = UDim2.fromOffset(72, 72)
 				card:SetAttribute("Rarity", `T{server.tier}`)
 				card:SetAttribute("Level", if server.tier == rackItem.tier then "+50%" else nil) -- a matching tier earns the bonus
-				local out = UIKit.button("Take out", "Steel", UDim2.new(1, 0, 0, TAP), mini, function()
+				local out = UIKit.button("Take out", "Blue", UDim2.new(1, 0, 0, TAP), mini, function()
 					request("unplace", nil, rack.anchor, slot)
 				end)
 				out.Position = UDim2.fromOffset(0, 76)
@@ -507,7 +507,7 @@ local function renderRack()
 		sub.TextXAlignment, sub.Position = Enum.TextXAlignment.Left, UDim2.fromOffset(0, 24)
 		if free > 0 then
 			local picked = choosingBay == bay
-			local b = UIKit.button(if picked then "Cancel" else "Place", if picked then "Steel" else "Green", UDim2.fromOffset(120, TAP), head, function()
+			local b = UIKit.button(if picked then "Cancel" else "Place", if picked then "Red" else "Green", UDim2.fromOffset(120, TAP), head, function()
 				choosingBay = if picked then nil else bay
 				renderRack()
 			end)

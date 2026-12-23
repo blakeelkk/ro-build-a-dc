@@ -64,7 +64,7 @@ A server fits any rack of its tier or higher (see [[#Bays and slots]]). A server
 ## Placing racks
 
 - Pick a rack from the hotbar to enter placement mode. A see-through copy of the rack model follows the pointer, green where it fits and red where it doesn't, with an arrow showing its front.
-- The tile under the pointer is the pivot; long racks trail their other tiles behind the front. Turn it clockwise in four facings (saved as `facing` 0–3); the buttons sit at the bottom left, with their keys in chips (Turn R, Cancel Q).
+- The tile under the pointer is the pivot; long racks trail their other tiles behind the front. Turn it clockwise in four facings (saved as `facing` 0–3); the buttons sit at the bottom left, with their keys in chips (Turn R, Cancel Q), under a strip with the rack's name and how many are left.
 - It fits only on cleared tiles not taken by another rack, and where no tree is inside the rack's box ([[Forest and Wood#Trees and rack placement]]). The server checks all of this again (`Inventory.placeRack`).
 - Placement mode stays open while you have more of that rack, so you can place several in a row.
 - A placed rack can be picked up; it and its servers go back to the inventory.

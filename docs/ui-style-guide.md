@@ -53,10 +53,10 @@ Every accent has a `Dark` partner, about 35% darker (for example `RedDark` `#A12
 | Meaning | Colour | Examples |
 | --- | --- | --- |
 | Positive, buy, confirm | `Green` | Buy, Equip best, Claim, ON |
-| Destructive | `Red` | Sell, Delete, Reset |
-| Secondary | `Blue` | Unequip, Place, Turn |
+| Destructive, or leaving a mode | `Red` | Sell, Delete, Reset, Cancel, Done |
+| Secondary | `Blue` | Take off, Take out, Turn, Lower, Raise |
 | Special, premium, time-limited | `Gold` | Restock, Upgrade, Collect |
-| Disabled, not yet | `Steel` at 60% | "Not yet", locked |
+| Disabled, not yet | `Steel` at 60% | "Not yet", locked. Keep `Steel` off buttons that work beside others that may be disabled |
 | Wood prices | `Wood` `#B07A43` | Any price paid in wood |
 
 ### 2.4 Rarity and tiers
@@ -169,7 +169,8 @@ A `NavyRow` rectangle with a 1 px `Line` border and a 6 px corner. A 40–56 px 
 
 - **Toast:** a small panel (no ribbon) that slides up from the bottom centre, holds for 2.5 s, then fades. Refusals get a 4 px red left edge, and successes a green one.
 - **Popup** (offline earnings, a confirm): a panel (section 4.1) in `Gold`, 360 px wide, with one big number in `Heading` type at 1.6× size and one primary button.
-- **Banner** (tier-up, overheating): a slanted ribbon across the screen in the event's colour, with `Title` type and the icon breaking out. It slides in, holds, and slides out. Overheating stays while it lasts, in `Red`, pinned under the HUD.
+- **Banner** (tier-up, overheating): a slanted ribbon across the screen in the event's colour, with `Title` type and the icon breaking out. It slides in, holds, and slides out. Overheating stays while it lasts, in `Red`, pinned under the HUD. The tier-up uses the big size (`UIKit.banner(..., true)`): 120 px tall, a 150 px icon and `UIKit.sparkle` behind it; the icon and text shrink on screens under 700 px wide.
+- **Strip:** a dark `NavyDeep` bar, 32 px tall, above a placement bar's buttons, saying what's in hand ("Open Frame Rack ×2").
 
 ---
 

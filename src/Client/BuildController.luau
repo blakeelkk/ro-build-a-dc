@@ -388,13 +388,14 @@ local function tierUp(tier: string, text: string)
 	shade.Parent = gui
 	UIKit.scaled(gui)
 	-- a full-width slanted ribbon in the new tier's colour that pops in (guide 4.11)
-	local banner, setText = UIKit.banner("upgrade", ({ stone = "Steel", industrial = "Purple" })[tier] or "Gold", shade)
-	banner.AnchorPoint, banner.Position, banner.Size, banner.Visible = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.45), UDim2.new(0.9, 0, 0, 84), true
+	local banner, setText = UIKit.banner("upgrade", ({ stone = "Steel", industrial = "Purple" })[tier] or "Gold", shade, true)
+	banner.AnchorPoint, banner.Position, banner.Visible = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.45), true
 	setText(`{string.upper(string.sub(tier, 1, 1))}{string.sub(tier, 2)} floors unlocked!`, text)
 	local pop = Instance.new("UIScale")
 	pop.Scale = 0.6
 	pop.Parent = banner
 	TweenService:Create(pop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	task.delay(0.15, UIKit.sparkle, banner:FindFirstChild("Icon") :: GuiObject)
 	local sound = Instance.new("Sound")
 	sound.SoundId = FANFARE
 	sound.SoundGroup = AudioController.groups.effects
@@ -459,8 +460,7 @@ function BuildController.start(remotes: Folder)
 	barScale.Parent = bar
 	UIKit.scaled(gui)
 	-- what's in hand, on a dark chip above the buttons
-	barLabel = UIKit.text("", "Body", UDim2.new(0, 420, 0, 32), bar)
-	barLabel.BackgroundColor3, barLabel.BackgroundTransparency = UIKit.Theme.Colour.NavyDeep, 0.1
+	barLabel = UIKit.strip(420, bar)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, 0, 0, TAP)
 	row.Position = UDim2.fromOffset(0, TAP + 8)
@@ -473,8 +473,8 @@ function BuildController.start(remotes: Folder)
 	rowLayout.Parent = row
 	for order, spec in {
 		{ "Turn", "Turn", "Blue", 92, turn, "R" },
-		{ "Lower", "Lower", "Steel", TAP + 40, function() raise(-Config.RoofStep) end, "Q" },
-		{ "Raise", "Raise", "Steel", TAP + 40, function() raise(Config.RoofStep) end, "E" },
+		{ "Lower", "Lower", "Blue", TAP + 40, function() raise(-Config.RoofStep) end, "Q" },
+		{ "Raise", "Raise", "Blue", TAP + 40, function() raise(Config.RoofStep) end, "E" },
 		{ "Place", "Place", "Green", 84, place },
 		{ "Remove", "Remove floors", "Gold", 150, function()
 			removing = not removing
@@ -492,9 +492,6 @@ function BuildController.start(remotes: Folder)
 		end
 		buttons[spec[1] :: string] = b
 	end
-	local labelCorner = Instance.new("UICorner")
-	labelCorner.CornerRadius = UDim.new(0, 6)
-	labelCorner.Parent = barLabel
 
 	-- Desktop and gamepad: follow the pointer every frame. Touch: aim on a tap in the world.
 	RunService.RenderStepped:Connect(function()
