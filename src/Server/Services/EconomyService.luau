@@ -32,6 +32,10 @@ type State = {
 local states: { [Player]: State } = {}
 local stateUpdate: RemoteEvent
 local tierUp: RemoteEvent
+local milestone: RemoteEvent
+-- Who has had the Quantum Rack milestone. shortcut: kept only while they're on this server, so selling the rack and
+-- buying another after rejoining announces it again; save it if that's ever abused.
+local quantumTold: { [Player]: boolean } = {}
 local changedListeners: { (Player, any) -> () } = {}
 
 local function statsFor(state: State): Config.Stats
@@ -233,6 +237,23 @@ local function buildAction(data: any, action: string, itemId: any, a: any, b: an
 	end
 	return nil
 end
+-- What a request that just succeeded is worth telling the whole server, if anything: a new floor tier, or a first
+-- Quantum Rack. data: the save after it.
+function EconomyService.featOf(action: string, itemId: any, data: any): string?
+	if action == "upgradeFloors" then
+		local tier = data.building.tier
+		return `{string.upper(string.sub(tier, 1, 1))}{string.sub(tier, 2)} floors`
+	elseif action == "buy" and itemId == "rack_quantum" and data.items.rack_quantum == 1 then
+		return "a first Quantum Rack"
+	end
+	return nil
+end
+
+-- Tells everyone on the server, and the rich guy tips his hat (RichGuyController).
+function EconomyService.announce(player: Player, feat: string)
+	milestone:FireAllClients(player.UserId, player.DisplayName, feat)
+end
+
 local function onShopRequest(player: Player, action: any, itemId: any, a: any, b: any): (boolean, string?)
 	local state = states[player]
 	if not state then
@@ -319,6 +340,11 @@ local function onShopRequest(player: Player, action: any, itemId: any, a: any, b
 	if action == "upgradeFloors" then
 		tierUp:FireClient(player, data.building.tier, message)
 	end
+	local feat = EconomyService.featOf(action, itemId, data)
+	if feat and not (action == "buy" and quantumTold[player]) then
+		quantumTold[player] = quantumTold[player] or action == "buy"
+		EconomyService.announce(player, feat)
+	end
 	return true, message
 end
 
@@ -340,6 +366,7 @@ end
 function EconomyService.start()
 	stateUpdate = Net.event("StateUpdate")
 	tierUp = Net.event("BuildingTierUp")
+	milestone = Net.event("Milestone")
 	Net.handle("ShopRequest", 10, onShopRequest)
 	PlotService.onPickUp(onPickUp)
 	task.spawn(function()
@@ -380,6 +407,7 @@ function EconomyService.leave(player: Player)
 		flushIncome(player, state)
 	end
 	states[player] = nil
+	quantumTold[player] = nil
 end
 
 return EconomyService

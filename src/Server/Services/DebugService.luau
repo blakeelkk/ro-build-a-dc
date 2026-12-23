@@ -58,6 +58,10 @@ local COMMANDS: { [string]: (Player, any, number?, string?) -> () } = {
 		PlotService.join(player, data)
 		ForestService.join(player, data)
 	end,
+	-- /milestone: the rich guy tips his hat, as for a real one
+	milestone = function(player)
+		EconomyService.announce(player, "a test milestone")
+	end,
 	-- /skiptutorial
 	skiptutorial = function(player)
 		TutorialService.skip(player)

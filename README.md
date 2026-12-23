@@ -38,6 +38,7 @@ Type these in chat during a Studio playtest. Every use is logged.
 | `/away hours` | Pays offline earnings as if away that long, and shows the popup |
 | `/loadsave name` | Replaces your save with an example from `src/Server/Fixtures`, e.g. `/loadsave save_v1` |
 | `/skiptutorial` | Marks the tutorial done |
+| `/milestone` | The rich guy tips his hat, as for a real milestone |
 | `/plot n` | Moves you and your base to free plot n (1–4 north bank, 5–8 south bank) |
 
 ## Changing the save layout
