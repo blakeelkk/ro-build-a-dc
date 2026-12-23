@@ -89,7 +89,8 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
       as tall as the door), merged by material and colour from 31 parts to 3 (the original is kept at
       `ServerStorage.door_wood_original`). lamp_industrial is *Hanging Industrial Ceiling Light* (13407781492, by LeFishe22), merged into one
       union per material and colour (12 parts to 4, so a full Industrial plot stays under 1,200 parts), with its
-      SurfaceLight at Brightness 1 with shadows on (so light stays inside the walls). The unmerged original is kept
+      SurfaceLight at Brightness 1 with shadows on (so light stays inside the walls). Its glowing strip was remade on 2026-12-23 as
+      a union of three plain boxes, 36 triangles instead of 10,812: the store's cost 2 ms a copy. The unmerged original is kept
       at `ServerStorage.lamp_industrial_original`. The two cube3D shutters (129982592563384, 84938476411189) are
       procedural models that only build with their scripts, so they aren't used: Stone and Industrial loading doors
       are a plain metal part.
