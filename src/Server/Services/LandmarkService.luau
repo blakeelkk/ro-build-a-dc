@@ -2,7 +2,7 @@
 -- LandmarkService: what players look up at, west past the waterfall: a huge futuristic data centre on a plateau
 -- cut into the hill behind it, and the rich guy, a giant, on a rock in the stream above the falls. MapService
 -- builds the land and says where they go. Scenery only, beyond the walls: nobody can reach them, and nothing
--- collides. They face the valley (+X). Made of plain parts and Roblox's own catalogue items: no uploads.
+-- collides. The client's SkylineController animates the data centre. They face the valley (+X). Made of plain parts and Roblox's own catalogue items: no uploads.
 
 local Players = game:GetService("Players")
 
@@ -38,18 +38,31 @@ function LandmarkService.buildDataCentre(origin: Vector3, parent: Instance)
 	local function box(name: string, back: number, up: number, across: number, depth: number, height: number, width: number, color: Color3, material: Enum.Material?): Part
 		return part(model, name, Vector3.new(depth, height, width), CFrame.new(at(back + depth / 2, up + height / 2, across)), color, material or Enum.Material.SmoothPlastic)
 	end
+	-- a light the client changes, by its tag
+	local function lit(light: Part, tag: string)
+		light:SetAttribute("Lit", light.Color)
+		light:AddTag(tag)
+	end
 	-- a light strip on a front face, through { up, across } points: straight runs with kinks, like a circuit board
 	local function trace(back: number, points: { { number } }, color: Color3)
 		for i = 1, #points - 1 do
 			local from, to = at(back, points[i][1], points[i][2]), at(back, points[i + 1][1], points[i + 1][2])
-			part(model, "Trace", Vector3.new(0.8, 1.3, (to - from).Magnitude + 1), CFrame.lookAt((from + to) / 2, to, Vector3.xAxis) * CFrame.Angles(0, 0, math.pi / 2), color, Enum.Material.Neon)
+			lit(part(model, "Trace", Vector3.new(0.8, 1.3, (to - from).Magnitude + 1), CFrame.lookAt((from + to) / 2, to, Vector3.xAxis) * CFrame.Angles(0, 0, math.pi / 2), color, Enum.Material.Neon), "SkylineLine")
 		end
 	end
-	local function ring(centre: CFrame, radius: number, thick: number, color: Color3)
+	-- turn: how fast it spins (radians a second), with four gaps so the spin shows; 0 is a whole ring that rides the core
+	local function ring(centre: CFrame, radius: number, thick: number, color: Color3, turn: number)
 		local SIDES = 28
 		for i = 1, SIDES do
+			if turn ~= 0 and i % 7 == 0 then
+				continue
+			end
 			local length = 2 * radius * math.tan(math.pi / SIDES) + 0.3
-			part(model, "Ring", Vector3.new(thick, thick, length), centre * CFrame.Angles(0, i * 2 * math.pi / SIDES, 0) * CFrame.new(radius, 0, 0), color, Enum.Material.Neon)
+			local side = part(model, "Ring", Vector3.new(thick, thick, length), centre * CFrame.Angles(0, i * 2 * math.pi / SIDES, 0) * CFrame.new(radius, 0, 0), color, Enum.Material.Neon)
+			side:SetAttribute("Home", side.CFrame)
+			side:SetAttribute("Centre", centre)
+			side:SetAttribute("Turn", turn)
+			side:AddTag("SkylineRing")
 		end
 	end
 	local function cylinder(name: string, back: number, up: number, height: number, diameter: number, color: Color3, material: Enum.Material): Part
@@ -121,7 +134,7 @@ function LandmarkService.buildDataCentre(origin: Vector3, parent: Instance)
 		box("TowerBand", 7.2, 98, z, 33.6, 1.6, 21.6, CYAN, Enum.Material.Neon)
 		box("Crown", 11, 121, z, 26, 2, 16, GOLD, Enum.Material.Neon)
 		box("Mast", 23, 123, z, 1.6, 34, 1.6, TRIM)
-		box("MastLight", 22, 157, z, 3.6, 3.6, 3.6, Color3.fromRGB(255, 70, 60), Enum.Material.Neon)
+		lit(box("MastLight", 22, 157, z, 3.6, 3.6, 3.6, Color3.fromRGB(255, 70, 60), Enum.Material.Neon), "SkylineMast")
 		trace(3.6, { { 6, z - 8 }, { 28, z - 8 }, { 34, z - 3 }, { 63, z - 3 } }, WHITE)
 		trace(3.6, { { 6, z + 8 }, { 18, z + 8 }, { 24, z + 3 }, { 63, z + 3 } }, WHITE)
 		trace(7.6, { { 68, z - 6 }, { 82, z - 6 }, { 86, z - 2 }, { 97, z - 2 } }, WHITE)
@@ -151,10 +164,10 @@ function LandmarkService.buildDataCentre(origin: Vector3, parent: Instance)
 		part(model, "Rib", Vector3.new(2, 84, 2), CFrame.new(at(CORE, 95, 0) + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 16), DARK, Enum.Material.SmoothPlastic)
 	end
 	for i, up in { 66, 94, 122 } do
-		ring(CFrame.new(at(CORE, up, 0)), 22, 1.8, if i == 2 then GOLD else WHITE)
+		ring(CFrame.new(at(CORE, up, 0)), 22, 1.8, if i == 2 then GOLD else WHITE, 0)
 	end
-	ring(CFrame.new(at(CORE, 156, 0)) * CFrame.Angles(math.rad(12), 0, math.rad(-18)), 50, 3, CYAN) -- tipped towards the valley
-	ring(CFrame.new(at(CORE, 172, 0)) * CFrame.Angles(math.rad(-10), 0, math.rad(-18)), 32, 2.2, GOLD)
+	ring(CFrame.new(at(CORE, 156, 0)) * CFrame.Angles(math.rad(12), 0, math.rad(-18)), 50, 3, CYAN, 0.25) -- tipped towards the valley
+	ring(CFrame.new(at(CORE, 172, 0)) * CFrame.Angles(math.rad(-10), 0, math.rad(-18)), 32, 2.2, GOLD, -0.4)
 
 	model.Parent = parent
 end
