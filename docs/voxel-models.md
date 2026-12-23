@@ -34,7 +34,8 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
     scales each one evenly to its item's `unit` size, so match those proportions.
     Templates: `ServerStorage.CoolerModels` (`cool_fan` 94102612599271, `cool_ac` 97587468265591,
     `cool_immersion` 109226900407486, `cool_liquid` 139141743746320, `cool_thermo` 123604205027082), centred, glow meshes set to Neon,
-    outer face +X for side coolers and +Z for back coolers.
+    outer face +Y for the fan, +X for the air conditioner and liquid loop, +Z for the tank and reactor
+    (`modelFace` in Config; PlotService turns that face out from the rack's back).
   - Animals (`animals.py`) follow the owner's voxel reference and the trees' rule (simple and smooth: one flat colour
     per region, no per-voxel speckle or single-voxel trim; big rounded bodies built from 2x2x2 blocks): chunky bodies, a lighter
     muzzle and belly, black eyes and noses. Front towards -y, feet at z = 0. Built headless

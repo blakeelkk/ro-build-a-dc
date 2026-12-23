@@ -18,8 +18,8 @@ export type Item = {
 	heat: number?, -- servers
 	powerOutput: number?, -- generators
 	coolingOutput: number?, -- cooling
-	mount: string?, -- cooling: "top", "side" or "back" of the rack it's fitted to (see CoolerLayout)
-	unit: Vector3?, -- cooling: its fixed size in studs (width along its row, height, depth out from the rack)
+	modelFace: string?, -- cooling: the side of its model that faces out from the rack: "top" (+Y), "side" (+X) or "back" (+Z)
+	unit: Vector3?, -- cooling: its fixed size in studs on the rack's back (width, height, depth out from the rack)
 	damage: number?, -- tools: health taken per hit
 	cooldown: number?, -- tools: seconds between hits
 	buildTier: string?, -- walls and roofs: "wood", "stone" or "industrial" (Config.BuildingTiers)
@@ -221,11 +221,11 @@ Config.Items = {
 	-- Cooling: fitted to racks, side by side, and cools only its rack (CoolerOutput: full on its own tier or
 	-- lower, half per tier above). A full rack of matching servers makes about 4, 24, 160, 1040 and 7200 heat by
 	-- tier; each tier's cooler covers that with about a quarter to spare.
-	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, tier = 1, coolingOutput = 5, mount = "top", unit = Vector3.new(2.5, 0.9, 2.5), color = Color3.fromRGB(200, 220, 235) },
-	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, mount = "side", unit = Vector3.new(3, 2.25, 0.95), color = Color3.fromRGB(220, 205, 170) },
-	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, mount = "back", unit = Vector3.new(4, 4, 3.5), color = Color3.fromRGB(40, 60, 80) },
-	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 4000, mount = "side", unit = Vector3.new(5.8, 8, 1.1), color = Color3.fromRGB(0, 230, 255) },
-	{ id = "cool_thermo", category = "Cooling", name = "Thermonuclear Cooling", cost = 1500000, tier = 5, coolingOutput = 16000, mount = "back", unit = Vector3.new(5, 5, 3), color = Color3.fromRGB(190, 90, 255) },
+	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, tier = 1, coolingOutput = 5, modelFace = "top", unit = Vector3.new(2.5, 2.5, 0.9), color = Color3.fromRGB(200, 220, 235) },
+	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, modelFace = "side", unit = Vector3.new(2.5, 1.875, 0.8), color = Color3.fromRGB(220, 205, 170) },
+	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, modelFace = "back", unit = Vector3.new(4, 4, 3.5), color = Color3.fromRGB(40, 60, 80) },
+	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 4000, modelFace = "side", unit = Vector3.new(3.6, 4.95, 0.675), color = Color3.fromRGB(0, 230, 255) },
+	{ id = "cool_thermo", category = "Cooling", name = "Thermonuclear Cooling", cost = 1500000, tier = 5, coolingOutput = 16000, modelFace = "back", unit = Vector3.new(4.5, 4.5, 2.7), color = Color3.fromRGB(190, 90, 255) },
 
 	-- Tools (v0.3): buying one sets data.tool; never sold
 	{ id = "axe_hand", category = "Tool", name = "Hand Axe", cost = 0, damage = 1, cooldown = 0.4, color = Color3.fromRGB(140, 100, 60) },
@@ -269,7 +269,7 @@ for _, item in Config.Items do
 		rackTiers[item.tier] = true
 	elseif item.category == "Cooling" then
 		assert(item.tier and item.coolingOutput and item.unit, `{item.id}: cooler needs a tier, coolingOutput and a unit`)
-		assert(item.mount == "top" or item.mount == "side" or item.mount == "back", `{item.id}: unknown mount`)
+		assert(item.modelFace == "top" or item.modelFace == "side" or item.modelFace == "back", `{item.id}: unknown modelFace`)
 	elseif item.category == "Tool" then
 		assert(item.damage and item.cooldown, `{item.id}: tool needs damage and a cooldown`)
 	elseif item.category == "Wall" or item.category == "Roof" then
@@ -465,13 +465,12 @@ function Config.CoolerOutput(coolerId: string, rackId: string): number
 	return (cooler.coolingOutput :: number) * 0.5 ^ gap
 end
 
-export type CoolerSpot = { id: string, face: string, offset: Vector3, size: Vector3 }
+export type CoolerSpot = { id: string, offset: Vector3, size: Vector3 }
 
-local TOP_ROW = 2.5 -- depth of each row of coolers across the rack's top
--- Where each of a rack's coolers sits, in fitting order: every face is one or more rows that fill from one end.
--- Tops take rows across the rack, sides fill +X then -X, the back fills along the rack. offset is from the
+-- Where each of a rack's coolers sits on its back, in the order given: rows across the back, tallest coolers packed
+-- first, then the rows stacked from the floor up with the deepest (tanks, reactors) at the bottom. offset is from the
 -- rack model's centre in its own frame (front -Z, back +Z) and size is the spot's box in that frame. nil when
--- one isn't a cooler or there's no room left for it.
+-- one isn't a cooler or there's no room left on the back.
 function Config.CoolerLayout(rackId: string, coolers: { string }): { CoolerSpot }?
 	local rack = Config.ItemsById[rackId]
 	if not rack or rack.category ~= "Rack" then
@@ -479,41 +478,53 @@ function Config.CoolerLayout(rackId: string, coolers: { string }): { CoolerSpot 
 	end
 	local footprint = rack.size :: { number }
 	local rackSize = RACK_SIZE_BY_ID[rackId] or RACK_SIZES[`{footprint[1]}x{footprint[2]}`]
-	local w, h, d = rackSize.X, rackSize.Y, rackSize.Z
-	local rows: any = { top = {}, side = { { face = "+X", length = d, used = 0 }, { face = "-X", length = d, used = 0 } }, back = { { face = "back", length = w, used = 0 } } }
-	local topRows = math.floor(d / TOP_ROW + 1e-6)
-	for i = 1, topRows do
-		table.insert(rows.top, { face = "top", length = w, used = 0, z = -topRows * TOP_ROW / 2 + (i - 0.5) * TOP_ROW })
-	end
-	local spots = {}
-	for _, id in coolers do
+	local units: { Vector3 }, order: { number } = {}, {}
+	for i, id in coolers do
 		local cooler = Config.ItemsById[id]
 		if not cooler or cooler.category ~= "Cooling" then
 			return nil
 		end
-		local u = cooler.unit :: Vector3
+		units[i], order[i] = cooler.unit :: Vector3, i
+	end
+	table.sort(order, function(a, b)
+		return if units[a].Y ~= units[b].Y then units[a].Y > units[b].Y else a < b
+	end)
+	local rows: { { first: number, items: { number }, width: number, height: number, depth: number } } = {}
+	local stacked = 0
+	for n, i in order do
+		local u = units[i]
 		local row
-		for _, candidate in rows[cooler.mount :: string] do
-			if candidate.used + u.X <= candidate.length + 1e-6 then
+		for _, candidate in rows do
+			if candidate.width + u.X <= rackSize.X + 1e-6 then
 				row = candidate
 				break
 			end
 		end
 		if not row then
-			return nil
+			stacked += u.Y
+			if stacked > rackSize.Y + 1e-6 then
+				return nil
+			end
+			row = { first = n, items = {}, width = 0, height = u.Y, depth = 0 }
+			table.insert(rows, row)
 		end
-		local along = -row.length / 2 + row.used + u.X / 2
-		row.used += u.X
-		local spot: CoolerSpot
-		if row.face == "top" then
-			spot = { id = id, face = "top", offset = Vector3.new(along, h / 2 + u.Y / 2, row.z), size = u }
-		elseif row.face == "back" then
-			spot = { id = id, face = "back", offset = Vector3.new(along, -h / 2 + u.Y / 2, d / 2 + u.Z / 2), size = u }
-		else
-			local sign = if row.face == "+X" then 1 else -1
-			spot = { id = id, face = row.face, offset = Vector3.new(sign * (w / 2 + u.Z / 2), -h / 2 + u.Y / 2, along), size = Vector3.new(u.Z, u.Y, u.X) }
+		table.insert(row.items, i)
+		row.width += u.X
+		row.depth = math.max(row.depth, u.Z)
+	end
+	table.sort(rows, function(a, b)
+		return if a.depth ~= b.depth then a.depth > b.depth else a.first < b.first
+	end)
+	local spots: { CoolerSpot } = {}
+	local y = -rackSize.Y / 2
+	for _, row in rows do
+		local x = -row.width / 2
+		for _, i in row.items do
+			local u = units[i]
+			spots[i] = { id = coolers[i], offset = Vector3.new(x + u.X / 2, y + u.Y / 2, (rackSize.Z + u.Z) / 2), size = u }
+			x += u.X
 		end
-		table.insert(spots, spot)
+		y += row.height
 	end
 	return spots
 end
