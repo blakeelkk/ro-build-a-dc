@@ -192,7 +192,7 @@ function Inventory.pickUpRack(data: any, anchorKey: string): (boolean, string)
 	return true, "Moved to inventory"
 end
 
--- Fits a cooler from the inventory to the next free spot of its kind on the rack at anchorKey.
+-- Fits a cooler from the inventory to the back of the rack at anchorKey.
 function Inventory.fitCooler(data: any, coolerId: string, anchorKey: string): (boolean, string)
 	local item = if type(coolerId) == "string" then Config.ItemsById[coolerId] else nil
 	if not item or item.category ~= "Cooling" then
@@ -214,7 +214,7 @@ function Inventory.fitCooler(data: any, coolerId: string, anchorKey: string): (b
 	return true, `Fitted {item.name}`
 end
 
--- Moves the index-th cooler on the rack at anchorKey back to the inventory; the ones after it move up a spot.
+-- Moves the index-th cooler on the rack at anchorKey back to the inventory; the rest close up.
 function Inventory.removeCooler(data: any, anchorKey: string, index: number): (boolean, string)
 	local contents = if type(anchorKey) == "string" then data.placements[anchorKey] else nil
 	local coolers = if type(contents) == "table" then Config.RackCoolers(contents) else {}
@@ -539,11 +539,21 @@ function Inventory.repair(data: any): { string }
 			end
 		end
 		contents.servers = kept.servers
-		-- coolers: an old single cooler becomes a list; keep coolers in order while each still has a spot
+		-- coolers: an old single cooler becomes a list; keep coolers while each still has a spot
 		local listed = if type(contents.coolers) == "table" then contents.coolers else {}
 		if contents.cooler ~= nil then
 			listed = { contents.cooler }
 			contents.cooler = nil
+		end
+		if not Config.CoolerLayout(contents.rack, listed) then -- something has to come off: keep the strongest
+			local function tier(id: any): number
+				local item = if type(id) == "string" then Config.ItemsById[id] else nil
+				return item and item.tier or 0
+			end
+			listed = table.clone(listed)
+			table.sort(listed, function(a, b)
+				return tier(a) > tier(b)
+			end)
 		end
 		local coolers = {}
 		for _, id in listed do

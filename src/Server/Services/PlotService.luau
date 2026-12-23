@@ -212,8 +212,11 @@ end
 
 local GLOWING_COOLERS = { cool_liquid = true, cool_thermo = true } -- get a PointLight in their colour
 
--- One cooler in its spot: the template scaled evenly (never stretched) to fit the spot, resting on its
--- bottom, or a placeholder part in the cooler's colour.
+-- Turns a cooler's model so its outer face (Config's modelFace) points out from the rack's back, +Z.
+local FACE_OUT = { top = CFrame.Angles(math.pi / 2, 0, 0), side = CFrame.Angles(0, -math.pi / 2, 0), back = CFrame.identity }
+
+-- One cooler in its spot: the template turned outer face out and scaled evenly (never stretched) to fit the spot,
+-- resting on its bottom and flush with the rack, or a placeholder part in the cooler's colour.
 local function buildCoolerUnit(spot: any, at: CFrame, holder: Model, name: string)
 	local cooler = Config.ItemsById[spot.id]
 	local templates = ServerStorage:FindFirstChild("CoolerModels")
@@ -221,10 +224,12 @@ local function buildCoolerUnit(spot: any, at: CFrame, holder: Model, name: strin
 	local unit: Instance
 	if template and template:IsA("Model") then
 		local copy = template:Clone()
-		local _, extent = copy:GetBoundingBox()
+		local turn = FACE_OUT[cooler.modelFace]
+		local _, unturned = copy:GetBoundingBox()
+		local extent = turn:VectorToWorldSpace(unturned):Abs()
 		local scale = math.min(spot.size.X / extent.X, spot.size.Y / extent.Y, spot.size.Z / extent.Z)
 		copy:ScaleTo(copy:GetScale() * scale)
-		copy:PivotTo(at * CFrame.new(0, (extent.Y * scale - spot.size.Y) / 2, 0))
+		copy:PivotTo(at * CFrame.new(0, (extent.Y * scale - spot.size.Y) / 2, (extent.Z * scale - spot.size.Z) / 2) * turn)
 		copy.Name = name
 		copy.Parent = holder
 		unit = copy
@@ -243,9 +248,8 @@ local function buildCoolerUnit(spot: any, at: CFrame, holder: Model, name: strin
 	end
 end
 
--- The rack's coolers in their spots (Config.CoolerLayout), from the templates in ServerStorage.CoolerModels:
--- named by item id, centred, with the outer face +X for side coolers and +Z for back ones. Side coolers on
--- -X are turned half round.
+-- The rack's coolers in their spots on its back (Config.CoolerLayout), from the templates in
+-- ServerStorage.CoolerModels: named by item id and centred.
 local function buildCooler(model: Model, contents: any, cframe: CFrame)
 	local spots = Config.CoolerLayout(contents.rack, Config.RackCoolers(contents))
 	if not spots or #spots == 0 then
@@ -255,8 +259,7 @@ local function buildCooler(model: Model, contents: any, cframe: CFrame)
 	local holder = Instance.new("Model")
 	holder.Name = "Cooler"
 	for i, spot in spots do
-		local at = frame * CFrame.new(spot.offset) * (if spot.face == "-X" then CFrame.Angles(0, math.pi, 0) else CFrame.identity)
-		buildCoolerUnit(spot, at, holder, `Unit{i}`)
+		buildCoolerUnit(spot, frame * CFrame.new(spot.offset), holder, `Unit{i}`)
 	end
 	holder.Parent = model
 end

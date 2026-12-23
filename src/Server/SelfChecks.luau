@@ -74,30 +74,34 @@ function SelfChecks.run()
 		assert(Config.CoolerOutput("cool_thermo", "rack_quantum") == 16000 and Config.CoolerOutput("cool_thermo", "rack_frame") == 16000, "thermonuclear")
 		local two = Config.ComputeStats({ [T1] = { rack = "rack_quantum", servers = {}, coolers = { "cool_liquid", "cool_liquid" } } })
 		assert(two.racks[T1].cooling == 4000, `two loops on a quantum rack: {two.racks[T1].cooling}`)
-		-- a 1 x 1 rack: two fans on top, one side cooler on each side, one tank behind
-		assert(Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan" }) and not Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan", "cool_fan" }), "two fans fit on top")
-		local sides = Config.CoolerLayout("rack_frame", { "cool_ac", "cool_ac" }) :: any
-		assert(sides and sides[1].face == "+X" and sides[2].face == "-X", "the sides fill +X then -X")
-		assert(not Config.CoolerLayout("rack_frame", { "cool_ac", "cool_ac", "cool_ac" }), "no third side cooler")
-		-- sizes grow with tier, liquid the largest: too long for a 1 x 1 side, two a side on a 1 x 2
-		local function volume(id: string): number
-			local u = Config.ItemsById[id].unit :: Vector3
-			return u.X * u.Y * u.Z
+		-- every cooler sits on the back, inside its face, and no two overlap
+		local mixes = {
+			{ "rack_frame", "cool_fan", "cool_fan", "cool_ac", "cool_ac", "cool_thermo" },
+			{ "rack_small", "cool_immersion", "cool_ac", "cool_fan" },
+			{ "rack_standard", "cool_ac", "cool_immersion", "cool_fan", "cool_ac" },
+			{ "rack_dense", "cool_liquid", "cool_immersion" },
+			{ "rack_quantum", "cool_liquid", "cool_liquid", "cool_thermo", "cool_fan", "cool_liquid", "cool_thermo", "cool_liquid", "cool_thermo" },
+		}
+		for _, mix in mixes do
+			local rackId = table.remove(mix, 1) :: string
+			local _, size = Config.RackModel(rackId, "5,5", 0)
+			local face = size :: Vector3
+			local spots = Config.CoolerLayout(rackId, mix) :: any
+			assert(spots and #spots == #mix, `{rackId}: everything fits`)
+			for i, a in spots do
+				assert(a.id == mix[i] and a.size == Config.ItemsById[a.id].unit, "spots keep the coolers' order and sizes")
+				assert(math.abs(a.offset.Z - a.size.Z / 2 - face.Z / 2) < 1e-3, `{rackId}: {a.id} is against the back`)
+				assert(math.abs(a.offset.X) + a.size.X / 2 <= face.X / 2 + 1e-3 and math.abs(a.offset.Y) + a.size.Y / 2 <= face.Y / 2 + 1e-3, `{rackId}: {a.id} is inside the back`)
+				for j = i + 1, #spots do
+					local gap, reach = (a.offset - spots[j].offset):Abs(), (a.size + spots[j].size) / 2
+					assert(gap.X >= reach.X - 1e-3 or gap.Y >= reach.Y - 1e-3, `{rackId}: {a.id} overlaps {spots[j].id}`)
+				end
+			end
 		end
-		assert(volume("cool_fan") < volume("cool_immersion") and volume("cool_ac") < volume("cool_immersion"), "the tank is bigger than tiers 1-2")
-		local liquid = Config.ItemsById.cool_liquid.unit :: Vector3
-		for _, id in { "cool_fan", "cool_ac", "cool_immersion", "cool_thermo" } do
-			local u = Config.ItemsById[id].unit :: Vector3
-			assert(math.max(u.X, u.Y) < math.min(liquid.X, liquid.Y), `liquid is bigger than {id}`)
-		end
-		assert(not Config.CoolerLayout("rack_frame", { "cool_liquid" }), "liquid doesn't fit a 1 x 1 side")
-		local loops = Config.CoolerLayout("rack_dense", { "cool_liquid", "cool_liquid", "cool_liquid", "cool_liquid" }) :: any
-		assert(loops and loops[1].face == "+X" and loops[3].face == "-X", "two loops a side on a 1 x 2")
-		assert(Config.CoolerLayout("rack_frame", { "cool_thermo" }) and not Config.CoolerLayout("rack_frame", { "cool_immersion", "cool_thermo" }), "one back cooler on a 1 x 1")
-		assert(Config.CoolerLayout("rack_quantum", { "cool_immersion", "cool_immersion", "cool_immersion" }), "three tanks behind a quantum rack")
-		assert(not Config.CoolerLayout("rack_quantum", { "cool_thermo", "cool_thermo", "cool_thermo", "cool_fan", "cool_thermo" }), "four thermonuclear don't")
-		local fans = Config.CoolerLayout("rack_quantum", { "cool_fan", "cool_fan" }) :: any
-		assert(fans[1].offset.Y > 6 and fans[1].offset ~= fans[2].offset and fans[1].size == Config.ItemsById.cool_fan.unit, "fans sit side by side on top")
+		local stack = Config.CoolerLayout("rack_quantum", { "cool_liquid", "cool_thermo" }) :: any
+		assert(math.abs(stack[2].offset.Y - stack[2].size.Y / 2 + 6) < 1e-3 and stack[1].offset.Y > stack[2].offset.Y, "reactors on the floor, loops above")
+		assert(not Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan" }), "six fans on a 1 x 1")
+		assert(not Config.CoolerLayout("rack_dense", { "cool_liquid", "cool_liquid", "cool_liquid" }), "two loops on a 1 x 2")
 		assert(Config.CoolerLayout("rack_frame", {}) and not Config.CoolerLayout("rack_frame", { "srv_basic" }), "only coolers")
 	end)
 
@@ -197,14 +201,14 @@ function SelfChecks.run()
 		assert(cooled.placements[T1] and cooled.placements[T2], "the racks stay")
 
 		local old = {
-			items = { rack_frame = 2, cool_fan = 4, cool_ac = 1 },
-			placements = { [T1] = { rack = "rack_frame", servers = {}, cooler = "cool_ac" }, [T2] = { rack = "rack_frame", servers = {}, coolers = { "cool_fan", "cool_fan", "cool_fan" } } },
+			items = { rack_frame = 2, cool_fan = 8, cool_ac = 1, cool_thermo = 1 },
+			placements = { [T1] = { rack = "rack_frame", servers = {}, cooler = "cool_ac" }, [T2] = { rack = "rack_frame", servers = {}, coolers = { "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_thermo" } } },
 			clearedTiles = { [T1] = true, [T2] = true },
 			tool = "axe_hand",
 		}
 		Inventory.repair(old)
 		assert(old.placements[T1].cooler == nil and old.placements[T1].coolers[1] == "cool_ac", "an old single cooler becomes a list")
-		assert(#old.placements[T2].coolers == 2 and Inventory.unplaced(old).cool_fan == 2, "a fan with no spot goes to the inventory")
+		assert(old.placements[T2].coolers[1] == "cool_thermo" and #old.placements[T2].coolers == 3 and Inventory.unplaced(old).cool_fan == 6, "the strongest stays; fans with no spot go to the inventory")
 
 		local full = { items = { gen_diesel = 13 }, placements = {}, clearedTiles = {}, tool = "axe_hand" }
 		Inventory.repair(full)
@@ -346,10 +350,12 @@ function SelfChecks.run()
 		assert(Inventory.fitCooler(data, "cool_fan", "1,1") and coolers() == "cool_fan", "fitted")
 		assert(Inventory.unplaced(data).cool_fan == nil, "the fitted fan is placed")
 		assert(Inventory.buy(data, "cool_fan") and Inventory.fitCooler(data, "cool_fan", "1,1") and coolers() == "cool_fan cool_fan", "a second fan beside it")
-		assert(Inventory.buy(data, "cool_fan"), "a third fan")
-		_, message = Inventory.fitCooler(data, "cool_fan", "1,1")
-		assert(message == "No room on this rack" and coolers() == "cool_fan cool_fan" and Inventory.unplaced(data).cool_fan == 1, "no room for a third")
-		assert(Inventory.buy(data, "cool_ac") and Inventory.fitCooler(data, "cool_ac", "1,1") and coolers() == "cool_fan cool_fan cool_ac", "an ac on the side")
+		assert(Inventory.buy(data, "cool_fan") and Inventory.buy(data, "cool_immersion") and Inventory.buy(data, "cool_immersion"), "a third fan and two tanks")
+		assert(Inventory.fitCooler(data, "cool_immersion", "1,1"), "a tank under the fans")
+		_, message = Inventory.fitCooler(data, "cool_immersion", "1,1")
+		assert(message == "No room on this rack" and coolers() == "cool_fan cool_fan cool_immersion" and Inventory.unplaced(data).cool_immersion == 1, "no room for a second")
+		assert(Inventory.removeCooler(data, "1,1", 3) and coolers() == "cool_fan cool_fan", "take the tank off")
+		assert(Inventory.buy(data, "cool_ac") and Inventory.fitCooler(data, "cool_ac", "1,1") and coolers() == "cool_fan cool_fan cool_ac", "an ac beside them")
 		assert(Inventory.removeCooler(data, "1,1", 1) and coolers() == "cool_fan cool_ac" and Inventory.unplaced(data).cool_fan == 2, "take off the first")
 		_, message = Inventory.removeCooler(data, "1,1", 3)
 		assert(message == "No cooler there", "nothing in that spot")
