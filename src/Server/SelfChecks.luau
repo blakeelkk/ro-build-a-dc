@@ -9,6 +9,7 @@ local Config = require(ReplicatedStorage.DataCenterConfig) -- checks its own ite
 local Construction = require(script.Parent.Construction)
 local DataService = require(script.Parent.Services.DataService)
 local BuildingService = require(script.Parent.Services.BuildingService)
+local EconomyService = require(script.Parent.Services.EconomyService)
 local ForestService = require(script.Parent.Services.ForestService)
 local HubService = require(script.Parent.Services.HubService)
 local Inventory = require(script.Parent.Inventory)
@@ -546,6 +547,16 @@ function SelfChecks.run()
 		local lake, _, lakeWater = MapService.heightAt(640, 0)
 		assert(lake < MapService.WaterLevel - 10 and lakeWater == MapService.WaterLevel, "no lake at the east end")
 		assert(MapService.heightAt(1000, 0) > 80, "the lake isn't closed in")
+	end)
+
+	check("milestones: a new floor tier and the first Quantum Rack only", function()
+		local featOf = EconomyService.featOf
+		local data = { items = { rack_quantum = 1, rack_small = 1 }, building = { tier = "stone" } }
+		assert(featOf("upgradeFloors", nil, data) == "Stone floors", "a tier-up isn't told")
+		assert(featOf("buy", "rack_quantum", data) == "a first Quantum Rack", "the first Quantum Rack isn't told")
+		assert(featOf("buy", "rack_small", data) == nil and featOf("sell", "rack_quantum", data) == nil, "told for nothing")
+		data.items.rack_quantum = 2
+		assert(featOf("buy", "rack_quantum", data) == nil, "a second Quantum Rack is told")
 	end)
 
 	check("hub: the plinth goes to the top earner, and a tie changes nothing", function()
