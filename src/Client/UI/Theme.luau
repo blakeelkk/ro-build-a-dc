@@ -103,4 +103,12 @@ for name, id in {
 	Theme.Icon[name] = "rbxassetid://" .. id
 end
 
+-- 7.1 sounds, played by UIKit.play in the Effects volume group. Volumes even out how loud each recording is; from skips a
+-- silent start, in seconds.
+Theme.Sound = {
+	click = { id = "rbxassetid://15675032796", volume = 1, from = 0 }, -- "Roblox_UI_Small_Click", by Roblox (free)
+	refuse = { id = "rbxassetid://15675062723", volume = 0.25, from = 0 }, -- "Roblox_UI_Whistle_Low", by Roblox (free)
+	money = { id = "rbxassetid://9113728049", volume = 0.7, from = 0.3 }, -- "Cash Register 2", Pro Sound Effects (free)
+} :: { [string]: { id: string, volume: number, from: number } }
+
 return Theme

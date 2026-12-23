@@ -9,11 +9,13 @@
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
 local Theme = require(script.Parent.Theme)
+local AudioController = require(script.Parent.Parent.AudioController)
 
 local UIKit = {}
 UIKit.Theme = Theme
@@ -124,6 +126,28 @@ local function shade(skin: string, parent: Instance): UIGradient
 	return new("UIGradient", { Color = ColorSequence.new(C.White, Theme.Skin[skin].shade), Rotation = 90 }, parent)
 end
 
+----- 7.1 sounds -----
+
+-- Made at the start so the first press isn't late; the settings menu's Sound effects slider sets their volume.
+local sounds: { [string]: Sound } = {}
+for name, s in Theme.Sound do
+	sounds[name] = new("Sound", { Name = "UI_" .. name, SoundId = s.id, Volume = s.volume, SoundGroup = AudioController.groups.effects }, SoundService)
+end
+
+-- name: "click", "refuse" or "money" (Theme.Sound)
+function UIKit.play(name: string)
+	local sound = sounds[name]
+	sound.TimePosition = Theme.Sound[name].from
+	sound:Play()
+end
+
+local function onPress(button: GuiButton, onClick: () -> ())
+	button.Activated:Connect(function()
+		UIKit.play("click")
+		onClick()
+	end)
+end
+
 ----- 3 text -----
 
 function UIKit.text(text: string, style: string, size: UDim2, parent: Instance, colour: Color3?): TextLabel
@@ -180,6 +204,7 @@ function UIKit.button(text: string, kind: string, size: UDim2, parent: Instance,
 	end)
 	b.Activated:Connect(function()
 		if b:GetAttribute("Enabled") then
+			UIKit.play("click")
 			onClick()
 		end
 	end)
@@ -407,7 +432,7 @@ function UIKit.currencyBar(icon: string, parent: Instance, onPlus: (() -> ())?):
 	if onPlus then
 		local plus = sprite("ImageButton", "slant_square", C.Green, { Name = "Plus", Size = UDim2.fromOffset(34, 34), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0) }, back)
 		UIKit.text("+", "Heading", UDim2.fromScale(1, 1), plus)
-		plus.Activated:Connect(onPlus)
+		onPress(plus, onPlus)
 	end
 	local shown = new("NumberValue", { Value = 0 }, root)
 	shown.Changed:Connect(function(v: number)
@@ -456,7 +481,7 @@ function UIKit.hotbarTile(text: string, icon: string, accent: string, parent: In
 	new("ImageLabel", { Name = "Icon", Image = Theme.Icon[icon] or "", BackgroundTransparency = 1, Size = UDim2.fromScale(0.89, 0.89), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -side / 6), ZIndex = 2 }, t)
 	local chip = UIKit.chip(text, accent .. "Dark", t)
 	chip.AnchorPoint, chip.Position, chip.ZIndex = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, 6), 3
-	t.Activated:Connect(onClick)
+	onPress(t, onClick)
 	return t
 end
 
@@ -555,7 +580,7 @@ function UIKit.toggle(parent: Instance, value: boolean, onChange: (boolean) -> (
 		end
 	end
 	show(false)
-	t.Activated:Connect(function()
+	onPress(t, function()
 		on = not on
 		show(true)
 		onChange(on)
@@ -659,7 +684,7 @@ function UIKit.tab(text: string, icon: string, colour: string, parent: Instance,
 	new("ImageLabel", { Name = "Icon", Image = Theme.Icon[icon] or "", BackgroundTransparency = 1, Size = UDim2.fromScale(0.75, 0.75), SizeConstraint = Enum.SizeConstraint.RelativeYY, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -6), ZIndex = 2 }, t)
 	local chip = UIKit.chip(text, colour .. "Dark", t)
 	chip.AnchorPoint, chip.Position, chip.ZIndex = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, 4), 3
-	t.Activated:Connect(onClick)
+	onPress(t, onClick)
 	t.Parent = parent
 	return t
 end
@@ -725,7 +750,7 @@ function UIKit.panel(title: string, icon: string, accent: string, parent: Instan
 	local close = sprite("ImageButton", "slant_square", C.NavyDeep, { Name = "Close", Size = UDim2.fromOffset(Theme.Tap, Theme.Tap), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 14, 0, -20), ZIndex = 8 }, frame)
 	local x = UIKit.text("X", "Heading", UDim2.fromScale(1, 1), close)
 	x.ZIndex = 9
-	close.Activated:Connect(function()
+	onPress(close, function()
 		UIKit.close(frame)
 	end)
 	local barHeight = if short() then 52 else 76
@@ -762,6 +787,17 @@ function UIKit.panel(title: string, icon: string, accent: string, parent: Instan
 	new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 10) }, list)
 	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 	return frame, list, bar
+end
+
+-- Changes the title in a panel's ribbon, and widens the ribbon to hold an item's name on one line.
+function UIKit.setTitle(frame: Frame, title: string)
+	local ribbon = frame:FindFirstChild("Ribbon") :: ImageLabel
+	ribbon.Size = UDim2.fromOffset(350, 56)
+	for _, t in ribbon:GetChildren() do
+		if t:IsA("TextLabel") then -- the title and its shadow
+			t.Text = title
+		end
+	end
 end
 
 -- A small centred panel for one message and its buttons (guide 4.11): no tabs, no close button, above other
@@ -809,6 +845,9 @@ local toastGui: ScreenGui? = nil
 local toastToken = 0
 
 function UIKit.toast(text: string, kind: string)
+	if kind == "refusal" then
+		UIKit.play("refuse")
+	end
 	local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 	if not toastGui or not toastGui.Parent then
 		toastGui = new("ScreenGui", { Name = "Toasts", ResetOnSpawn = false, DisplayOrder = 20 }, pg)

@@ -79,6 +79,9 @@ function UIController.request(action: string, itemId: string?, a: any?, b: any?,
 			toast("Couldn't reach the server", "refusal")
 		elseif message then
 			toast(message, if okOrError == true then "success" else "refusal")
+			if okOrError == true and (action == "buy" or action == "sell") then
+				UIKit.play("money")
+			end
 		end
 		if onDone then
 			onDone(ok and okOrError == true)
@@ -94,6 +97,49 @@ end
 
 local function money(n: number): string
 	return "$" .. Config.FormatNumber(n)
+end
+
+local ICONS = { Rack = "rack", Server = "server", Power = "generator", Cooling = "cooler", Tool = "axe", Wall = "wall", Roof = "roof" }
+
+-- An item's own icon (Theme.Icon by item id), or its category's until it has one.
+local function iconOf(item: any): string
+	return if Theme.Icon[item.id] then item.id else ICONS[item.category]
+end
+
+-- What selling takes away when there's no spare, by category (Inventory.sell). Placed walls and roofing can't be sold.
+local SELL_PLACED = {
+	Server = "You have no spares, so this comes out of a rack.",
+	Cooling = "You have no spares, so this comes off a rack.",
+	Rack = "You have no spares, so this takes a rack off your plot. Its servers go to your inventory.",
+	Power = "This takes one off your plot.",
+}
+
+-- Asks before selling one of an item. The rest of the screen is shaded and can't be pressed.
+local function confirmSell(item: any)
+	if (state.items[item.id] or 0) < 1 then
+		request("sell", item.id) -- nothing to lose: the server says why not
+		return
+	end
+	local old = gui:FindFirstChild("SellPopup")
+	if old then
+		old:Destroy()
+	end
+	local shade = make("TextButton", { Name = "SellPopup", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(2, 2), BackgroundColor3 = Color3.new(), BackgroundTransparency = 0.45, ZIndex = 20 }, gui)
+	local popup, body = UIKit.popup("Sell?", iconOf(item), "Red", shade)
+	local back = if item.woodCost then `{item.woodCost * Config.SellRefund} wood` else money(item.cost * Config.SellRefund)
+	UIKit.text(`Sell 1 {item.name} for {back}?`, "Body", UDim2.new(1, -8, 0, 44), body).LayoutOrder = 1
+	local warning = if (state.inventory[item.id] or 0) < 1 then SELL_PLACED[item.category] else nil
+	UIKit.text(warning or "You get half its price back.", "Small", UDim2.new(1, -8, 0, 36), body, if warning then Theme.Colour.Gold else Theme.Colour.Muted).LayoutOrder = 2
+	local actions = make("Frame", { Name = "Actions", Size = UDim2.new(1, -8, 0, TAP), BackgroundTransparency = 1, LayoutOrder = 3 }, body)
+	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, actions)
+	UIKit.button("Keep it", "Blue", UDim2.new(0.5, -4, 1, 0), actions, function()
+		shade:Destroy()
+	end).LayoutOrder = 1
+	UIKit.button("Sell", "Red", UDim2.new(0.5, -4, 1, 0), actions, function()
+		shade:Destroy()
+		request("sell", item.id)
+	end).LayoutOrder = 2
+	UIKit.open(popup)
 end
 
 -- Whole numbers for the HUD's bars: "306", "54,827", "1.23M"
@@ -149,13 +195,7 @@ local function itemCell(parent: Instance, icon: string, rarity: number, name: st
 	return cell:FindFirstChild("Card") :: Frame, actions
 end
 
-local ICONS = { Rack = "rack", Server = "server", Power = "generator", Cooling = "cooler", Tool = "axe", Wall = "wall", Roof = "roof" }
 local SKINS = { Power = "Volt", Cooling = "Ice" } :: { [string]: string }
-
--- An item's own icon (Theme.Icon by item id), or its category's until it has one.
-local function iconOf(item: any): string
-	return if Theme.Icon[item.id] then item.id else ICONS[item.category]
-end
 
 -- A row: a title and a detail line on the left, buttons on the right; with an item, its small tier card comes first.
 local function row(list: ScrollingFrame, title: string, detail: string?, order: number, item: any?): Frame
@@ -219,7 +259,7 @@ local function renderShop()
 						request("buy", item.id)
 					end) }
 					UIKit.button("Sell", "Red", UDim2.new(0, 48, 1, 0), actions, function()
-						request("sell", item.id)
+						confirmSell(item)
 					end)
 				end
 			end
@@ -384,7 +424,7 @@ local function renderBuild()
 						end
 					end).LayoutOrder = 2
 					UIKit.button("Sell", "Red", UDim2.new(0, 44, 1, 0), actions, function()
-						request("sell", item.id)
+						confirmSell(item)
 					end).LayoutOrder = 1
 				end
 			end
@@ -464,6 +504,7 @@ local function renderRack()
 		return
 	end
 	local rackItem = Config.ItemsById[rack.id]
+	UIKit.setTitle(rackPanel, rackItem.name)
 	local tier = rackItem.tier :: number
 	local contents = { rack = rack.id, servers = rack.servers }
 	local order = 0
@@ -472,7 +513,7 @@ local function renderRack()
 		return order
 	end
 	renderCooling(rack, nextOrder)
-	heading(rackList, `{rackItem.name} · {Config.RackBays} bays of {tier} slot{if tier == 1 then "" else "s"}`, nextOrder())
+	heading(rackList, `Servers · {Config.RackBays} bays of {tier} slot{if tier == 1 then "" else "s"}`, nextOrder())
 	for bay = 1, Config.RackBays do
 		-- A bay: its name, free slots and Place on top; under that its servers as small cards with Take out.
 		local box = make("Frame", { Name = `Bay{bay}`, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = Theme.Colour.NavyRow, LayoutOrder = nextOrder() }, rackList)

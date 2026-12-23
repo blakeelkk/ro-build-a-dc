@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.4
-updated: 2026-12-22
+updated: 2026-12-23
 tags:
   - build-a-data-center
   - system
@@ -30,7 +30,7 @@ A small slanted gear (the settings icon on a dark square) sits in the top bar, j
 
 - **Animals:** every animal's call ([[Map and Terrain#Wildlife]]).
 - **Ambience:** the forest bed below.
-- **Effects:** the axe hits (the server marks each with an `Effect` attribute, and every client puts it in this group) and the chainsaw loop (volume 0.12, which levels its steady roar with a chop's peak).
+- **Effects:** the axe hits (the server marks each with an `Effect` attribute, and every client puts it in this group) and the chainsaw loop (volume 0.12, which levels its steady roar with a chop's peak). Also the UI's click, till and refusal sounds (`UIKit.play`, IDs in the style guide's section 7.1).
 
 ## Forest ambience
 
