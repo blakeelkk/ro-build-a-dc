@@ -14,6 +14,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(game:GetService("ReplicatedStorage").DataCenterConfig)
+local LandmarkService = require(script.Parent.LandmarkService)
 
 local MapService = {}
 
@@ -54,6 +55,10 @@ local FALL_X = INNER_MIN_X - 60 -- beyond the west wall: seen, not reached
 local FALL_HEIGHT = 90
 local UPPER_LENGTH = 70
 local CHUTE_HALF = 12 -- the stream above narrows to this half-width at the lip: exactly the falls' width
+-- Behind the falls: a plateau cut flat into the hill for the data centre (LandmarkService), high enough that it
+-- shows over the lip of the falls from the plots. Broken crags in front, long gentle slopes at the sides and back.
+local PLATEAU = { height = 134, minX = -748, maxX = -610, halfZ = 128 }
+local PLATEAU_STEP, PLATEAU_BLEND = 32, 75 -- how far the slope runs, in front and at the sides (give or take)
 local LAKE_X, LAKE_RADIUS = INNER_MAX_X + 100, 60 -- water's edge; a beach rings it
 
 MapService.HubOrigin = HUB
@@ -64,6 +69,7 @@ MapService.FallX = FALL_X
 MapService.PathZ, MapService.PathWidth, MapService.PathX = PATH_Z, PATH_WIDTH, PATH_X
 MapService.InnerMinX, MapService.InnerMaxX, MapService.InnerHalfZ = INNER_MIN_X, INNER_MAX_X, INNER_HALF_Z -- the valley floor
 MapService.FallHeight = FALL_HEIGHT
+MapService.Plateau = PLATEAU
 
 local function smoothstep(t: number): number
 	t = math.clamp(t, 0, 1)
@@ -93,6 +99,20 @@ local function flatness(x: number, z: number): number
 	end
 	outside = math.min(outside, math.max(Vector2.new(x - HUB.X, z - HUB.Z).Magnitude - HUB_RADIUS, 0))
 	return 1 - smoothstep(outside / 20)
+end
+
+-- 1 on the plateau, easing to 0 round it. The edge wanders (only ever outwards, so the flat part stays flat) and
+-- the slope is long in some places and short in others, with rounded corners, so it reads as part of the hill.
+local function onPlateau(x: number, z: number): number
+	local dx, dz = math.max(x - PLATEAU.maxX, PLATEAU.minX - x, 0), math.max(math.abs(z) - PLATEAU.halfZ, 0)
+	local out = math.sqrt(dx * dx + dz * dz)
+	if out == 0 then
+		return 1
+	end
+	local wander = 6 + 14 * math.noise(x / 34, z / 34, SEED + 30) + 6 * math.noise(x / 13, z / 13, SEED + 31)
+	local front = if x > PLATEAU.maxX then dx / out else 0 -- 1 straight out in front, 0 at the sides
+	local run = (PLATEAU_BLEND + (PLATEAU_STEP - PLATEAU_BLEND) * front) * (1 + 0.9 * math.noise(z / 30, x / 60, SEED + 32))
+	return 1 - smoothstep((out - math.max(wander, 0)) / run)
 end
 
 -- A channel's bed height at distance d from its centre line, for water `half` wide with a `bank` back up to
@@ -160,6 +180,10 @@ function MapService.heightAt(x: number, z: number): (number, number, number?)
 		local rise = smoothstep((FALL_X + 60 - x) / 160) * (if x < FALL_X then 1 else smoothstep((fromFall - 30) / 30))
 		local top = GROUND + FALL_HEIGHT + 6 * math.noise(x / 25, z / 25, SEED + 2) + 6 * math.noise(x / 11, z / 11, SEED + 12)
 		height = math.max(height, top * shoulder * math.max(sheer, rise))
+		local plateau = onPlateau(x, z)
+		height += (PLATEAU.height - height) * plateau
+		-- crags and gullies down its slopes, none on the flat or at the foot
+		height += 4 * plateau * (1 - plateau) * (11 * math.noise(x / 17, z / 17, SEED + 33) + 6 * math.noise(x / 8, z / 8, SEED + 34))
 	end
 	if x < FALL_X then
 		-- the pool: round where the water falls, ragged elsewhere, so the cliff face juts in and out
@@ -227,6 +251,8 @@ local function materialAt(x: number, z: number, height: number, shore: number, s
 		return SURFACES.rock.material -- cliffs: one material all the way up, even at the water, so no streaks
 	elseif x < FALL_X + 30 and shore < 4 and math.abs(z - riverZ(FALL_X)) < 45 then
 		return SURFACES.rock.material -- the pool's and the stream's beds: the cliff walls blend with them, so rock
+	elseif x < FALL_X and slope > 1.2 + 0.9 * math.noise(x / 14, z / 14, SEED + 35) and onPlateau(x, z) > 0 then
+		return SURFACES.rock.material -- the plateau's slopes: rock where they're steep, grass between, no hard line
 	elseif shore < mud or underBridge(x, z) then
 		return SURFACES.bank.material
 	end
@@ -644,10 +670,25 @@ local function plantHills(parent: Instance)
 		local height, shore = MapService.heightAt(x, z)
 		local wooded = math.noise(x / 110, z / 110, SEED + 20) > -0.15
 		local onFalls = x > FALL_X - 60 and x < FALL_X + 10 and math.abs(z - fallZ) < 40
-		if height > 8 and shore > BANK and wooded and not onFalls then
+		-- nor on the plateau or in front of it, where they'd hide the data centre
+		local hidesLandmark = x > PLATEAU.minX - 10 and x < FALL_X - 20 and math.abs(z) < PLATEAU.halfZ + 10
+		if height > 8 and shore > BANK and wooded and not onFalls and not hidesLandmark then
 			local slope = math.max(math.abs(MapService.heightAt(x + 3, z) - height), math.abs(MapService.heightAt(x, z + 3) - height)) / 3
 			if slope < 1.6 and place(x, z, height, random:NextNumber(28, 48), 1 + slope * 2) then -- sunk more on slopes
 				planted += 1
+			end
+		end
+	end
+	-- low shrubs down the plateau's slopes: small, so they soften it without hiding the data centre
+	local shrubs = 0
+	for _ = 1, 2000 do
+		local x, z = random:NextNumber(PLATEAU.minX, PLATEAU.maxX + 50), random:NextNumber(-PLATEAU.halfZ - 60, PLATEAU.halfZ + 60)
+		local height, shore = MapService.heightAt(x, z)
+		local plateau = onPlateau(x, z)
+		if plateau > 0.05 and plateau < 0.85 and shore > 10 and place(x, z, height, random:NextNumber(7, 15), 1.5) then
+			shrubs += 1
+			if shrubs == 45 then
+				break
 			end
 		end
 	end
@@ -676,8 +717,17 @@ function MapService.build()
 	dressLake()
 	local fallZ = riverZ(FALL_X)
 	scatterRocks(Random.new(SEED * 53), FALL_X, fallZ, 30, 170, 60, function(x, z) -- round the falls, but not on its
-		return x > FALL_X - 60 and math.abs(z - fallZ) < 45 -- face, where they'd show through the curtain
+		return (x > FALL_X - 60 and math.abs(z - fallZ) < 45) or onPlateau(x, z) > 0 -- face, where they'd show through the curtain
 	end)
+	-- fallen boulders and shelves down the plateau's slopes, clear of the stream
+	scatterRocks(Random.new(SEED * 59), PLATEAU.maxX + 10, 0, 4, 175, 55, function(x, z)
+		local plateau = onPlateau(x, z)
+		return x < PLATEAU.maxX - 40 or plateau > 0.9 or plateau < 0.03 or math.abs(z - fallZ) < 24
+	end)
+	-- a flat-topped rock in the stream just back from the lip, for the rich guy, and one beside it for his staff
+	local perch = Vector3.new(FALL_X - WATER_HALF - 20, WATER_LEVEL + FALL_HEIGHT + 4, fallZ)
+	Workspace.Terrain:FillCylinder(CFrame.new(perch - Vector3.new(0, 14, 0)), 28, 14, SURFACES.rock.material)
+	Workspace.Terrain:FillCylinder(CFrame.new(perch + Vector3.new(-6, -10, 26)), 20, 6, SURFACES.rock.material)
 
 	local map = Instance.new("Folder")
 	map.Name = "Map"
@@ -702,7 +752,9 @@ function MapService.build()
 	scenery.Name = "Scenery"
 	scenery.Parent = map
 	plantHills(scenery)
+	LandmarkService.buildDataCentre(Vector3.new(PLATEAU.maxX - 12, PLATEAU.height, 0), map)
 	map.Parent = Workspace
+	task.spawn(LandmarkService.buildRichGuy, perch + Vector3.new(0, 2, 0), map) -- fetched from Roblox: nothing waits for him
 end
 
 return MapService

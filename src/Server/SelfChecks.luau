@@ -536,6 +536,12 @@ function SelfChecks.run()
 		assert(MapService.heightAt(MapService.Island.X, MapService.Island.Y) > MapService.WaterLevel, "the lake's island is under water")
 		local _, _, upperWater = MapService.heightAt(fallX - 50, 0)
 		assert(upperWater == MapService.WaterLevel + MapService.FallHeight, "no channel above the waterfall")
+		local plateau = MapService.Plateau
+		for _, x in { plateau.minX, plateau.maxX } do
+			for _, z in { -plateau.halfZ, 0, plateau.halfZ } do
+				assert(math.abs(MapService.heightAt(x, z) - plateau.height) < 0.01, `the data centre's plateau isn't flat at {x}, {z}`)
+			end
+		end
 		local lake, _, lakeWater = MapService.heightAt(640, 0)
 		assert(lake < MapService.WaterLevel - 10 and lakeWater == MapService.WaterLevel, "no lake at the east end")
 		assert(MapService.heightAt(1000, 0) > 80, "the lake isn't closed in")
