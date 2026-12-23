@@ -110,11 +110,6 @@ local function clearList(list: ScrollingFrame)
 	end
 end
 
--- A row: a title and a detail line on the left, buttons on the right.
-local function row(list: ScrollingFrame, title: string, detail: string?, order: number): Frame
-	return UIKit.row(title, detail, list, order)
-end
-
 local function heading(list: ScrollingFrame, text: string, order: number)
 	local h = UIKit.text(text, "Heading", UDim2.new(1, -8, 0, 30), list, Theme.Colour.Gold)
 	h.TextXAlignment, h.LayoutOrder = Enum.TextXAlignment.Left, order
@@ -159,6 +154,11 @@ local ICONS = { Rack = "rack", Server = "server", Power = "generator", Cooling =
 -- An item's own icon (Theme.Icon by item id), or its category's until it has one.
 local function iconOf(item: any): string
 	return if Theme.Icon[item.id] then item.id else ICONS[item.category]
+end
+
+-- A row: a title and a detail line on the left, buttons on the right; with an item, its small tier card comes first.
+local function row(list: ScrollingFrame, title: string, detail: string?, order: number, item: any?): Frame
+	return UIKit.row(title, detail, list, order, if item then iconOf(item) else nil, if item then item.tier else nil)
 end
 
 local function detailOf(item: any): string
@@ -526,7 +526,7 @@ local function renderRack()
 						end
 						local match = if item.tier == rackItem.tier then " · Match +50%" else ""
 						local fitText = if slot then `{item.slots} slot{if item.slots == 1 then "" else "s"}` else "Doesn't fit"
-						local choice = row(rackList, `{item.name} ×{spare}`, `{fitText}{match}`, nextOrder())
+						local choice = row(rackList, `{item.name} ×{spare}`, `{fitText}{match}`, nextOrder(), item)
 						local place = UIKit.button("Place", "Green", UDim2.new(0.6, 0, 1, 0), choice, function()
 							if slot then
 								choosingBay = nil
