@@ -555,10 +555,11 @@ end
 
 ----- 4.10 row -----
 
-function UIKit.row(title: string, subtitle: string?, parent: Instance, order: number, icon: string?, rarity: number?): Frame
+function UIKit.row(title: string, subtitle: string?, parent: GuiObject, order: number, icon: string?, rarity: number?): Frame
 	local left = if icon then 64 else 12
-	local share = if icon then 0.72 else 0.55 -- icon rows have one button, so long names get its spare room on phones
-	local row = new("Frame", { Name = title, Size = UDim2.new(1, -8, 0, if subtitle then 60 else Theme.Tap + 12), BackgroundColor3 = C.NavyRow, LayoutOrder = order }, parent)
+	local stacked = icon ~= nil and parent.AbsoluteSize.X < 420 -- portrait phones: no room beside the text, so the buttons go under it
+	local share = if stacked then 1 else 0.55
+	local row = new("Frame", { Name = title, Size = UDim2.new(1, -8, 0, (if subtitle then 60 else Theme.Tap + 12) + (if stacked then Theme.Tap + 6 else 0)), BackgroundColor3 = C.NavyRow, LayoutOrder = order }, parent)
 	corner(row)
 	new("UIStroke", { Color = C.Line, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, row)
 	if icon then
@@ -574,6 +575,9 @@ function UIKit.row(title: string, subtitle: string?, parent: Instance, order: nu
 		s.TextXAlignment = Enum.TextXAlignment.Left
 	end
 	local actions = new("Frame", { Name = "Actions", Size = UDim2.new(0.45, -10, 0, Theme.Tap), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.55, 0, 0.5, 0), BackgroundTransparency = 1 }, row)
+	if stacked then
+		actions.Size, actions.AnchorPoint, actions.Position = UDim2.new(1, -16, 0, Theme.Tap), Vector2.new(0, 1), UDim2.new(0, 8, 1, -6)
+	end
 	new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		HorizontalAlignment = Enum.HorizontalAlignment.Right,

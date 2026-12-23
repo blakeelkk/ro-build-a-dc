@@ -42,7 +42,7 @@ Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.
 - **Hotbar (bottom centre):** Shop, Inventory and Build tiles. The open screen's tile rises and grows. The tiles keep the names `ShopButton`, `InventoryButton` and `BuildButton` for the [[Tutorial]]. The tray sits just above Roblox's own tool bar (the axes) and draws above panels.
 - **Shop:** five icon tabs (Racks, Servers, Power, Cooling, Axes) and a grid of item cards: count chip, tier chip, name, stats, and a Buy (short prices like "$12K") and Sell button. Counts update in place, so nothing moves under a finger.
 - **Inventory:** cards for racks waiting to be placed (Place) and servers waiting ("Open a rack to place"). See [[Server Inventory]].
-- **Rack:** a heat-versus-cooling bar, one row per kind of cooler ("2 of 5 attached", Take off, Fit), then each bay as a box with its servers as small tier cards (with "+50%" when the tier matches) and Take out, plus Place for free slots, which lists your spare servers with their icons. See [[Racks and Servers]].
+- **Rack:** a heat-versus-cooling bar, one row per kind of cooler (icon, "2 of 5 attached", Take off, Fit), then each bay as a box with its servers as small tier cards (with "+50%" when the tier matches) and Take out, plus Place for free slots, which lists your spare servers with their icons. See [[Racks and Servers]].
 - **Build:** Floor mode and Pick up mode as two big buttons, the next upgrade with a floors bar, and walls and roofing as card grids by tier. Wood prices show the wood icon and a number. See [[Building]].
 - **Toasts:** slide up above the hotbar; refusals have a red edge, successes green.
 - **Banners:** the overheat ribbon pinned at the top; the big tier-up ribbon across the middle in the new tier's colour, popping in with a burst of gold and white sparks behind its icon.
@@ -56,7 +56,7 @@ Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.
 | Screen | What changes |
 | --- | --- |
 | **Short** (under 600 tall: landscape phones) | Panels are 80% of the height and sit left of the HUD. Tabs 52 tall, item cards 96 px without their stats line, hotbar tiles 56 px, and the hotbar hides while a panel is open. The HUD drops the wood's sale price; prompt hints move left. |
-| **Narrow** (under 1,220 wide: portrait phones, tablets) | Panels start below the HUD instead of beside it, and tabs shrink to fit. |
+| **Narrow** (under 1,220 wide: portrait phones, tablets) | Panels start below the HUD instead of beside it, and tabs shrink to fit. In panels under 420 wide, rows with an icon put their buttons under the text. |
 | **Tall** | A panel ends just above the hotbar and grows up to 720 × 480. |
 
 Scale never drops below 1 on small screens, so taps stay 44 px and text stays readable; layouts fit by their scale sizes instead.

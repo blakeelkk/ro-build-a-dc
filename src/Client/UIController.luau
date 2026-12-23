@@ -433,7 +433,7 @@ local function renderCooling(rack: any, nextOrder: () -> number)
 		any = true
 		local here = Config.CoolerOutput(item.id, rack.id)
 		local each = `+{math.floor(here * 10 + 0.5) / 10} each{if here < item.coolingOutput then " (low tier)" else ""}`
-		local actions = row(rackList, item.name, `{on} of {on + spare} attached · {each}`, nextOrder())
+		local actions = row(rackList, item.name, `{on} of {on + spare} attached · {each}`, nextOrder(), item)
 		local off = UIKit.button("Take off", "Blue", UDim2.new(0.5, -3, 1, 0), actions, function()
 			request("removeCooler", nil, rack.anchor, last)
 		end)
