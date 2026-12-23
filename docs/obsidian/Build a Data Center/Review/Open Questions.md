@@ -32,7 +32,7 @@ tags:
 ## Wildlife and sound (2026-12-21)
 
 - [ ] **Performance on a phone, again:** about 55 animated animals, 16 owls at night, and about 1,000 more arrow parts moving every frame ([[Map and Terrain]]).
-- [ ] **The new UI on a real phone:** only Studio's simulator so far, at five sizes. Check taps, text size and that the hotbar clears the thumbstick and Roblox's tool bar ([[UI and Style]]).
+- [ ] **The new UI on a real phone:** only Studio's simulator so far, at five sizes. Check taps, text size and that the hotbar (now with the tools in it) clears the thumbstick and the jump button ([[UI and Style]]).
 - [ ] **An owl close up:** owl perches are checked by rays, but nobody has looked at one perched at night since the last fix. Check one in a playtest.
 - [ ] **Sound mix:** the ambience levels (day 0.45, night 0.4) and the animal calls haven't been listened to ([[Settings and Sound]]).
 - [ ] **Arrow tips:** with the arrows see-through, the square where the two arms cross looks a little brighter.

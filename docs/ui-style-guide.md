@@ -169,6 +169,7 @@ A slanted `NavyDeep` bar, 40 px tall and 220 px wide. The currency icon (48 px) 
 - **Tray:** a slanted `NavyDeep` tray along the bottom centre, with a 2 px `Line` frame.
 - **Tiles:** square 72 px tiles, each in its screen's accent with stripes. The icon (64 px) pokes 12 px above the tile. A slanted label chip sits along the bottom.
 - **Open screen:** that screen's tile rises 12 px and grows to 1.15.
+- **Tools:** a second tray beside the first, in place of Roblox's tool bar: a `Wood` tile per tool with its item icon, name and number key. The tool in hand rises like an open screen and gets a 3 px white edge. On phones the tiles are 48 px without names, and in portrait the tools go under the screens.
 - **Badges** sit on a tile's corner (section 4.4).
 
 ### 4.9 Toggle and slider
@@ -188,6 +189,10 @@ A `NavyRow` rectangle with a 1 px `Line` border and a 6 px corner. A 40–56 px 
 - **Selling always asks first:** a red popup with what you get back, a gold warning when the item comes out of a rack or off the plot, and Keep it / Sell. The rest of the screen is shaded and can't be pressed.
 - **Strip:** a dark `NavyDeep` bar, 32 px tall, above a placement bar's buttons, saying what's in hand ("Open Frame Rack ×2").
 
+### 4.12 Prompt card
+
+What the player can do with the thing they stand at, in the bottom-left corner. A `Navy` panel 270 px wide with a 40 px ribbon in the thing's accent (racks `Purple`, the wood stand `Wood`), its item icon (68 px) breaking out on the left, and a 44 px button per action: `Green` for a press, `Blue` for a hold ("Hold to pick up"), with the key in a white square. Holding fills a white strip under the words. On touch there is no key and the button itself is tapped or held.
+
 ---
 
 ## 5. Icons
@@ -206,16 +211,17 @@ A `NavyRow` rectangle with a 1 px `Line` border and a 6 px corner. A 40–56 px 
   - Top-left: player card (later: level and XP).
   - Top-right: currency bars (Cash, Wood), stacked or side by side.
   - Left middle: quests and events (later).
-  - Bottom centre: the hotbar.
+  - Bottom centre: the hotbar (screens, then tools).
+  - Bottom left: the prompt card, or the buttons while placing (`UIKit.bottomLeft`: above the thumbstick on touch, and above the hotbar where the two would meet).
   - Bottom right: the main action, big, gold and slanted, with its keybind, when the game has one (none yet: wood is sold at the stand).
 - **Safe areas:** use `ScreenInsets.CoreUISafeInsets` for HUD ScreenGuis. Nothing sits under Roblox's top-left buttons.
 - **Scaling:** `UIKit.scaled` puts a `UIScale` on every ScreenGui: scale = shortest screen side ÷ 1080, clamped to 1–1.2. It never shrinks below 1, so taps stay 44 points and text stays readable on phones; panels fit small screens through their scale sizes instead. Sizes in this guide are written at 1080p.
-- **Short screens** (viewport under 600 tall, i.e. landscape phones): panels are 80% of the height and sit left of the HUD column, tabs drop to 52 tall, item cards drop to 96 px without their detail line (in 112 px cells, so prices fit), the hotbar tiles drop to 56 px and the hotbar hides while a panel is open, the HUD drops the wood's sale price, and the prompt hints move to the left.
+- **Short screens** (viewport under 600 tall, i.e. landscape phones): panels are 80% of the height and sit left of the HUD column, tabs drop to 52 tall, item cards drop to 96 px without their detail line (in 112 px cells, so prices fit), the hotbar tiles drop to 56 px and the hotbar hides while a panel is open or while building, and the HUD drops the wood's sale price.
 - **Narrow screens** (under 1,220 px wide, where a 720 px panel can't clear the HUD column): panels start below the HUD instead of beside it, and tabs shrink to fit the bar.
-- **Prompt hints** hide while any panel is open.
+- **The prompt card** hides while any panel is open.
 - **Panels and the hotbar:** on tall screens a panel ends 8 px above the hotbar and grows upward (to its 720 × 480 cap); toasts sit just above the hotbar. The hotbar draws above panels.
 - **Button labels** stay on one line: a long label shrinks (down to `Small`, 13) rather than wrapping. A long item name may shrink to 12. Card price buttons use short prices ("$12K", "$150K", "$1.50M").
-- **Tap targets:** 44 px at least after scaling. On touch, the hotbar moves up above the thumbstick's height, and the main action sits above the jump button.
+- **Tap targets:** 44 px at least after scaling. The hotbar fits between the thumbstick and the jump button, and the main action sits above the jump button.
 - **One panel at a time.** Opening one closes the others. Panels stack above the HUD (`DisplayOrder` 10), toasts above panels (20), and banners above everything (30).
 
 ---
@@ -249,7 +255,7 @@ All motion goes through `UIKit`, so a **Reduced motion** setting can switch it t
 ## 8. Adding new UI: checklist
 
 1. Pick the screen's accent from section 2.2. If none fits, add one to `Theme` with its `Dark` partner, and to this guide.
-2. Build it only from `UIKit` parts: Panel, Popup, Button, Tab, Chip, Badge, Keybind, Bar, Card, CurrencyBar, Hotbar and tiles, Banner, Toggle, Slider, Row, Toast. `tools/ui/gallery.luau` shows them all in a playtest.
+2. Build it only from `UIKit` parts: Panel, Popup, Button, Tab, Chip, Badge, Keybind, Bar, Card, CurrencyBar, Hotbar and tiles, Prompt card, Banner, Toggle, Slider, Row, Toast. `tools/ui/gallery.luau` shows them all in a playtest.
 3. Give it an icon from the set (section 5). A new icon is made the same way and added to the list.
 4. Check it at 1080p and on a phone, portrait and landscape: no text under 13 px after scaling, and every tap target at least 44 px. `tools/ui/sweep.luau` lists small buttons, small text, overlaps and off-screen pieces for each screen you open. The Device Simulator's touch phones don't take scripted clicks, so use custom desktop-form devices at phone sizes for clicking through.
 5. Text is sentence case, one font, stroked.

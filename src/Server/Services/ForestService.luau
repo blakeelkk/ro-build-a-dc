@@ -517,6 +517,9 @@ function ForestService.build(player: Player, data: any)
 	prompt.HoldDuration = 0
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = Config.StandRange
+	prompt.Style = Enum.ProximityPromptStyle.Custom -- shown on the client's prompt card, like the racks'
+	prompt:SetAttribute("Icon", "wood")
+	prompt:SetAttribute("Accent", "Wood")
 	prompt.Parent = stand
 	prompt.Triggered:Connect(function(who: Player)
 		ForestService.sellWood(who, player, stand)

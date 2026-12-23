@@ -8,6 +8,7 @@
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -231,6 +232,7 @@ local function close()
 	arrow.Parent = nil
 	bar.Visible = false
 	context.Enabled = false
+	ProximityPromptService.Enabled = true
 end
 
 local function updateLabel(id: string, left: number)
@@ -243,9 +245,8 @@ local function open(id: string)
 	end
 	rackId, facing, anchor, centreTile = id, 0, nil, nil
 	preview = buildPreview(id)
-	-- bottom left, clear of the hotbar; on touch, above the thumbstick
-	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	bar.Position = UDim2.new(0, 16, 1, if touch then -170 else -16)
+	bar.Position = UIKit.bottomLeft(bar.Size.X.Offset)
+	ProximityPromptService.Enabled = false -- the prompt card would share the corner
 	local state = UIController.getState()
 	updateLabel(id, if state then state.inventory[id] or 0 else 0)
 	bar.Visible = true

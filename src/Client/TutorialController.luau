@@ -136,6 +136,7 @@ local function show(step: any)
 	end
 	clearTarget()
 	textLabel.Text = step.text
+	popup.Position = UDim2.new(0.5, 0, 1, -UIKit.hotbarTop() - 8)
 	popup.Visible = true
 	if step.target == "tree" then
 		pointAtTree()
@@ -187,7 +188,7 @@ function TutorialController.start(remotes: Folder)
 	-- A small Steel panel above the hotbar: the step's text, then Skip tutorial and Got it.
 	local body
 	popup, body = UIKit.popup("Next step", "check", "Steel", gui)
-	popup.AnchorPoint, popup.Position, popup.Size, popup.Visible = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -164), UDim2.fromOffset(440, 170), false
+	popup.AnchorPoint, popup.Size, popup.Visible = Vector2.new(0.5, 1), UDim2.fromOffset(440, 170), false
 	textLabel = UIKit.text("", "Body", UDim2.new(1, -8, 0, 50), body)
 	textLabel.TextXAlignment, textLabel.LayoutOrder = Enum.TextXAlignment.Left, 1
 	local actions = make("Frame", { Size = UDim2.new(1, -8, 0, TAP), BackgroundTransparency = 1, LayoutOrder = 2 }, body)
