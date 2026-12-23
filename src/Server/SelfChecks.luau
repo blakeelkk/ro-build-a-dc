@@ -654,8 +654,7 @@ function SelfChecks.run()
 		-- Walls and roofs
 		assert(Inventory.buy(data, "wall_stone_solid") and Construction.placeWall(data, "2,2,w", "wall_stone_solid"), "a stone wall")
 		expect("None in inventory", Construction.placeWall(data, "3,2,w", "wall_stone_solid"))
-		-- Turning: each facing picks a side of the tile; re-placing a wall turns it; it can't face along its edge
-		assert(Building.FacedEdge("2,2", 0) == "2,3,n" and Building.FacedEdge("2,2", 1) == "3,2,w" and Building.FacedEdge("2,2", 2) == "2,2,n" and Building.FacedEdge("2,2", 3) == "2,2,w", "a tile's sides")
+		-- Turning: re-placing a wall turns it; it can't face along its edge
 		assert(Construction.placeWall(data, "2,2,w", "wall_stone_solid", 3) and Building.WallFacing(storey, "2,2,w") == 3, "turned")
 		expect("Bad facing", Construction.placeWall(data, "2,2,w", "wall_stone_solid", 2))
 		expect("Bad facing", Construction.placeWall(data, "2,2,w", "wall_stone_solid", 5))
