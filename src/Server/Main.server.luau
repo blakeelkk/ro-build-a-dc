@@ -10,6 +10,7 @@ local Log = require(script.Parent.Log)
 local Net = require(script.Parent.Net)
 local DataService = require(script.Parent.Services.DataService)
 local MapService = require(script.Parent.Services.MapService)
+local HubService = require(script.Parent.Services.HubService)
 local WildlifeService = require(script.Parent.Services.WildlifeService)
 local PlotService = require(script.Parent.Services.PlotService)
 local EconomyService = require(script.Parent.Services.EconomyService)
@@ -32,6 +33,7 @@ TutorialService.start()
 SettingsService.start()
 EconomyService.start()
 ForestService.start()
+HubService.start() -- the top earner's statue in the town square
 DebugService.start() -- Studio only
 
 local function onPlayerAdded(player: Player)
