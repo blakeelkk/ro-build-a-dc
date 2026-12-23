@@ -176,8 +176,9 @@ local function insideRack(data: any, edge: string): boolean
 	return false
 end
 
--- Places a wall on an edge, swapping out any wall there (it goes back to the inventory).
-function Construction.placeWall(data: any, edge: string, wallId: string): (boolean, string)
+-- Places a wall on an edge with its front toward facing (none: out of the building), swapping out any wall there
+-- (it goes back to the inventory).
+function Construction.placeWall(data: any, edge: string, wallId: string, facing: number?): (boolean, string)
 	local item = piece(wallId, "Wall")
 	if not item then
 		return false, "Unknown item"
@@ -196,7 +197,12 @@ function Construction.placeWall(data: any, edge: string, wallId: string): (boole
 	if insideRack(data, edge) then
 		return false, "A rack is in the way"
 	end
+	if facing and not Building.ValidWallFacing(edge, facing) then
+		return false, "Bad facing"
+	end
 	storey.walls[edge] = wallId
+	storey.wallFacings = storey.wallFacings or {}
+	storey.wallFacings[edge] = facing
 	Construction.dropUnheld(data) -- a taller wall can leave a roof with nothing under it
 	return true, `Placed {item.name}`
 end
@@ -260,6 +266,9 @@ function Construction.pickUp(data: any, key: string, what: string): (boolean, st
 		return false, "Nothing there"
 	end
 	map[key] = nil
+	if what == "wall" and storey.wallFacings then
+		storey.wallFacings[key] = nil
+	end
 	Construction.dropUnheld(data)
 	return true, "Moved to inventory"
 end
