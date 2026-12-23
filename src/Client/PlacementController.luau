@@ -34,6 +34,7 @@ local centreTile: Vector2? = nil -- the footprint's centre, in tile coordinates
 local preview: Model? = nil -- the rack silhouette, rebuilt for each rack
 local arrow: Model
 local bar: Frame
+local barLabel: TextLabel -- the rack in hand and how many are left
 local context: InputContext
 
 -- Makes every part of a model a see-through, non-colliding ghost.
@@ -228,6 +229,10 @@ local function close()
 	context.Enabled = false
 end
 
+local function updateLabel(id: string, left: number)
+	barLabel.Text = `{Config.ItemsById[id].name} ×{left}`
+end
+
 local function open(id: string)
 	if preview then
 		preview:Destroy()
@@ -236,7 +241,9 @@ local function open(id: string)
 	preview = buildPreview(id)
 	-- bottom left, clear of the hotbar; on touch, above the thumbstick
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	bar.Position = UDim2.new(0, 16, 1, if touch then -TAP - 170 else -TAP - 16)
+	bar.Position = UDim2.new(0, 16, 1, if touch then -170 else -16)
+	local state = UIController.getState()
+	updateLabel(id, if state then state.inventory[id] or 0 else 0)
 	bar.Visible = true
 	context.Enabled = true
 	aimAt(UserInputService:GetMouseLocation())
@@ -259,6 +266,7 @@ local function place()
 	UIController.request("placeRack", id, key, facing, function(ok: boolean)
 		if ok and rackId == id then
 			if left > 0 then
+				updateLabel(id, left)
 				aimAt(lastPoint) -- more of this rack: stay in placement, same facing, for the next one
 			else
 				close()
@@ -305,19 +313,25 @@ function PlacementController.start()
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 	bar = Instance.new("Frame")
-	bar.Size = UDim2.fromOffset(3 * 120 + 2 * 8, TAP) -- placed bottom left by open()
+	bar.Size = UDim2.fromOffset(3 * 120 + 2 * 8, TAP * 2 + 8) -- placed bottom left by open()
+	bar.AnchorPoint = Vector2.new(0, 1)
 	bar.BackgroundTransparency = 1
 	bar.Visible = false
 	bar.Parent = gui
+	barLabel = UIKit.strip(bar.Size.X.Offset, bar)
+	local row = Instance.new("Frame")
+	row.Size, row.Position = UDim2.new(1, 0, 0, TAP), UDim2.fromOffset(0, TAP + 8)
+	row.BackgroundTransparency = 1
+	row.Parent = bar
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.Padding = UDim.new(0, 8)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = bar
+	layout.Parent = row
 	UIKit.scaled(gui)
 	-- each action's key sits in a chip on its corner
 	for order, spec in { { "Turn", "Blue", turn, "R" }, { "Place", "Green", place }, { "Cancel", "Red", close, "Q" } } do
-		local b = UIKit.button(spec[1] :: string, spec[2] :: string, UDim2.fromOffset(120, TAP), bar, spec[3] :: () -> ())
+		local b = UIKit.button(spec[1] :: string, spec[2] :: string, UDim2.fromOffset(120, TAP), row, spec[3] :: () -> ())
 		b.LayoutOrder = order
 		if spec[4] then
 			UIKit.keybind(spec[4] :: string, b)

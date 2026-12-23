@@ -3,8 +3,10 @@
 -- from these, so every screen matches. Each builder takes its parent last and returns its root.
 --
 -- Image fallback: every sprite-backed part starts with a flat background in its own colour and turns it see-through
--- once the sprite has loaded (IsLoaded), so a sprite that never loads still shows a readable flat block.
+-- once the sprite has loaded, so a sprite that never loads still shows a readable flat block. Every sprite is loaded
+-- once at startup: an image's own IsLoaded can turn true without its changed signal firing, which left blocks behind.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -42,6 +44,27 @@ local function tween(object: Instance, seconds: number, props: { [string]: any }
 	return t
 end
 
+local ready: { [string]: boolean } = {} -- by sprite id: loaded (true), failed (false), or still loading (nil)
+local waiting: { [any]: string } = {} -- flat images and the id each waits for, until that load ends
+
+-- The sprites, and the tier-up banner's icon, which nothing else shows first.
+task.spawn(function()
+	ContentProvider:PreloadAsync({ new("ImageLabel", { Image = Theme.Icon.upgrade }) })
+end)
+for _, s in Theme.Sprite do
+	task.spawn(function()
+		ContentProvider:PreloadAsync({ new("ImageLabel", { Image = s.id }) }, function(_, status: Enum.AssetFetchStatus)
+			ready[s.id] = status == Enum.AssetFetchStatus.Success
+			for img, id in waiting do
+				if id == s.id then
+					img.BackgroundTransparency = if ready[id] then 1 else 0
+					waiting[img] = nil
+				end
+			end
+		end)
+	end)
+end
+
 -- A sprite drawn tinted; flat colour behind it until it loads (see the header).
 local function sprite(className: string, name: string, colour: Color3, props: { [string]: any }, parent: Instance?): any
 	local s = Theme.Sprite[name]
@@ -49,7 +72,7 @@ local function sprite(className: string, name: string, colour: Color3, props: { 
 		Image = s.id,
 		ImageColor3 = colour,
 		BackgroundColor3 = colour,
-		BackgroundTransparency = 0,
+		BackgroundTransparency = if ready[s.id] then 1 else 0,
 		BorderSizePixel = 0,
 		AutoButtonColor = if className == "ImageButton" then false else nil,
 	}, nil)
@@ -60,18 +83,10 @@ local function sprite(className: string, name: string, colour: Color3, props: { 
 	for k, v in props do
 		img[k] = v
 	end
-	local function loaded()
-		if img.IsLoaded then
-			img.BackgroundTransparency = 1
-		end
+	if ready[s.id] == nil then
+		waiting[img] = s.id
 	end
-	-- IsLoaded can already be true by the time the part is placed, so its change never fires: check on every change,
-	-- every time the part is placed, and once more a moment later
-	img:GetPropertyChangedSignal("IsLoaded"):Connect(loaded)
-	img.AncestryChanged:Connect(loaded)
-	task.delay(1, loaded)
 	img.Parent = parent
-	loaded()
 	return img
 end
 
@@ -181,6 +196,14 @@ function UIKit.chip(text: string, colour: string, parent: Instance): ImageLabel
 	label.TextWrapped = false
 	c.Parent = parent
 	return c
+end
+
+-- The dark strip above a placement bar, saying what's in hand.
+function UIKit.strip(width: number, parent: Instance): TextLabel
+	local label = UIKit.text("", "Body", UDim2.fromOffset(width, 32), parent)
+	label.BackgroundColor3, label.BackgroundTransparency = C.NavyDeep, 0.1
+	corner(label)
+	return label
 end
 
 function UIKit.badge(parent: GuiObject): (count: number) -> ()
@@ -398,23 +421,66 @@ end
 
 -- A slanted ribbon across the top centre in the event's colour, the icon breaking out of its left end. Hidden
 -- until shown; the setter changes its words.
-function UIKit.banner(icon: string, colour: string, parent: Instance): (ImageLabel, (title: string, subtitle: string?) -> ())
+-- big: the full-width celebration size (tier-up), with Title type; without it, the pinned size (overheating).
+function UIKit.banner(icon: string, colour: string, parent: Instance, big: boolean?): (ImageLabel, (title: string, subtitle: string?) -> ())
+	local camera = Workspace.CurrentCamera
+	local narrow = camera ~= nil and camera.ViewportSize.X < 700
+	local height, art, left, titleHeight, subHeight = 60, 76, 70, 30, 20
+	if big then
+		height, art, left, titleHeight, subHeight = 120, if narrow then 92 else 150, if narrow then 82 else 142, 44, 40
+	end
+	local top = if big then (height - titleHeight - subHeight) / 2 else 4
 	local b = sprite("ImageLabel", "slant_ribbon", colourOf(colour), {
 		Name = "Banner",
-		Size = UDim2.fromOffset(460, 60),
+		Size = if big then UDim2.new(0.9, 0, 0, height) else UDim2.fromOffset(460, height),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
 		Visible = false,
 		ZIndex = 8,
 	}, parent)
-	new("ImageLabel", { Name = "Icon", Image = Theme.Icon[icon] or "", BackgroundTransparency = 1, Size = UDim2.fromOffset(76, 76), Position = UDim2.fromOffset(-14, -12), ZIndex = 9 }, b)
-	local title = UIKit.text("", "Heading", UDim2.new(1, -90, 0, 30), b)
-	title.Position, title.TextXAlignment, title.ZIndex = UDim2.fromOffset(70, 4), Enum.TextXAlignment.Left, 9
-	local sub = UIKit.text("", "Small", UDim2.new(1, -90, 0, 20), b)
-	sub.Position, sub.TextXAlignment, sub.ZIndex = UDim2.fromOffset(70, 34), Enum.TextXAlignment.Left, 9
+	new("ImageLabel", { Name = "Icon", Image = Theme.Icon[icon] or "", BackgroundTransparency = 1, Size = UDim2.fromOffset(art, art), Position = UDim2.fromOffset(-14, (height - art) / 2 - 4), ZIndex = 9 }, b)
+	local title = UIKit.text("", if big then "Title" else "Heading", UDim2.new(1, -left - 20, 0, titleHeight), b)
+	title.Position, title.TextXAlignment, title.ZIndex = UDim2.fromOffset(left, top), Enum.TextXAlignment.Left, 9
+	local sub = UIKit.text("", if big then "Body" else "Small", UDim2.new(1, -left - 20, 0, subHeight), b)
+	sub.Position, sub.TextXAlignment, sub.ZIndex = UDim2.fromOffset(left, top + titleHeight), Enum.TextXAlignment.Left, 9
+	if big then -- a narrow screen shrinks the text to fit
+		title.TextScaled, sub.TextScaled = true, true
+		new("UITextSizeConstraint", { MaxTextSize = Theme.Text.Title.size, MinTextSize = Theme.Text.Body.size }, title)
+		new("UITextSizeConstraint", { MaxTextSize = Theme.Text.Body.size, MinTextSize = Theme.Text.Small.size }, sub)
+	end
 	return b, function(t: string, subtitle: string?)
 		title.Text, sub.Text = t, subtitle or ""
-		title.Position = UDim2.fromOffset(70, if subtitle then 4 else 15)
+		title.Position = UDim2.fromOffset(left, if subtitle then top else (height - titleHeight) / 2)
+	end
+end
+
+-- A burst of gold and white sparks flying out from behind an icon (7: rewards and tier-ups).
+function UIKit.sparkle(icon: GuiObject)
+	local count = 16
+	local centre = icon.Position + UDim2.fromOffset(icon.Size.X.Offset / 2, icon.Size.Y.Offset / 2)
+	for i = 1, count do
+		local angle = (i + math.random() * 0.6) / count * 2 * math.pi
+		local reach = icon.Size.X.Offset * (0.8 + math.random() * 0.6)
+		local size = math.random(12, 22)
+		local spark = new("Frame", {
+			Name = "Spark",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = centre,
+			Size = UDim2.fromOffset(size, size),
+			Rotation = 45,
+			BackgroundColor3 = if i % 2 == 0 then C.Gold else C.White,
+			BorderSizePixel = 0,
+			ZIndex = icon.ZIndex - 1,
+		}, icon.Parent)
+		new("UIStroke", { Color = C.Ink, Thickness = 1.5 }, spark)
+		local flight = tween(spark, 0.7 + math.random() * 0.5, {
+			Position = centre + UDim2.fromOffset(math.cos(angle) * reach, math.sin(angle) * reach),
+			Size = UDim2.fromOffset(0, 0),
+			Rotation = 225,
+		})
+		flight.Completed:Once(function()
+			spark:Destroy()
+		end)
 	end
 end
 
