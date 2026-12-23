@@ -27,8 +27,10 @@ Theme.Colour = {
 	Steel = hex("5C6787"),
 	Wood = hex("B07A43"),
 	Badge = hex("E83B3B"),
+	Ice = hex("5CCBEF"),
+	Volt = hex("FFC91F"),
 } :: { [string]: Color3 }
-for _, name in { "Red", "Blue", "Gold", "Purple", "Pink", "Green", "Steel", "Wood", "NavyDeep" } do
+for _, name in { "Red", "Blue", "Gold", "Purple", "Pink", "Green", "Steel", "Wood", "NavyDeep", "Ice", "Volt" } do
 	Theme.Colour[name .. "Dark"] = Theme.Colour[name]:Lerp(Color3.new(0, 0, 0), 0.35)
 end
 
@@ -61,16 +63,27 @@ Theme.Sprite = {
 	studs = sprite(106947325813018),
 	dashes = sprite(88778218668233),
 	badge = sprite(78061347409948),
+	frost = sprite(132156592160020),
+	bolts = sprite(98375370220761),
+	icicles = sprite(94088832213709),
+	arc = sprite(88090591855874),
 } :: { [string]: { id: string, slice: Rect? } }
+
+-- 2.6 skins, by colour name: a tab, bar, card or row in one of these colours gets its pattern and top edge, and tabs and bars a
+-- shade towards the bottom. Cooling is Ice and power is Volt, everywhere.
+Theme.Skin = {
+	Ice = { tile = "frost", edge = "icicles", shade = hex("9FC4FF") },
+	Volt = { tile = "bolts", edge = "arc", shade = hex("FFD28A") },
+} :: { [string]: { tile: string, edge: string, shade: Color3 } }
 
 Theme.Icon = {} :: { [string]: string }
 for name, id in {
-	axe = 71757006410465, build = 115451003515220, cash = 120218418590315, check = 132716142895523,
+	axe = 71757006410465, build = 115451003515220, cash = 102195319028571, check = 132716142895523,
 	clock = 114044212308237, cooler = 110917049368842, floor = 137836172610939, generator = 126263820681030,
 	gift = 131934805688329, heat = 71687481203116, income = 117725977851974, inventory = 115813741250920,
 	lock = 125985417930153, power = 73482740081408, rack = 134199708261069, roof = 132285407638387,
 	server = 135324355260282, settings = 110202510288532, shop = 89183296926708, upgrade = 130606792661145,
-	wall = 95032315090753, wood = 122899868141304,
+	wall = 95032315090753, wood = 119272046178782,
 	-- One per shop item, by item id; an item without one shows its category's
 	rack_frame = 115128175441995, rack_small = 89135567478909, rack_standard = 117421367343490, rack_dense = 70945639605760, rack_quantum = 113869115594904,
 	srv_basic = 104150616850184, srv_blade = 70983712183870, srv_gpu = 101401781868689, srv_ai = 118019774509053, srv_quantum = 136959773322752,

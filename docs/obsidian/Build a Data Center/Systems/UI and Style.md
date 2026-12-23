@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.5
-updated: 2026-12-22
+updated: 2026-12-23
 tags:
   - build-a-data-center
   - system
@@ -21,6 +21,7 @@ The style was studied from the owner's chosen reference, a paid "studs" UI pack 
 - **Dark navy panels** (`#1E2235`) with faint diagonal stripes, framed in the screen's **accent colour**: Shop red, Inventory blue, Build gold, Rack purple, Settings and the tutorial steel.
 - **Big 3D icons that break the frame**: out of a panel's ribbon, above a hotbar tile, over a currency bar's end.
 - **One font**, Fredoka One, white with a dark stroke. Sizes: Title 34, Heading 22, Body 16, Small 13. Nothing under 13 px (a long item name may shrink to 12).
+- **Cooling is icy and power is electric**, on every screen: snowflakes and icicles in ice blue, lightning and an electric arc in yellow (`Theme.Skin`). A bar that turns red drops its skin until it recovers.
 - **Studded item cards** coloured by tier (Common grey → Mythical pink), with chips for the count, tier and level.
 - **Taps are at least 44 px** everywhere.
 
@@ -38,7 +39,7 @@ Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.
 
 ## Screens
 
-- **HUD (top right):** Cash and Wood bars that count up, income under Cash, the wood's sale price, and thin Power and Heat bars (Heat goes red when it outruns cooling).
+- **HUD (top right):** Cash and Wood bars that count up, income under Cash, the wood's sale price, and thin Power and Heat bars (electric and icy; each goes red at its limit).
 - **Hotbar (bottom centre):** Shop, Inventory and Build tiles. The open screen's tile rises and grows. The tiles keep the names `ShopButton`, `InventoryButton` and `BuildButton` for the [[Tutorial]]. The tray sits just above Roblox's own tool bar (the axes) and draws above panels.
 - **Shop:** five icon tabs (Racks, Servers, Power, Cooling, Axes) and a grid of item cards: count chip, tier chip, name, stats, and a Buy (short prices like "$12K") and Sell button. Counts update in place, so nothing moves under a finger.
 - **Inventory:** cards for racks waiting to be placed (Place) and servers waiting ("Open a rack to place"). See [[Server Inventory]].
@@ -67,7 +68,7 @@ Checked with every panel open at 390 × 844, 844 × 390, 667 × 375, 1180 × 820
 
 - **Icons:** 22 faceted 3D icons (axe, build, cash, check, clock, cooler, floor, generator, gift, heat, income, inventory, lock, power, rack, roof, server, settings, shop, upgrade, wall, wood). Models in `tools/blender/models/icons/` (the faceted-stud style, not [[Voxel Models|voxel]]), rendered by `tools/ui/render_icons.py` to `assets/ui/icons/`.
 - **Item icons:** 57 more in the same style, one per shop item (all but the Diesel Generator, which keeps the generator icon), rendered by `tools/ui/render_item_icons.py` to `assets/ui/icons/items/`. Cards look up `Theme.Icon` by item id and fall back to the category's icon.
-- **Sprites:** 9 white sprites tinted in code (slanted button, ribbon, bar, chip and square; stripes, studs, dashes, badge), made by `tools/ui/make_sprites.py` into `assets/ui/`. The slanted ones 9-slice sideways only, so their slanted ends stay whole.
+- **Sprites:** 13 white sprites tinted in code (slanted button, ribbon, bar, chip and square; stripes, studs, dashes, badge; frost, icicles, bolts, arc), made by `tools/ui/make_sprites.py` into `assets/ui/`. The slanted ones 9-slice sideways only, so their slanted ends stay whole.
 - All were uploaded as Images; the IDs are in `Theme` and the guide's section 9.
 
 ## Checking new UI

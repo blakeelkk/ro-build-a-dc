@@ -110,8 +110,8 @@ local function clearList(list: ScrollingFrame)
 	end
 end
 
-local function heading(list: ScrollingFrame, text: string, order: number)
-	local h = UIKit.text(text, "Heading", UDim2.new(1, -8, 0, 30), list, Theme.Colour.Gold)
+local function heading(list: ScrollingFrame, text: string, order: number, colour: Color3?)
+	local h = UIKit.text(text, "Heading", UDim2.new(1, -8, 0, 30), list, colour or Theme.Colour.Gold)
 	h.TextXAlignment, h.LayoutOrder = Enum.TextXAlignment.Left, order
 end
 
@@ -131,10 +131,10 @@ local function grid(list: ScrollingFrame, order: number, width: number?): Frame
 end
 
 -- One item: its card, then its name, a detail line and a row for its buttons. Returns the card and that row.
-local function itemCell(parent: Instance, icon: string, rarity: number, name: string, detail: string, order: number): (Frame, Frame)
+local function itemCell(parent: Instance, icon: string, rarity: number, name: string, detail: string, order: number, skin: string?): (Frame, Frame)
 	local cell = Instance.new("Frame")
 	cell.Name, cell.BackgroundTransparency, cell.LayoutOrder = name, 1, order
-	local card = UIKit.card(icon, rarity, cell)
+	local card = UIKit.card(icon, rarity, cell, skin)
 	card.Size, card.AnchorPoint, card.Position = UDim2.fromOffset(CARD, CARD), Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0)
 	local title = UIKit.text(name, "Body", UDim2.new(1, 0, 0, 20), cell)
 	title.Position, title.TextScaled = UDim2.fromOffset(0, CARD + 4), true
@@ -150,6 +150,7 @@ local function itemCell(parent: Instance, icon: string, rarity: number, name: st
 end
 
 local ICONS = { Rack = "rack", Server = "server", Power = "generator", Cooling = "cooler", Tool = "axe", Wall = "wall", Roof = "roof" }
+local SKINS = { Power = "Volt", Cooling = "Ice" } :: { [string]: string }
 
 -- An item's own icon (Theme.Icon by item id), or its category's until it has one.
 local function iconOf(item: any): string
@@ -158,7 +159,7 @@ end
 
 -- A row: a title and a detail line on the left, buttons on the right; with an item, its small tier card comes first.
 local function row(list: ScrollingFrame, title: string, detail: string?, order: number, item: any?): Frame
-	return UIKit.row(title, detail, list, order, if item then iconOf(item) else nil, if item then item.tier else nil)
+	return UIKit.row(title, detail, list, order, if item then iconOf(item) else nil, if item then item.tier else nil, if item then SKINS[item.category] else nil)
 end
 
 local function detailOf(item: any): string
@@ -206,7 +207,7 @@ local function renderShop()
 		for _, item in Config.Items do
 			if item.category == shopTab then
 				rank += 1
-				local card, actions = itemCell(g, iconOf(item), item.tier or rank, item.name, detailOf(item), rank)
+				local card, actions = itemCell(g, iconOf(item), item.tier or rank, item.name, detailOf(item), rank, SKINS[shopTab])
 				card:SetAttribute("Rarity", if item.tier then `Tier {item.tier}` else nil)
 				if shopTab == "Tool" then
 					-- Axes: buy once, never sold. The best one owned is the one in hand.
@@ -409,11 +410,11 @@ end
 -- have: how many are on this rack out of those here and in the inventory, with Take off and Fit.
 local function renderCooling(rack: any, nextOrder: () -> number)
 	local hot = rack.heat > rack.cooling
-	heading(rackList, "Cooling", nextOrder())
-	-- heat against cooling: full and red once the rack runs hotter than its coolers can take
-	local setHeat, heatBar = UIKit.bar(if hot then "Red" else "Green", UDim2.new(1, -8, 0, 22), rackList)
+	heading(rackList, "Cooling", nextOrder(), Theme.Colour.Ice)
+	-- heat against cooling: icy while the coolers keep up, full and red once the rack runs hotter than its coolers can take
+	local setHeat, heatBar = UIKit.bar("Ice", UDim2.new(1, -8, 0, 22), rackList)
 	heatBar.LayoutOrder = nextOrder()
-	setHeat(rack.heat, math.max(rack.cooling, 1), `Heat {rack.heat} / Cooling {math.floor(rack.cooling * 10 + 0.5) / 10}`)
+	setHeat(rack.heat, math.max(rack.cooling, 1), `Heat {rack.heat} / Cooling {math.floor(rack.cooling * 10 + 0.5) / 10}`, if hot then "Red" else nil)
 	local fitted = rack.coolers or {}
 	local any = false
 	for _, item in Config.Items do
@@ -647,9 +648,9 @@ local function onState(newState: any)
 	incomeLabel.Text = `+{money(state.income)}/s`
 	setWood(state.wood)
 	woodValueLabel.Text = `sells for {money(state.wood * Config.WoodValue)} at your stand`
-	setPower(state.powerUsed, state.powerCap, `Power {count(state.powerUsed)} / {count(state.powerCap)}`, if state.powerUsed >= state.powerCap then "Red" else "Blue")
-	-- the heat bar fills with heat against cooling: green while cooling keeps up, red once it doesn't
-	setHeat(state.heat, math.max(state.cooling, 1), `Heat {count(state.heat)} / Cooling {count(state.cooling)}`, if state.heat > state.cooling then "Red" else "Green")
+	setPower(state.powerUsed, state.powerCap, `Power {count(state.powerUsed)} / {count(state.powerCap)}`, if state.powerUsed >= state.powerCap then "Red" else nil)
+	-- the heat bar fills with heat against cooling: icy while cooling keeps up, red once it doesn't
+	setHeat(state.heat, math.max(state.cooling, 1), `Heat {count(state.heat)} / Cooling {count(state.cooling)}`, if state.heat > state.cooling then "Red" else nil)
 	if state.message then
 		toast(state.message)
 	end
@@ -700,8 +701,8 @@ function UIController.start(remotes: Folder)
 	woodValueLabel = UIKit.text("", "Small", UDim2.fromOffset(212, 16), hud, Theme.Colour.Muted)
 	woodValueLabel.TextXAlignment, woodValueLabel.LayoutOrder = Enum.TextXAlignment.Right, 4
 	local powerBar, heatBar
-	setPower, powerBar = UIKit.bar("Blue", UDim2.fromOffset(212, 18), hud)
-	setHeat, heatBar = UIKit.bar("Green", UDim2.fromOffset(212, 18), hud)
+	setPower, powerBar = UIKit.bar("Volt", UDim2.fromOffset(212, 22), hud)
+	setHeat, heatBar = UIKit.bar("Ice", UDim2.fromOffset(212, 22), hud)
 	powerBar.LayoutOrder, heatBar.LayoutOrder = 5, 6
 	if UIKit.short() then -- landscape phones: without the wood's sale price
 		woodValueLabel.Visible = false
@@ -715,7 +716,7 @@ function UIController.start(remotes: Folder)
 
 	local shopBar
 	shopPanel, shopList, shopBar = panel("Shop", "shop", "Red")
-	for _, tab in { { "Rack", "Racks", "Purple" }, { "Server", "Servers", "Blue" }, { "Power", "Power", "Gold" }, { "Cooling", "Cooling", "Green" }, { "Tool", "Axes", "Wood" } } do
+	for _, tab in { { "Rack", "Racks", "Purple" }, { "Server", "Servers", "Blue" }, { "Power", "Power", "Volt" }, { "Cooling", "Cooling", "Ice" }, { "Tool", "Axes", "Wood" } } do
 		shopTabs[tab[1]] = UIKit.tab(tab[2], ICONS[tab[1]], tab[3], shopBar, function()
 			shopTab = tab[1]
 			render()

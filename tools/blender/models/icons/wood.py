@@ -1,18 +1,20 @@
 # BRIEF
-# idea      : game UI icon: a cut log lying on its side, with a leaf on a twig
-# finish    : outlined toy (style guide section 5) | game_height 4 | dominant feature: the log's pale cut end
-# masses    : the log, its cut end, rings, a twig and a leaf
-# palette   : bark brown, pale wood, leaf green
+# idea      : game UI icon: three cut logs stacked in a pyramid
+# finish    : outlined toy (style guide section 5) | game_height 4 | dominant feature: the three pale cut ends
+# masses    : three logs, their cut ends with one ring and a heart each, a leaf
+# palette   : bark browns, pale wood, leaf green
 import math
 import facet_kit as F
 
-M = F.Model(__file__, 'Icon_wood', game_height=4, pitch=.5, outline=.06, bg='1e2235',
-            palette=dict(bark='8a5a2e', cut='e8c07f', ring='c8975a', leaf='5cc04a'))
+M = F.Model(__file__, 'Icon_wood', game_height=4, pitch=.6, outline=.07, bg='1e2235',
+            palette=dict(bark='7d4a24', bark2='8f562b', cut='ffdca6', ring='d98f48', leaf='5fd048'))
 
-with M.at((0, 0, 1.1), rot=(0, -90, 55)):
-    M.lathe('log', 'bark', [(1.05, -1.6), (1.1, -.8), (1.05, 1.5)], 8)
-    M.lathe('cut end', 'cut', [(0, 1.48), (.92, 1.48), (.92, 1.62), (0, 1.62)], 8, studs=False)
-    M.lathe('ring', 'ring', [(0, 1.61), (.45, 1.61), (.45, 1.66), (0, 1.66)], 8, studs=False)
-M.path('twig', 'bark', [(-.6, .1, 2.0), (-.9, .1, 2.7)], [.22, .14], studs=False)
-M.blade('leaf', 'leaf', (-.9, .05, 2.65), (-.6, -.2, 1), 1.0, .6, thick=.14, belly=.45, studs=False)
+with M.at((0, 0, 0), rot=(0, 0, 26)):
+    for i, (y, z, colour) in enumerate(((-1.02, 1.0, 'bark'), (1.02, 1.0, 'bark'), (0, 2.72, 'bark2'))):
+        with M.at(((-.25, .1, -.05)[i], y, z), rot=(0, -90, 0)):  # local +Z: the cut end, facing the camera's side
+            M.lathe('log %d' % i, colour, [(0, -1.75), (.98, -1.75), (1.04, -1.6), (1.04, 1.5), (.98, 1.65), (0, 1.65)], 10)
+            M.lathe('cut %d' % i, 'cut', [(0, 1.6), (.84, 1.6), (.84, 1.76), (0, 1.76)], 10, studs=False, line=False)
+            M.lathe('ring %d' % i, 'ring', [(.44, 1.7), (.44, 1.82), (.58, 1.82), (.58, 1.7)], 10, studs=False, line=False)
+            M.lathe('heart %d' % i, 'ring', [(0, 1.7), (.18, 1.7), (.18, 1.82), (0, 1.82)], 8, studs=False, line=False)
+    M.blade('leaf', 'leaf', (.1, -.25, 3.6), (.55, -.25, 1), 1.25, .8, thick=.16, belly=.45, studs=False)
 M.run()

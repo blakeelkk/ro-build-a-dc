@@ -82,6 +82,59 @@ def badge(size=64):
     return img.resize((size, size), Image.LANCZOS)
 
 
+def frost(size=64):
+    """Two snowflakes per tile, for the Ice theme."""
+    S = size * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for cx, cy, r, alpha in ((20, 20, 15, 120), (47, 46, 11, 90)):
+        cx, cy, r = cx * SS, cy * SS, r * SS
+        ink, w = (255, 255, 255, alpha), max(2, int(r * 0.17))
+        for k in range(6):
+            a = math.radians(30 + 60 * k)
+            tip = (cx + r * math.cos(a), cy + r * math.sin(a))
+            d.line([(cx, cy), tip], fill=ink, width=w)
+            fork = (cx + r * 0.55 * math.cos(a), cy + r * 0.55 * math.sin(a))
+            for turn in (-50, 50):
+                b = a + math.radians(turn)
+                d.line([fork, (fork[0] + r * 0.36 * math.cos(b), fork[1] + r * 0.36 * math.sin(b))], fill=ink, width=w)
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def bolts(size=64):
+    """Two lightning bolts per tile, for the Volt theme: the power icon's shape."""
+    S = size * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    shape_ = [(.35, 4.0), (-1.1, 1.6), (.05, 1.6), (-.55, 0), (1.25, 2.55), (.05, 2.55), (.85, 4.0)]
+    for cx, cy, k, alpha in ((20, 20, 8.0, 120), (47, 46, 5.8, 90)):
+        d.polygon([((cx + x * k) * SS, (cy + (2 - y) * k) * SS) for x, y in shape_], fill=(255, 255, 255, alpha))
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def icicles(w=64, h=16):
+    """Ice hanging from a top edge; repeats sideways."""
+    W, H = w * SS, h * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, W, 3 * SS), fill=(255, 255, 255, 235))
+    for x, wide, long in ((0, 12, 13), (12, 8, 8), (20, 13, 16), (33, 9, 9), (42, 12, 14), (54, 10, 7)):
+        d.polygon([(x * SS, 2 * SS), ((x + wide) * SS, 2 * SS), ((x + wide / 2) * SS, long * SS)], fill=(255, 255, 255, 235))
+    return img.resize((w, h), Image.LANCZOS)
+
+
+def arc(w=64, h=16):
+    """A crackling electric line with a soft glow; repeats sideways (it leaves and enters at the same height)."""
+    W, H = w * SS, h * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    pts = [(0, 7), (9, 3), (15, 11), (24, 5), (30, 13), (39, 3), (46, 10), (54, 4), (64, 7)]
+    run = [(x * SS, y * SS) for x, y in [(54 - 64, 4)] + pts + [(9 + 64, 3)]]
+    for width, alpha in ((6, 60), (4, 110), (2, 255)):
+        d.line(run, fill=(255, 255, 255, alpha), width=width * SS, joint="curve")
+    return img.resize((w, h), Image.LANCZOS)
+
+
 SPRITES = {  # name: (image, 9-slice centre or None for tiles and fixed images)
     "slant_button": (shape(128, 64, bevel=6), slice_center(128, 64)),
     "slant_ribbon": (shape(256, 64), slice_center(256, 64)),
@@ -92,6 +145,10 @@ SPRITES = {  # name: (image, 9-slice centre or None for tiles and fixed images)
     "studs": (studs(), None),
     "dashes": (dashes(), None),
     "badge": (badge(), None),
+    "frost": (frost(), None),
+    "bolts": (bolts(), None),
+    "icicles": (icicles(), None),
+    "arc": (arc(), None),
 }
 
 
@@ -118,7 +175,7 @@ def tint(img, hex_colour):
 def preview(path):
     """Each slanted sprite tinted in three Theme colours, stretched as Roblox would (ends whole, middle wider), and
     each tile repeated over a coloured block, on the panel navy."""
-    bg = Image.new("RGBA", (900, 560), (0x1E, 0x22, 0x35, 255))
+    bg = Image.new("RGBA", (1720, 560), (0x1E, 0x22, 0x35, 255))
     y = 16
     for name in ("slant_button", "slant_ribbon", "slant_bar", "slant_chip", "slant_square"):
         img, sc = SPRITES[name]
@@ -130,7 +187,8 @@ def preview(path):
             x += t.width + 16
         y += img.height + 14
     x = 16
-    for name, colour in (("stripes", "#3A4160"), ("studs", "#4AB4F0"), ("dashes", "#151827")):
+    for name, colour in (("stripes", "#3A4160"), ("studs", "#4AB4F0"), ("dashes", "#151827"), ("frost", "#5CCBEF"), ("bolts", "#F7C31C"),
+                         ("icicles", "#262B42"), ("arc", "#262B42")):
         img = SPRITES[name][0]
         block = Image.new("RGBA", (192, 96), tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5)) + (255,))
         for ty in range(0, 96, img.height):
