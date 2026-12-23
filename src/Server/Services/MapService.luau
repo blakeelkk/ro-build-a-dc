@@ -14,6 +14,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(game:GetService("ReplicatedStorage").DataCenterConfig)
+local HubService = require(script.Parent.HubService)
 local LandmarkService = require(script.Parent.LandmarkService)
 
 local MapService = {}
@@ -47,7 +48,7 @@ local ARCH = 9 -- the deck's rise at mid-river
 local PATH_Z = Config.PlotRowZ - Config.PlotSize / 2 - 18 -- along each bank, between plot fronts and the river
 local PATH_WIDTH = 12
 local PATH_X = { INNER_MIN_X, 456 } -- the west hills, and past the hub bridge
-local HUB = Vector3.new(450, GROUND, -130) -- north bank, east end; nothing on it yet
+local HUB = Vector3.new(450, GROUND, -130) -- north bank, east end: the town square (HubService)
 local HUB_RADIUS = 75
 local SCENERY_TREES = 1100 -- every hill to the crests, and round the lake
 -- Upstream: a pool at the foot of a cliff, FALL_HEIGHT tall, fed by a short channel on top. Downstream: a lake.
@@ -745,8 +746,7 @@ function MapService.build()
 	end
 	arrows.Parent = map
 	buildWaterfall(map)
-	local hub = makePart("HubLanding", Vector3.new(4, 1, 4), CFrame.new(HUB), Color3.new(), Enum.Material.SmoothPlastic, map)
-	hub.Transparency, hub.CanCollide, hub.CanQuery, hub.CanTouch = 1, false, false, false -- a marker for the hub, later
+	HubService.build(HUB, -(PATH_Z + PATH_WIDTH / 2), map)
 	buildWalls(map)
 	local scenery = Instance.new("Folder")
 	scenery.Name = "Scenery"

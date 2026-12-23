@@ -26,7 +26,7 @@ tags:
 
 - [ ] **Performance:** the terrain, about 10,000 forest parts on a full server and about 1,100 scenery trees. Check frame rate and memory on a phone ([[Map and Terrain]]).
 - [ ] **Waterfall close up:** it uses Roblox's built-in smoke texture. A custom water texture would look sharper up close, but it means an upload (the owner's call).
-- [ ] **The hub:** what goes on the landing ([[Decision - River valley map]]).
+- [x] **The hub:** a town square with a top earner's statue and a notice board (2026-12-24, [[Map and Terrain]]). Still open: a leaderboard across all servers.
 - [x] **Speed paths:** bridges count, and the lanes run one way round a loop with moving arrows (2026-12-21). Still open: is 2.5× right?
 
 ## Wildlife and sound (2026-12-21)

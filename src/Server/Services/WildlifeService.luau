@@ -13,6 +13,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.DataCenterConfig)
+local HubService = require(script.Parent.HubService)
 local MapService = require(script.Parent.MapService)
 
 local WildlifeService = {}
@@ -40,7 +41,8 @@ local MAX_SLOPE = 0.8 -- rise per stud: gentle ground only, so a walk never clim
 -- Plots are fine: animals may wander through them, and turn away from players, racks and trunks there.
 function WildlifeService.goodSpot(x: number, z: number): boolean
 	local height, shore = MapService.heightAt(x, z)
-	if shore < 6 or height > MAX_HEIGHT or MapService.onPath(x, z) then
+	local inSquare = Vector2.new(x - MapService.HubOrigin.X, z - MapService.HubOrigin.Z).Magnitude < HubService.Radius + 4
+	if shore < 6 or height > MAX_HEIGHT or MapService.onPath(x, z) or inSquare then
 		return false
 	end
 	local slope = math.max(math.abs(MapService.heightAt(x + 4, z) - height), math.abs(MapService.heightAt(x, z + 4) - height)) / 4
