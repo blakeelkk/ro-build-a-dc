@@ -1,7 +1,7 @@
 ---
 type: workflow
 status: active
-updated: 2026-12-22
+updated: 2026-12-24
 tags:
   - build-a-data-center
   - workflow
@@ -9,7 +9,7 @@ tags:
 
 # Repo and Tooling
 
-- **Repo:** GitHub `blakeelkk/ro-build-a-dc` · main branch `dev`. Work on a `feat/...` branch, merge into `dev` with `--no-ff`, delete the branch. Push only when asked. Some work has also come in through GitHub pull requests into `dev` (#12–#14), so **fetch and merge `origin/dev` before pushing**.
+- **Repo:** GitHub `blakeelkk/ro-build-a-dc` · main branch `dev`. Work on a `feat/...` or `docs/...` branch and merge into `dev` through a GitHub pull request, as every change since #15 has. Commit and push only when asked, and **fetch `origin/dev` before starting**. The repo has no automatic checks, so the self-checks in a playtest are the only gate ([[Logging and Self-checks]]).
 - **Studio place:** "Build a Data Centre [DEV]" (Team Create, place 106851535833226).
 - **Sync:** Argon syncs `src/` into Studio ([[Decision - Repo is the source of truth]])
   - `src/Shared` → ReplicatedStorage
@@ -32,12 +32,11 @@ tags:
 - **Studio MCP:** Claude drives Studio (run Luau, playtest, screenshots, Open Cloud uploads, save the place). Testing tips are in the latest handover in `docs/handovers/`.
 - **PDF reader:** Poppler, so Claude can read PDF pages as images.
 
-## Current state (2026-12-22)
+## Current state (2026-12-24)
 
-- v0.0–v0.4, manual rack placement, voxel racks, servers and trees, and eight 11 × 11 forest plots are all merged into `dev`.
-- v0.5 Building (PR #17) and the UI uplift (PR #18) are merged into `dev`.
-- v0.4 isn't published yet. Before publishing: set Max Players to 8 and turn on API access in Studio, then run the README's release checklist.
+- Everything up to [[v0.5 Building]] is merged into `dev`, through PR #36. What each pull request did is in the latest handover.
+- Nothing is published yet, so v0.4 and v0.5 will go out together. Before publishing: set Max Players to 8 and turn on API access in Studio, then run the README's release checklist.
 - Leftover design-stage files sit in the repo root: `concepts_brief.md` and the six `*_report.md` review reports.
 
 > [!todo] To do
-> - Delete the review reports once the design doc is final; move `concepts_brief.md` to `docs/designs/` (C29).
+> - Delete the review reports once nobody needs them; move `concepts_brief.md` to `docs/designs/` (C29).

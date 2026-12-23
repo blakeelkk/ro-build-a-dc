@@ -1,7 +1,7 @@
 ---
 type: workflow
 status: done
-updated: 2026-12-16
+updated: 2026-12-24
 tags:
   - build-a-data-center
   - workflow
@@ -46,4 +46,4 @@ Combined into [[Design Review]].
 
 ## Next
 
-Fix the doc in the order in [[Design Review]], then re-run `/egm:egm-review` once.
+The game was built from the doc, and later features were designed in `docs/superpowers/specs/` instead. The doc's own open points are in [[Design Review]].
