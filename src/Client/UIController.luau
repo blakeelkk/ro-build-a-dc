@@ -405,14 +405,8 @@ local function rackOf(anchor: string?): any
 	return nil
 end
 
--- What a cooler gives on this rack, marked when the rack's tier is above the cooler's.
-local function coolingHere(item: any, rack: any): string
-	local here = Config.CoolerOutput(item.id, rack.id)
-	return if here < item.coolingOutput then `+{math.floor(here * 10 + 0.5) / 10} cooling here (rack is above its tier)` else `+{here} cooling`
-end
-
--- The rack panel's Cooling section: the rack's heat against its coolers, then each fitted cooler with
--- Take off, then each cooler in the inventory with Fit (or why it won't fit).
+-- The rack panel's Cooling section: the rack's heat against its coolers, then one row per kind of cooler you
+-- have: how many are on this rack out of those here and in the inventory, with Take off and Fit.
 local function renderCooling(rack: any, nextOrder: () -> number)
 	local hot = rack.heat > rack.cooling
 	heading(rackList, "Cooling", nextOrder())
@@ -421,33 +415,39 @@ local function renderCooling(rack: any, nextOrder: () -> number)
 	heatBar.LayoutOrder = nextOrder()
 	setHeat(rack.heat, math.max(rack.cooling, 1), `Heat {rack.heat} / Cooling {math.floor(rack.cooling * 10 + 0.5) / 10}`)
 	local fitted = rack.coolers or {}
-	for index, id in fitted do
-		local item = Config.ItemsById[id]
-		if item then
-			local buttons = row(rackList, item.name, coolingHere(item, rack), nextOrder())
-			UIKit.button("Take off", "Blue", UDim2.new(0.6, 0, 1, 0), buttons, function()
-				request("removeCooler", nil, rack.anchor, index)
-			end)
-		end
-	end
 	local any = false
 	for _, item in Config.Items do
-		local spare = state.inventory[item.id]
-		if spare and item.category == "Cooling" then
-			any = true
-			local choice = row(rackList, `{item.name} ×{spare}`, coolingHere(item, rack), nextOrder())
-			local withIt = table.clone(fitted)
-			table.insert(withIt, item.id)
-			if Config.CoolerLayout(rack.id, withIt) then
-				UIKit.button("Fit", "Green", UDim2.new(0.6, 0, 1, 0), choice, function()
-					request("fitCooler", item.id, rack.anchor)
-				end)
-			else
-				UIKit.text("No room", "Body", UDim2.new(0.6, 0, 1, 0), choice, Theme.Colour.Muted)
+		if item.category ~= "Cooling" then
+			continue
+		end
+		local spare = state.inventory[item.id] or 0
+		local on, last = 0, nil :: number?
+		for index, id in fitted do
+			if id == item.id then
+				on, last = on + 1, index
 			end
 		end
+		if on + spare == 0 then
+			continue
+		end
+		any = true
+		local here = Config.CoolerOutput(item.id, rack.id)
+		local each = `+{math.floor(here * 10 + 0.5) / 10} each{if here < item.coolingOutput then " (low tier)" else ""}`
+		local actions = row(rackList, item.name, `{on} of {on + spare} attached · {each}`, nextOrder())
+		local off = UIKit.button("Take off", "Blue", UDim2.new(0.5, -3, 1, 0), actions, function()
+			request("removeCooler", nil, rack.anchor, last)
+		end)
+		UIKit.setEnabled(off, on > 0)
+		local withIt = table.clone(fitted)
+		table.insert(withIt, item.id)
+		local room = Config.CoolerLayout(rack.id, withIt) ~= nil
+		local fit = UIKit.button(if room then "Fit" else "No room", "Green", UDim2.new(0.5, -3, 1, 0), actions, function()
+			request("fitCooler", item.id, rack.anchor)
+		end)
+		off.LayoutOrder, fit.LayoutOrder = 1, 2
+		UIKit.setEnabled(fit, room and spare > 0)
 	end
-	if not any and #fitted == 0 then
+	if not any then
 		local none = UIKit.text("No coolers in your inventory. Buy one in the Shop.", "Body", UDim2.new(1, -8, 0, 26), rackList, Theme.Colour.Muted)
 		none.TextXAlignment, none.LayoutOrder = Enum.TextXAlignment.Left, nextOrder()
 	end

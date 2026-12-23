@@ -37,16 +37,20 @@ local bar: Frame
 local barLabel: TextLabel -- the rack in hand and how many are left
 local context: InputContext
 
--- Makes every part of a model a see-through, non-colliding ghost.
-local function ghost(model: Model)
+-- Makes every part of a model a see-through, non-colliding ghost (BuildController uses this and the arrow too).
+function PlacementController.ghost(model: Model, keepTexture: boolean?)
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
 			part.Transparency = 0.5
-			part.Material = Enum.Material.SmoothPlastic
-			if part:IsA("MeshPart") then
+			part.Material, part.MaterialVariant = Enum.Material.SmoothPlastic, ""
+			if part:IsA("MeshPart") and not keepTexture then
 				part.TextureID = ""
+			elseif part:IsA("PartOperation") then
+				part.UsePartColor = true
 			end
+		elseif part:IsA("Light") then
+			part:Destroy()
 		end
 	end
 end
@@ -67,13 +71,13 @@ local function buildPreview(id: string): Model
 		model.PrimaryPart = box
 	end
 	model.Name = "RackPreview"
-	ghost(model)
+	PlacementController.ghost(model)
 	return model
 end
 
 -- An arrow lying flat, pointing along -Z from its pivot: a shaft and two head bars, solid and glowing so it
 -- reads from a distance; aimAt colours it like the silhouette.
-local function buildArrow(): Model
+function PlacementController.buildArrow(): Model
 	local model = Instance.new("Model")
 	model.Name = "FacingArrow"
 	local function piece(size: Vector3, at: CFrame)
@@ -85,7 +89,7 @@ local function buildArrow(): Model
 	for _, side in { 1, -1 } do
 		piece(Vector3.new(1, 0.3, 2.6), CFrame.new(0, 0, -4) * CFrame.Angles(0, side * math.pi / 4, 0) * CFrame.new(0, 0, 1.05))
 	end
-	ghost(model)
+	PlacementController.ghost(model)
 	for _, child in model:GetChildren() do
 		local part = child :: BasePart
 		part.Transparency = 0
@@ -294,7 +298,7 @@ local function action(name: string, bindings: { Enum.KeyCode }, onPressed: () ->
 end
 
 function PlacementController.start()
-	arrow = buildArrow()
+	arrow = PlacementController.buildArrow()
 
 	context = Instance.new("InputContext")
 	context.Name = "PlacementContext"
