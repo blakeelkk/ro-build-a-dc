@@ -8,16 +8,17 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
 local UIKit = require(script.Parent:WaitForChild("UI"):WaitForChild("UIKit"))
 local Theme = require(script.Parent.UI.Theme)
+local ToolBar = require(script.Parent.UI.ToolBar)
 
 local UIController = {}
 
 local TAP = 44 -- minimum tap target height, in pixels
+local HINTS_WIDTH = 270 -- the prompt card
 
 local shopRequest: RemoteFunction
 local state: any = nil
@@ -46,6 +47,8 @@ local rackList: ScrollingFrame
 local buildPanel: Frame
 local buildList: ScrollingFrame
 local render: () -> ()
+local syncTray: () -> () = function() end -- shows or hides the hotbar and the prompt card
+local building = false
 
 -- Set by PlacementController; the Inventory panel's "Place" button on a rack calls it.
 UIController.placeRackHandler = nil :: ((rackId: string) -> ())?
@@ -53,6 +56,12 @@ UIController.placeRackHandler = nil :: ((rackId: string) -> ())?
 UIController.onPlacePiece = nil :: ((itemId: string) -> ())?
 UIController.onFloorMode = nil :: (() -> ())?
 UIController.onPickUpMode = nil :: (() -> ())?
+
+-- BuildController calls this when its buttons show and hide.
+function UIController.setBuilding(on: boolean)
+	building = on
+	syncTray()
+end
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
 	local instance = Instance.new(className)
@@ -752,8 +761,8 @@ function UIController.start(remotes: Folder)
 	overheatBanner, setOverheat = UIKit.banner("heat", "Red", gui)
 
 	-- The hotbar first: panels end above it.
-	local tray = UIKit.hotbar(gui)
-	tray.ZIndex = 7 -- above the panels (5), so the open screen's tile shows and the others stay one tap away
+	local hotbar, tray, tools = UIKit.hotbar(gui)
+	hotbar.ZIndex = 7 -- above the panels (5), so the open screen's tile shows and the others stay one tap away
 
 	local shopBar
 	shopPanel, shopList, shopBar = panel("Shop", "shop", "Red")
@@ -798,39 +807,24 @@ function UIController.start(remotes: Folder)
 		end
 	end)
 
-	-- Custom-style prompts (the rack's) show as hints above the hotbar instead of over the rack: one row
-	-- per prompt naming its key. A row is also a button, so touch players can tap or hold it.
-	local hints = make("Frame", {
-		Name = "Hints",
-		Size = UDim2.fromOffset(360, 0), -- clear of the HUD column on a landscape phone
-		AutomaticSize = Enum.AutomaticSize.Y,
-		AnchorPoint = Vector2.new(0.5, 1),
-		BackgroundTransparency = 1,
-	}, gui)
-	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, hints)
-	local hintRows: { [ProximityPrompt]: GuiButton } = {}
+	-- Custom-style prompts (the racks' and the wood stand's) show on a card in the bottom-left corner instead of over
+	-- the thing itself: a row per prompt naming its key. A row is also a button, so touch players can tap or hold it.
+	-- The server names each prompt's icon and accent in attributes.
+	local card, setCard, fitCard = UIKit.promptCard(HINTS_WIDTH, gui)
+	local hintRows: { [ProximityPrompt]: { row: GuiButton, fill: Frame } } = {}
 	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
 		if prompt.Style ~= Enum.ProximityPromptStyle.Custom or hintRows[prompt] then
 			return
 		end
-		local touch = inputType == Enum.ProximityPromptInputType.Touch
-		local key = if inputType == Enum.ProximityPromptInputType.Gamepad
-			then string.gsub(prompt.GamepadKeyCode.Name, "^Button", "")
-			else prompt.KeyboardKeyCode.Name
-		-- a slanted dark row: the key in a white square on the left, then what it does
-		local row = UIKit.button("", "NavyDeep", UDim2.new(1, 0, 0, Theme.Tap), hints, function() end)
-		row.LayoutOrder = if prompt.HoldDuration > 0 then 2 else 1
-		local text = row:FindFirstChildWhichIsA("TextLabel") :: TextLabel
-		text.Text = `{if prompt.HoldDuration > 0 then (if touch then "Hold  " else "Hold ") else (if touch then "Tap  " else "")}{prompt.ActionText} · {prompt.ObjectText}`
-		text.TextXAlignment = Enum.TextXAlignment.Left
-		text.Position, text.Size = UDim2.fromOffset(if touch then 18 else 52, 0), UDim2.new(1, if touch then -30 else -64, 1, 0)
-		if not touch then
-			local k = UIKit.keybind(key, row)
-			k.AnchorPoint, k.Position, k.Size = Vector2.new(0, 0.5), UDim2.new(0, 18, 0.5, 0), UDim2.fromOffset(26, 26)
+		local key: string? = prompt.KeyboardKeyCode.Name
+		if inputType == Enum.ProximityPromptInputType.Gamepad then
+			key = string.gsub(prompt.GamepadKeyCode.Name, "^Button", "")
+		elseif inputType == Enum.ProximityPromptInputType.Touch then
+			key = nil
 		end
-		-- a hold fills a green strip inside the row's slanted ends
-		local track = make("Frame", { Name = "Track", Size = UDim2.new(1, -36, 0, 4), Position = UDim2.new(0, 18, 1, -8), BackgroundTransparency = 1, ClipsDescendants = true }, row)
-		make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = Theme.Colour.Green }, track)
+		local hold = prompt.HoldDuration > 0
+		local row, fill = UIKit.promptRow(if hold then `Hold to {string.lower(prompt.ActionText)}` else prompt.ActionText, if hold then "Blue" else "Green", key, card)
+		row.LayoutOrder = if hold then 2 else 1
 		row.MouseButton1Down:Connect(function()
 			prompt:InputHoldBegin()
 		end)
@@ -839,31 +833,34 @@ function UIController.start(remotes: Folder)
 				prompt:InputHoldEnd()
 			end)
 		end
-		hintRows[prompt] = row
+		hintRows[prompt] = { row = row, fill = fill }
+		setCard(prompt.ObjectText, prompt:GetAttribute("Icon") or "", prompt:GetAttribute("Accent") or "Steel")
+		card.Position = UIKit.bottomLeft(HINTS_WIDTH)
+		syncTray()
 	end)
 	ProximityPromptService.PromptHidden:Connect(function(prompt: ProximityPrompt)
-		local row = hintRows[prompt]
-		if row then
-			row:Destroy()
+		local hint = hintRows[prompt]
+		if hint then
+			hint.row:Destroy()
 			hintRows[prompt] = nil
+			syncTray()
 		end
 	end)
 	-- A hold fills its row, left to right, over the hold time
 	ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt: ProximityPrompt)
-		local row = hintRows[prompt]
-		if row then
-			TweenService:Create((row :: any).Track.Fill, TweenInfo.new(prompt.HoldDuration), { Size = UDim2.fromScale(1, 1) }):Play()
+		local hint = hintRows[prompt]
+		if hint then
+			TweenService:Create(hint.fill, TweenInfo.new(prompt.HoldDuration), { Size = UDim2.fromScale(1, 1) }):Play()
 		end
 	end)
 	ProximityPromptService.PromptButtonHoldEnded:Connect(function(prompt: ProximityPrompt)
-		local row = hintRows[prompt]
-		if row then
-			TweenService:Create((row :: any).Track.Fill, TweenInfo.new(0.1), { Size = UDim2.fromScale(0, 1) }):Play()
+		local hint = hintRows[prompt]
+		if hint then
+			TweenService:Create(hint.fill, TweenInfo.new(0.1), { Size = UDim2.fromScale(0, 1) }):Play()
 		end
 	end)
 
-	-- The hotbar: one tile per screen, in that screen's accent. It sits just above Roblox's own tool bar (the
-	-- axes), and the hints sit above it. Each tile rises while its panel is open, however the panel was opened.
+	-- The hotbar: one tile per screen, in that screen's accent, beside the player's tools (ToolBar). Each tile rises while its panel is open, however the panel was opened.
 	local all = { shopPanel, inventoryPanel, rackPanel, buildPanel }
 	local function toggle(open: Frame)
 		return function()
@@ -877,15 +874,16 @@ function UIController.start(remotes: Folder)
 			render()
 		end
 	end
-	-- On a short screen a panel covers the hotbar's height, so the hotbar hides while one is open; the prompt hints
-	-- always do.
-	local function syncTray()
+	-- On a short screen a panel covers the hotbar's height, so the hotbar hides while one is open, and while the
+	-- building buttons need the space. The prompt card always hides behind an open panel.
+	syncTray = function()
 		local anyOpen = false
 		for _, p in all do
 			anyOpen = anyOpen or p.Visible
 		end
-		tray.Visible = not (anyOpen and UIKit.short())
-		hints.Visible = not anyOpen -- the prompt hints sit where an open panel's bottom is
+		hotbar.Visible = not ((anyOpen or building) and UIKit.short())
+		fitCard()
+		card.Visible = card.Visible and not anyOpen
 	end
 	for _, p in all do
 		p:GetPropertyChangedSignal("Visible"):Connect(syncTray)
@@ -899,18 +897,7 @@ function UIController.start(remotes: Folder)
 			UIKit.setTileOpen(tile, (spec[4] :: Frame).Visible)
 		end)
 	end
-	-- Roblox's tool bar takes the bottom 70 px; on touch the tray also clears the thumbstick's top edge.
-	local function placeHotbar()
-		local lift = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 80 else 72
-		tray.Position = UDim2.new(0.5, 0, 1, -lift)
-		-- centred above the tray; on a short screen at the left, clear of the HUD column
-		local left = UIKit.short()
-		hints.AnchorPoint = Vector2.new(if left then 0 else 0.5, 1)
-		hints.Position = UDim2.new(if left then 0 else 0.5, if left then 12 else 0, 1, -lift - tray.Size.Y.Offset - 16)
-		UIKit.fitPanels()
-	end
-	placeHotbar()
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(placeHotbar)
+	ToolBar.start(tools)
 
 	stateUpdate.OnClientEvent:Connect(onState)
 end

@@ -106,15 +106,17 @@ function PlotService.rackPosition(player: Player, anchorKey: string): Vector3?
 	return nil
 end
 
-local function makePrompt(action: string, objectText: string, key: Enum.KeyCode, hold: number, parent: Instance): ProximityPrompt
+local function makePrompt(action: string, rack: any, key: Enum.KeyCode, hold: number, parent: Instance): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = action
-	prompt.ObjectText = objectText
+	prompt.ObjectText = rack.name
 	prompt.KeyboardKeyCode = key
 	prompt.HoldDuration = hold
 	prompt.MaxActivationDistance = Config.RackRange
 	prompt.RequiresLineOfSight = false
-	prompt.Style = Enum.ProximityPromptStyle.Custom -- drawn by the client as a hint above the hotbar, off the rack
+	prompt.Style = Enum.ProximityPromptStyle.Custom -- drawn by the client on its prompt card, with this icon and accent
+	prompt:SetAttribute("Icon", rack.id)
+	prompt:SetAttribute("Accent", "Purple")
 	prompt.Parent = parent
 	return prompt
 end
@@ -314,10 +316,9 @@ local function buildRack(owner: Player, anchor: string, contents: any, frame: CF
 	end
 	buildCooler(model, contents, cframe)
 
-	makePrompt("Open rack", rack.name, Enum.KeyCode.E, 0, body).Name = "OpenPrompt"
-	local pickUp = makePrompt("Pick up", rack.name, Enum.KeyCode.F, 1, body)
+	makePrompt("Open rack", rack, Enum.KeyCode.E, 0, body).Name = "OpenPrompt"
+	local pickUp = makePrompt("Pick up", rack, Enum.KeyCode.F, 1, body)
 	pickUp.Name = "PickUpPrompt"
-	pickUp.UIOffset = Vector2.new(0, 60)
 	pickUp.Triggered:Connect(function(who: Player)
 		if who ~= owner then
 			return

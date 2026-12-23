@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
@@ -449,46 +450,145 @@ end
 
 ----- 4.8 hotbar -----
 
--- The tray along the bottom centre; tiles go inside it, left to right in LayoutOrder.
-function UIKit.hotbar(parent: Instance): ImageLabel
-	local t_ = sprite("ImageLabel", "slant_bar", C.NavyDeep, {
+-- Phones: the tool tiles are smaller and have no name.
+function UIKit.compact(): boolean
+	local camera = Workspace.CurrentCamera
+	return short() or (camera ~= nil and camera.ViewportSize.X < 800)
+end
+
+-- The bottom centre: a tray of screens and a tray of tools, side by side. In portrait the tools go underneath, and
+-- the gap lifts the screens above the jump button.
+function UIKit.hotbar(parent: Instance): (Frame, ImageLabel, ImageLabel)
+	local bar = new("Frame", {
 		Name = "Hotbar",
-		Size = UDim2.fromOffset(0, if short() then 68 else 84),
 		AutomaticSize = Enum.AutomaticSize.X,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -8),
+		BackgroundTransparency = 1,
 	}, parent)
-	tray = t_
-	new("UIPadding", { PaddingLeft = UDim.new(0, 26), PaddingRight = UDim.new(0, 26), PaddingTop = UDim.new(0, 6) }, t_)
-	new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Top,
-		Padding = UDim.new(0, 12),
+	tray = bar
+	local row = new("UIListLayout", {
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, t_)
-	return t_
+	}, bar)
+	local function newTray(name: string, order: number): ImageLabel
+		local t_ = sprite("ImageLabel", "slant_bar", C.NavyDeep, { Name = name, LayoutOrder = order, AutomaticSize = Enum.AutomaticSize.X }, bar)
+		new("UIPadding", { PaddingLeft = UDim.new(0, 26), PaddingRight = UDim.new(0, 26), PaddingTop = UDim.new(0, 6) }, t_)
+		new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
+			Padding = UDim.new(0, 12),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}, t_)
+		return t_
+	end
+	local screens, tools = newTray("Screens", 1), newTray("Tools", 2)
+	local function place()
+		local stacked = UIKit.compact() and not short()
+		local gap, high, low = if stacked then 24 else 0, if short() then 68 else 84, if UIKit.compact() then 60 else 84
+		row.FillDirection = if stacked then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
+		row.Padding = UDim.new(0, gap)
+		screens.Size, tools.Size = UDim2.fromOffset(0, high), UDim2.fromOffset(0, low)
+		bar.Size = UDim2.fromOffset(0, if stacked then high + gap + low else high)
+		UIKit.fitPanels()
+	end
+	place()
+	if Workspace.CurrentCamera then
+		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(place)
+	end
+	return bar, screens, tools
 end
 
--- A square tile in its screen's accent with the icon poking out of the top. The returned button carries the name
--- (the tutorial outlines it); its holder sits in the tray's layout so the tile can rise inside it.
-function UIKit.hotbarTile(text: string, icon: string, accent: string, parent: Instance, onClick: () -> ()): ImageButton
-	local side = if short() then 56 else 72 -- compact on landscape phones
+-- How far up from the bottom edge the hotbar reaches, its icons included.
+function UIKit.hotbarTop(): number
+	return if tray then tray.Size.Y.Offset - tray.Position.Y.Offset + 14 else 0
+end
+
+-- The bottom-left spot for something this wide, bottom-left anchored: the corner itself, lifted above the thumbstick
+-- on touch, and above the hotbar where the two would meet.
+function UIKit.bottomLeft(width: number): UDim2
+	local up = if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then 16 elseif short() then 104 else 186
+	if tray then
+		local gui = tray:FindFirstAncestorWhichIsA("ScreenGui") :: ScreenGui
+		local scale = (gui:FindFirstChild("KitScale") :: UIScale).Scale
+		if 16 + width + 8 > (tray.AbsolutePosition.X - gui.AbsolutePosition.X) / scale then
+			up = math.max(up, UIKit.hotbarTop() + 4)
+		end
+	end
+	return UDim2.new(0, 16, 1, -up)
+end
+
+-- A square tile in its accent with the icon poking out of the top. The returned button carries the name (the
+-- tutorial outlines it); its holder sits in the tray's layout so the tile can rise inside it.
+-- small: 48 px and without the name (the tools on phones)
+function UIKit.hotbarTile(text: string, icon: string, accent: string, parent: Instance, onClick: () -> (), small: boolean?): ImageButton
+	local side = if small then 48 elseif short() then 56 else 72 -- compact on landscape phones
 	local holder = new("Frame", { Name = text .. "Slot", Size = UDim2.fromOffset(side, side), BackgroundTransparency = 1 }, parent)
 	local t = new("ImageButton", { Name = text, Size = UDim2.fromScale(1, 1), BackgroundColor3 = colourOf(accent), AutoButtonColor = false, ImageTransparency = 1 }, holder)
 	corner(t)
 	tile("stripes", 0, t, 64)
 	new("UIScale", {}, t)
+	new("UIStroke", { Name = "InHand", Color = C.White, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Enabled = false }, t)
 	new("ImageLabel", { Name = "Icon", Image = Theme.Icon[icon] or "", BackgroundTransparency = 1, Size = UDim2.fromScale(0.89, 0.89), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -side / 6), ZIndex = 2 }, t)
-	local chip = UIKit.chip(text, accent .. "Dark", t)
-	chip.AnchorPoint, chip.Position, chip.ZIndex = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, 6), 3
+	if not small then
+		local chip = UIKit.chip(text, accent .. "Dark", t)
+		chip.AnchorPoint, chip.Position, chip.ZIndex = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, 6), 3
+	end
 	onPress(t, onClick)
 	return t
 end
 
--- The open screen's tile rises 12 px and grows to 1.15.
-function UIKit.setTileOpen(t: ImageButton, open: boolean)
+-- The open screen's tile, or the tool in hand, rises 12 px and grows to 1.15. outline: also a white edge (tools).
+function UIKit.setTileOpen(t: ImageButton, open: boolean, outline: boolean?)
+	(t:FindFirstChild("InHand") :: UIStroke).Enabled = open and outline == true
 	tween(t, 0.15, { Position = UDim2.fromOffset(0, if open then -12 else 0) }, Enum.EasingStyle.Back)
 	tween(t:FindFirstChildWhichIsA("UIScale") :: UIScale, 0.15, { Scale = if open then 1.15 else 1 }, Enum.EasingStyle.Back)
+end
+
+----- 4.12 prompt card -----
+
+-- What the player can do with the thing they stand at: its icon and name on a slanted ribbon, and a row per action.
+-- Returns the card, the header's setter, and a fit to call after adding or removing rows (it hides when empty).
+function UIKit.promptCard(width: number, parent: Instance): (Frame, (title: string, icon: string, accent: string) -> (), () -> ())
+	local card = new("Frame", { Name = "PromptCard", AnchorPoint = Vector2.new(0, 1), BackgroundColor3 = C.Navy, Visible = false }, parent)
+	corner(card)
+	local frame = new("UIStroke", { Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, card)
+	tile("stripes", 0.85, card, 64)
+	local ribbon = sprite("ImageLabel", "slant_ribbon", C.Steel, { Name = "Ribbon", Size = UDim2.new(1, -20, 0, 40), Position = UDim2.fromOffset(12, -18), ZIndex = 2 }, card)
+	local name = UIKit.text("", "Heading", UDim2.new(1, -72, 1, 0), ribbon)
+	name.Position, name.TextXAlignment, name.ZIndex = UDim2.fromOffset(54, 0), Enum.TextXAlignment.Left, 3
+	name.TextWrapped, name.TextScaled = false, true
+	new("UITextSizeConstraint", { MaxTextSize = Theme.Text.Heading.size }, name)
+	local art = new("ImageLabel", { Name = "Icon", BackgroundTransparency = 1, Size = UDim2.fromOffset(68, 68), Position = UDim2.fromOffset(-8, -36), ZIndex = 4 }, card)
+	local rows = new("Frame", { Name = "Rows", Size = UDim2.new(1, -20, 1, -40), Position = UDim2.fromOffset(10, 32), BackgroundTransparency = 1, ZIndex = 2 }, card)
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, rows)
+	return card, function(title: string, icon: string, accent: string)
+		name.Text, art.Image = title, Theme.Icon[icon] or ""
+		ribbon.ImageColor3, ribbon.BackgroundColor3, frame.Color = colourOf(accent), colourOf(accent), colourOf(accent .. "Dark")
+	end, function()
+		local count = 0
+		for _, child in rows:GetChildren() do
+			count += if child:IsA("GuiObject") then 1 else 0
+		end
+		card.Size = UDim2.fromOffset(width, 34 + count * (Theme.Tap + 6))
+		card.Visible = count > 0
+	end
+end
+
+-- One action on a prompt card: a button with its key on the left (nil on touch). Returns the button and the strip that
+-- fills while it is held.
+function UIKit.promptRow(text: string, kind: string, key: string?, card: Frame): (ImageButton, Frame)
+	local row = UIKit.button(text, kind, UDim2.new(1, 0, 0, Theme.Tap), (card :: any).Rows, function() end)
+	if key then
+		local label = row:FindFirstChildWhichIsA("TextLabel") :: TextLabel
+		label.TextXAlignment, label.Position, label.Size = Enum.TextXAlignment.Left, UDim2.fromOffset(52, 0), UDim2.new(1, -64, 1, -6)
+		local k = UIKit.keybind(key, row)
+		k.AnchorPoint, k.Position, k.Size = Vector2.new(0, 0.5), UDim2.new(0, 16, 0.5, -3), UDim2.fromOffset(26, 26)
+	end
+	local left = if key then 52 else 18 -- in line with the words
+	local track = new("Frame", { Name = "Track", Size = UDim2.new(1, -left - 18, 0, 4), Position = UDim2.new(0, left, 1, -11), BackgroundTransparency = 1 }, row)
+	return row, new("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.White, BorderSizePixel = 0, ZIndex = 3 }, track)
 end
 
 ----- 4.11 banner -----
@@ -712,7 +812,7 @@ local function fitPanel(frame: GuiObject)
 	end
 end
 
--- Call after moving the hotbar.
+-- The hotbar calls this when it changes shape.
 function UIKit.fitPanels()
 	for frame in panels do
 		fitPanel(frame)

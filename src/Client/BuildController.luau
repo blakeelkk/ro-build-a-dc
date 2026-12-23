@@ -322,6 +322,7 @@ local function close()
 	bar.Visible = false
 	context.Enabled = false
 	ProximityPromptService.Enabled = true
+	UIController.setBuilding(false)
 end
 
 -- Shows the bar with the buttons this mode uses. Call close() first; for a piece, set pieceId before this.
@@ -337,21 +338,22 @@ local function open(newMode: "floor" | "piece" | "pickup")
 	end
 	local removeLabel = buttons.Remove:FindFirstChildWhichIsA("TextLabel") :: TextLabel
 	removeLabel.Text = if removing then "Lay floors" else "Remove floors"
-	-- Desktop: bottom left. Touch: bottom centre, between the thumbstick and the jump button (about 150 px each),
+	-- Desktop: bottom left. Touch: above the hotbar (in its place on short screens), between the thumbstick and the jump button (about 150 px each),
 	-- shrunk only if the buttons can't fit there.
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local width = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize.X or 1000
 	bar.AnchorPoint = if touch then Vector2.new(0.5, 1) else Vector2.new(0, 1)
-	bar.Position = if touch then UDim2.new(0.5, 0, 1, -8) else UDim2.new(0, 16, 1, -16)
 	local needed = -8
 	for _, b in buttons do
 		needed += if b.Visible then b.Size.X.Offset + 8 else 0
 	end
 	barScale.Scale = if touch then math.min(1, (width - 300) / needed) else 1 -- full size (44 px taps) unless it can't fit
+	bar.Position = if touch then UDim2.new(0.5, 0, 1, if UIKit.short() then -8 else -UIKit.hotbarTop() - 4) else UIKit.bottomLeft(math.max(needed, barLabel.Size.X.Offset))
 	rowLayout.HorizontalAlignment = if touch then Enum.HorizontalAlignment.Center else Enum.HorizontalAlignment.Left
 	barLabel.Position = UDim2.fromOffset(if touch then (bar.Size.X.Offset - barLabel.Size.X.Offset) / 2 else 0, 0)
 	bar.Visible = true
 	context.Enabled = true
+	UIController.setBuilding(true)
 	ProximityPromptService.Enabled = false -- the racks' prompts use E and F, which building needs (E raises a roof)
 	updateLabel()
 	aimAt(UserInputService:GetMouseLocation())

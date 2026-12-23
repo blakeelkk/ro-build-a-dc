@@ -30,9 +30,9 @@ The style was studied from the owner's chosen reference, a paid "studs" UI pack 
 | File | What it is |
 | --- | --- |
 | `src/Client/UI/Theme.luau` | Every colour (each accent with a darker partner), the rarity colours, the font and type sizes, and the sprite and icon asset IDs. |
-| `src/Client/UI/UIKit.luau` | The parts: `text`, `button` (+ `setEnabled`), `panel` (+ `open`, `close`), `popup`, `tab`, `chip`, `badge`, `keybind`, `bar`, `card`, `currencyBar`, `hotbar` and `hotbarTile`, `banner`, `toggle`, `slider`, `row`, `toast`, and `scaled` for each ScreenGui. |
+| `src/Client/UI/UIKit.luau` | The parts: `text`, `button` (+ `setEnabled`), `panel` (+ `open`, `close`), `popup`, `tab`, `chip`, `badge`, `keybind`, `bar`, `card`, `currencyBar`, `hotbar` and `hotbarTile`, `promptCard` and `promptRow`, `banner`, `toggle`, `slider`, `row`, `toast`, and `scaled` for each ScreenGui. |
 
-Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.Theme`). The controllers that use them: `UIController` (HUD, hotbar, Shop, Inventory, Rack, Build, toasts, banners, the offline popup, prompt hints), `TutorialController`, `SettingsController`, `PlacementController` and `BuildController`. The server's "Tile cleared!" label in `ForestService` sets the font, gold and stroke by hand, because server code can't require the client kit.
+Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.Theme`). The controllers that use them: `UIController` (HUD, hotbar, Shop, Inventory, Rack, Build, toasts, banners, the offline popup, the prompt card), `UI/ToolBar` (the tools), `TutorialController`, `SettingsController`, `PlacementController` and `BuildController`. The server's "Tile cleared!" label in `ForestService` sets the font, gold and stroke by hand, because server code can't require the client kit.
 
 > [!tip] Sprites fail safe
 > Every sprite-backed part starts with a flat background in its own colour, and turns it see-through once the image has loaded. A sprite that never loads still shows a readable flat block.
@@ -40,7 +40,7 @@ Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.
 ## Screens
 
 - **HUD (top right):** Cash and Wood bars that count up, income under Cash, the wood's sale price, and thin Power and Heat bars (electric and icy; each goes red at its limit).
-- **Hotbar (bottom centre):** Shop, Inventory and Build tiles. The open screen's tile rises and grows. The tiles keep the names `ShopButton`, `InventoryButton` and `BuildButton` for the [[Tutorial]]. The tray sits just above Roblox's own tool bar (the axes) and draws above panels.
+- **Hotbar (bottom centre):** Shop, Inventory and Build tiles. The open screen's tile rises and grows. The tiles keep the names `ShopButton`, `InventoryButton` and `BuildButton` for the [[Tutorial]]. It draws above panels. Beside them, `UI/ToolBar.luau` shows the player's tools in place of Roblox's own tool bar (switched off): a tile per tool with its item icon, name and number key, cheapest first. Tap a tile or press its number to take the tool out or put it away; L1 and R1 step through them on a gamepad. The one in hand is raised with a white edge.
 - **Shop:** five icon tabs (Racks, Servers, Power, Cooling, Axes) and a grid of item cards: count chip, tier chip, name, stats, and a Buy (short prices like "$12K") and Sell button. Counts update in place, so nothing moves under a finger. Sell asks first, here and in Build: what you get back, and a warning when it would come out of a rack or off the plot.
 - **Inventory:** cards for racks waiting to be placed (Place) and servers waiting ("Open a rack to place"). See [[Server Inventory]].
 - **Rack:** titled with the rack's name; a heat-versus-cooling bar, one row per kind of cooler (icon, "2 of 5 attached", Take off, Fit), then each bay as a box with its servers as small tier cards (with "+50%" when the tier matches) and Take out, plus Place for free slots, which lists your spare servers with their icons. See [[Racks and Servers]].
@@ -51,13 +51,14 @@ Screens are built only from `UIKit` parts and take colours from `Theme` (`UIKit.
 - **Popups:** "Welcome back" for [[Offline Earnings]] (the amount counts up); the tutorial's "Next step" card.
 - **Placement bars:** kit buttons with the key in a white chip (Turn R, Cancel Q; Lower Q, Raise E, Done X), and what's in hand on a dark strip (a piece or a rack, with how many are left).
 - **Settings:** a slanted gear with the settings icon opens a steel popup with three sliders. See [[Settings and Sound]].
-- **Prompt hints:** a rack's prompts show as slanted rows with the key in a white square, above the hotbar. They hide while a panel is open.
+- **Prompt card (bottom left):** what you can do with the rack or wood stand you're standing at: its icon and name on a ribbon, and a button per action with its key. Holding fills a white strip. On touch the buttons are tapped or held, and the card sits above the thumbstick. It hides while a panel is open or something is being placed. The server sets each prompt's `Icon` and `Accent` attributes and its `Custom` style.
 
 ## Phones and small screens
 
 | Screen | What changes |
 | --- | --- |
-| **Short** (under 600 tall: landscape phones) | Panels are 80% of the height and sit left of the HUD. Tabs 52 tall, item cards 96 px without their stats line, hotbar tiles 56 px, and the hotbar hides while a panel is open. The HUD drops the wood's sale price; prompt hints move left. |
+| **Short** (under 600 tall: landscape phones) | Panels are 80% of the height and sit left of the HUD. Tabs 52 tall, item cards 96 px without their stats line, hotbar tiles 56 px (tools 48 px, without names), and the hotbar hides while a panel is open or while building. The HUD drops the wood's sale price. |
+| **Under 800 px wide** (portrait phones) | The tools go under the screens' tiles, 48 px and without names. |
 | **Narrow** (under 1,220 wide: portrait phones, tablets) | Panels start below the HUD instead of beside it, and tabs shrink to fit. In panels under 420 wide, rows with an icon put their buttons under the text. |
 | **Tall** | A panel ends just above the hotbar and grows up to 720 × 480. |
 
