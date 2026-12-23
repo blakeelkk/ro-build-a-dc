@@ -73,7 +73,7 @@ A server fits any rack of its tier or higher (see [[#Bays and slots]]). A server
 
 Coolers fit onto racks; they no longer sit along the plot's front wall. Design: `docs/superpowers/specs/2026-12-18-rack-cooling-design.md` (and its "Revision"). Plan: `docs/superpowers/plans/2026-12-18-multi-coolers.md`.
 
-- **Fitting:** buy a cooler in the Cooling tab and it goes to the inventory. Open a rack and fit it, or take it off again, in the panel's Cooling section. A rack takes **several coolers** while there's room (`Config.CoolerLayout`); otherwise you get "No room on this rack".
+- **Fitting:** buy a cooler in the Cooling tab and it goes to the inventory. Open a rack and fit it, or take it off again, in the panel's Cooling section: one row per kind of cooler you have, with "2 of 5 attached" (on this rack, out of those plus your spares). A rack takes **several coolers** while there's room (`Config.CoolerLayout`); otherwise you get "No room on this rack".
 - **Mounts:**
   - Box Fan: on top.
   - Air Conditioner and Liquid Cooling: on the sides.

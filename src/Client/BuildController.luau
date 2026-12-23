@@ -2,8 +2,9 @@
 -- BuildController (v0.5): laying floors, placing wall and roof pieces, picking them up, and the tier-up banner.
 -- Three modes, one at a time, each with a bar of buttons at the bottom left:
 --   floor:  click cleared tiles to lay a floor (or, switched to Remove, floored tiles to take it up)
---   piece:  a see-through ghost of the piece follows the pointer, snapping to the nearest tile edge (walls,
---           gables, eaves) or tile (roof pieces). R turns it, Q / E (or the ▼ ▲ buttons) lower and raise a roof.
+--   piece:  a see-through silhouette of the piece itself follows the pointer, as a rack's does, snapping to the
+--           nearest tile edge (walls, gables, eaves) or tile (roof pieces). An arrow points out of the building from an
+--           edge piece, or toward a roof piece's low side. R turns a roof, Q / E lower and raise it.
 --   pickup: click a placed wall, roof or edge piece to move it back to the inventory.
 -- Green when the shared Building checks would pass, red otherwise; the server decides either way.
 -- Inputs go through an InputContext, enabled only while a mode is on, as PlacementController does.
@@ -19,7 +20,9 @@ local Workspace = game:GetService("Workspace")
 
 local AudioController = require(script.Parent.AudioController)
 local Building = require(ReplicatedStorage:WaitForChild("Building"))
+local BuildingShapes = require(ReplicatedStorage:WaitForChild("BuildingShapes"))
 local Config = require(ReplicatedStorage:WaitForChild("DataCenterConfig"))
+local PlacementController = require(script.Parent.PlacementController)
 local UIController = require(script.Parent.UIController)
 local UIKit = require(script.Parent:WaitForChild("UI"):WaitForChild("UIKit"))
 
@@ -41,7 +44,9 @@ local facing = 0
 local height = Config.RoofMin
 local target: string? = nil -- the tile or edge under the pointer
 local lastPoint = Vector2.zero
-local ghost: BasePart? = nil
+local ghost: Model? = nil
+local ghostKey = "" -- what the ghost shows, so it's only rebuilt when that changes
+local arrow: Model
 local highlight: Highlight
 local picked: Model? = nil -- pickup mode: the piece under the pointer
 local context: InputContext
@@ -153,45 +158,73 @@ local function looksValid(): boolean
 	return table.find(unheld, target) == nil
 end
 
--- The ghost's CFrame and size for the current target, in plot space (nil when there's nothing to show).
-local function ghostPose(): (CFrame?, Vector3?, string?)
-	if not target then
-		return nil, nil, nil
-	end
-	local function tileCentre(x: number, y: number, h: number): Vector3
-		return Vector3.new((x - MID) * T, h, (y - MID) * T)
-	end
-	if mode == "floor" then
-		local x, y = Config.TileXY(target)
-		return CFrame.new(tileCentre(x :: number, y :: number, FLOOR_TOP + 0.3)), Vector3.new(T, 0.6, T), "Part"
-	end
+-- The roof beside an edge, if any.
+local function roofBeside(s: Building.Storey, edge: string): Building.Roof?
+	local a, b = Building.EdgeTiles(edge)
+	return (a and s.roofs[a]) or (b and s.roofs[b]) or nil
+end
+
+-- The current piece (or floor tile) at the target, drawn as the server would and turned into a ghost.
+local function buildGhost(frame: CFrame, key: string, s: Building.Storey): Model
+	local model = Instance.new("Model")
+	model.Name = "BuildGhost"
+	local b = { frame = frame, folder = model }
 	local item = pieceItem()
-	if not item then
-		return nil, nil, nil
-	end
-	if isEdgePiece() then
-		local sx, sy, side = string.match(target, "^(%d+),(%d+),([nw])$")
-		local c = tileCentre(tonumber(sx) :: number, tonumber(sy) :: number, 0)
-		local at = if side == "n" then CFrame.new(c - Vector3.new(0, 0, T / 2)) else CFrame.new(c - Vector3.new(T / 2, 0, 0)) * CFrame.Angles(0, math.pi / 2, 0)
-		if item.category == "Wall" then
-			local h = Config.WallHeight[item.buildTier]
-			return at * CFrame.new(0, FLOOR_TOP + h / 2, 0), Vector3.new(T, h, 1), "Part"
+	if mode == "floor" then
+		local x, y = Config.TileXY(key)
+		local slab = Instance.new("Part")
+		slab.Size = Vector3.new(T, 0.6, T)
+		slab.CFrame = frame * CFrame.new(((x :: number) - MID) * T, FLOOR_TOP + 0.3, ((y :: number) - MID) * T)
+		slab.Parent = model
+	elseif item.category == "Wall" then
+		BuildingShapes.wall(b, key, item.id)
+	elseif isEdgePiece() then
+		BuildingShapes.edge(b, s, key, item.id)
+		if #model:GetChildren() == 0 then -- no sloped roof beside it to shape it: show it as it looks on a ridge
+			local before, after = Building.EdgeTiles(key)
+			local beside = roofBeside(s, key)
+			local trial = table.clone(s)
+			trial.roofs = {
+				[(after or before) :: string] = {
+					id = `roof_{item.buildTier}_ridge`,
+					height = if beside then beside.height else height,
+					facing = if (string.sub(key, -1) == "w") == (item.kind == "gable") then 0 else 1,
+				},
+			}
+			BuildingShapes.edge(b, trial, key, item.id)
 		end
-		-- a gable or eave: at the height of the roof beside it
-		local s = storey()
-		local a, b = Building.EdgeTiles(target)
-		local roof = s and ((a and s.roofs[a]) or (b and s.roofs[b]))
-		local base = if roof then roof.height else height
-		return at * CFrame.new(0, FLOOR_TOP + base + 1, 0), Vector3.new(T, 2, 1), "Part"
+	else
+		BuildingShapes.roof(b, key, { id = item.id, height = height, facing = facing })
 	end
-	local x, y = Config.TileXY(target)
-	local base = CFrame.new(tileCentre(x :: number, y :: number, FLOOR_TOP + height)) * CFrame.Angles(0, facing * math.pi / 2, 0)
-	if item.kind == "flat" or item.kind == "skylight" then
-		return base * CFrame.new(0, 0.5, 0), Vector3.new(T, 1, T), "Part"
+	local wall = mode == "piece" and item.category == "Wall"
+	PlacementController.ghost(model, wall)
+	if wall then -- a flat slab whose window or door is in its texture: keep that, and show the colour as an outline and tint
+		local outline = Instance.new("SelectionBox")
+		outline.LineThickness, outline.SurfaceTransparency = 0.15, 0.65
+		outline.Adornee, outline.Parent = model, model
 	end
-	-- a wedge, low toward the facing (a WedgePart is high at its +Z, so turned half round)
-	local rise = if item.kind == "ridge" then Config.RoofPitch / 2 else Config.RoofPitch
-	return base * CFrame.new(0, rise / 2, 0) * CFrame.Angles(0, math.pi, 0), Vector3.new(T, rise, T), "WedgePart"
+	return model
+end
+
+-- The arrow's place and direction in plot space.
+local function arrowPose(key: string, s: Building.Storey): CFrame
+	local at: Vector3, out: Vector3
+	if isEdgePiece() then
+		local edge = BuildingShapes.edgeFrame(key)
+		local before, after = Building.EdgeTiles(key)
+		local wall = pieceItem().category == "Wall"
+		local inside: { [string]: any } = if wall then s.floors else s.roofs
+		-- away from the tile it belongs to; the edge's frame faces the second tile
+		out = edge.LookVector * (if after and inside[after] and not (before and inside[before]) then 1 else -1)
+		local roof = roofBeside(s, key)
+		at = edge.Position + out * 1.5 + Vector3.new(0, if wall then 0 elseif roof then roof.height else height, 0)
+	else
+		local x, y = Config.TileXY(key)
+		out = Vector3.new(math.sin(facing * math.pi / 2), 0, math.cos(facing * math.pi / 2))
+		at = Vector3.new(((x :: number) - MID) * T, height, ((y :: number) - MID) * T) + out * (T / 2 + 0.5)
+	end
+	at += Vector3.new(0, FLOOR_TOP + 0.2, 0)
+	return CFrame.lookAt(at, at + out)
 end
 
 local function updateLabel()
@@ -236,26 +269,38 @@ local function aimAt(viewportPoint: Vector2)
 	end
 	local tile, edge = pointAt(viewportPoint)
 	target = if mode == "piece" and isEdgePiece() then edge else tile
-	local pose, size, class = ghostPose()
-	if ghost and (not class or ghost.ClassName ~= class) then
-		ghost:Destroy()
-		ghost = nil
-	end
-	if not pose or not size or not floor then
+	local s = storey()
+	if not target or not floor or not s then
+		if ghost then
+			ghost.Parent = nil
+		end
+		arrow.Parent = nil
 		return
 	end
-	if not ghost then
-		local made = Instance.new(class :: string) :: BasePart
-		made.Name = "BuildGhost"
-		made.Anchored, made.CanCollide, made.CanQuery, made.CanTouch, made.CastShadow = true, false, false, false, false
-		made.Transparency, made.Material = 0.5, Enum.Material.SmoothPlastic
-		made.Parent = Workspace.CurrentCamera
-		ghost = made
+	local frame = frameOf(floor)
+	local roof = if mode == "piece" and isEdgePiece() then roofBeside(s, target) else nil
+	local key = `{mode} {target} {pieceId} {height} {facing} {s.walls[target]} {if roof then `{roof.id} {roof.height} {roof.facing}` else ""}`
+	if not ghost or key ~= ghostKey then
+		if ghost then
+			ghost:Destroy()
+		end
+		ghost, ghostKey = buildGhost(frame, target, s), key
 	end
-	local g = ghost :: BasePart
-	g.Size = size
-	g.CFrame = frameOf(floor) * pose
-	g.Color = if looksValid() then GREEN else RED
+	local colour = if looksValid() then GREEN else RED
+	for _, model in { ghost :: Model, arrow } do
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Color = colour
+			elseif part:IsA("SelectionBox") then
+				part.Color3, part.SurfaceColor3 = colour, colour
+			end
+		end
+	end
+	(ghost :: Model).Parent = Workspace.CurrentCamera
+	if mode == "piece" then
+		arrow:PivotTo(frame * arrowPose(target, s))
+		arrow.Parent = Workspace.CurrentCamera
+	end
 end
 
 local function close()
@@ -264,6 +309,7 @@ local function close()
 		ghost:Destroy()
 		ghost = nil
 	end
+	arrow.Parent = nil
 	highlight.Adornee, highlight.Parent = nil, nil
 	bar.Visible = false
 	context.Enabled = false
@@ -361,7 +407,7 @@ end
 
 local function turn()
 	if mode == "piece" then
-		facing = (facing + 1) % 4
+		facing = (facing + 3) % 4 -- clockwise seen from above, as racks turn
 		aimAt(lastPoint)
 	end
 end
@@ -426,6 +472,7 @@ local function action(name: string, bindings: { Enum.KeyCode }, onPressed: () ->
 end
 
 function BuildController.start(remotes: Folder)
+	arrow = PlacementController.buildArrow()
 	highlight = Instance.new("Highlight")
 	highlight.FillColor, highlight.OutlineColor, highlight.FillTransparency = RED, Color3.new(1, 1, 1), 0.6
 

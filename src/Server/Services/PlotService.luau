@@ -317,10 +317,12 @@ function PlotService.init()
 	plotFolder.Name = "Plots"
 	plotFolder.Parent = Workspace
 
-	-- Clients draw the placement preview from the rack meshes (ServerStorage isn't replicated).
-	local rackModels = ServerStorage:FindFirstChild("RackModels")
-	if rackModels then
-		rackModels:Clone().Parent = ReplicatedStorage
+	-- Clients draw the placement previews from the rack and building models (ServerStorage isn't replicated).
+	for _, name in { "RackModels", "BuildingModels" } do
+		local models = ServerStorage:FindFirstChild(name)
+		if models then
+			models:Clone().Parent = ReplicatedStorage
+		end
 	end
 
 	-- The ground is MapService's terrain, built before this.

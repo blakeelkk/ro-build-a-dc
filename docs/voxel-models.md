@@ -76,7 +76,7 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
     revision of the same asset (PATCH /assets/v1/assets/<id>) instead of a new asset.
   - Warehouse building details (v0.5), in `ServerStorage.BuildingModels`, each a Model with an invisible `Pivot` part
     as PrimaryPart (BuildingService places a template by it, then deletes it). Openings take their size from the
-    template (`templateSize` in BuildingService); a missing template is drawn as plain parts instead.
+    template (`templateSize` in BuildingShapes); a missing template is drawn as plain parts instead.
     - **Our own models**, built with the faceted stud skill (clean prop finish, studs at pitch 0.5), not `voxel.py`:
       sources in `tools/blender/models/building/*.py`, GLBs in `assets/models/Building_*.glb`. One MeshPart each, scale
       1 unit = 1 stud. Pivot at the bottom centre, except the truss and beam, which hang from their top centre.
