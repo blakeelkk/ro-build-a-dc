@@ -99,8 +99,19 @@ function SelfChecks.run()
 				end
 			end
 		end
-		local stack = Config.CoolerLayout("rack_quantum", { "cool_liquid", "cool_thermo" }) :: any
-		assert(math.abs(stack[2].offset.Y - stack[2].size.Y / 2 + 6) < 1e-3 and stack[1].offset.Y > stack[2].offset.Y, "reactors on the floor, loops above")
+		-- each kind keeps to its own place, whatever else is on the rack
+		local stack = Config.CoolerLayout("rack_quantum", { "cool_liquid", "cool_fan", "cool_thermo", "cool_immersion", "cool_ac", "cool_thermo" }) :: any
+		local function bottom(i: number): number
+			return stack[i].offset.Y - stack[i].size.Y / 2
+		end
+		local function top(i: number): number
+			return stack[i].offset.Y + stack[i].size.Y / 2
+		end
+		assert(near(bottom(3), -6) and near(bottom(4), -6) and near(bottom(6), -6), "reactors and tanks stand on the floor, side by side")
+		assert(near(top(2), 6) and near(top(5), 6), "fans and air conditioners hang from the top")
+		assert(bottom(1) > top(3) - 1e-3 and top(1) < bottom(2) + 1e-3, "loops go between them")
+		assert(not Config.CoolerLayout("rack_dense", { "cool_thermo", "cool_immersion" }), "tanks and reactors never stack")
+		assert(not Config.CoolerLayout("rack_quantum", { "cool_thermo", "cool_thermo", "cool_thermo", "cool_thermo" }), "three reactors on a 2 x 2")
 		assert(not Config.CoolerLayout("rack_frame", { "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan", "cool_fan" }), "six fans on a 1 x 1")
 		assert(not Config.CoolerLayout("rack_dense", { "cool_liquid", "cool_liquid", "cool_liquid" }), "two loops on a 1 x 2")
 		assert(Config.CoolerLayout("rack_frame", {}) and not Config.CoolerLayout("rack_frame", { "srv_basic" }), "only coolers")

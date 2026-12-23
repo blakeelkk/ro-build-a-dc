@@ -19,6 +19,7 @@ export type Item = {
 	powerOutput: number?, -- generators
 	coolingOutput: number?, -- cooling
 	modelFace: string?, -- cooling: the side of its model that faces out from the rack: "top" (+Y), "side" (+X) or "back" (+Z)
+	mount: string?, -- cooling: its place on the rack's back: "floor", "middle" or "top" (see CoolerLayout)
 	unit: Vector3?, -- cooling: its fixed size in studs on the rack's back (width, height, depth out from the rack)
 	damage: number?, -- tools: health taken per hit
 	cooldown: number?, -- tools: seconds between hits
@@ -221,11 +222,11 @@ Config.Items = {
 	-- Cooling: fitted to racks, side by side, and cools only its rack (CoolerOutput: full on its own tier or
 	-- lower, half per tier above). A full rack of matching servers makes about 4, 24, 160, 1040 and 7200 heat by
 	-- tier; each tier's cooler covers that with about a quarter to spare.
-	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, tier = 1, coolingOutput = 5, modelFace = "top", unit = Vector3.new(2.5, 2.5, 0.9), color = Color3.fromRGB(200, 220, 235) },
-	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, modelFace = "side", unit = Vector3.new(2.5, 1.875, 0.8), color = Color3.fromRGB(220, 205, 170) },
-	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, modelFace = "back", unit = Vector3.new(4, 4, 3.5), color = Color3.fromRGB(40, 60, 80) },
-	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 4000, modelFace = "side", unit = Vector3.new(3.6, 4.95, 0.675), color = Color3.fromRGB(0, 230, 255) },
-	{ id = "cool_thermo", category = "Cooling", name = "Thermonuclear Cooling", cost = 1500000, tier = 5, coolingOutput = 16000, modelFace = "back", unit = Vector3.new(4.5, 4.5, 2.7), color = Color3.fromRGB(190, 90, 255) },
+	{ id = "cool_fan", category = "Cooling", name = "Box Fan", cost = 15, tier = 1, coolingOutput = 5, modelFace = "top", mount = "top", unit = Vector3.new(2.5, 2.5, 0.9), color = Color3.fromRGB(200, 220, 235) },
+	{ id = "cool_ac", category = "Cooling", name = "Air Conditioner", cost = 400, tier = 2, coolingOutput = 50, modelFace = "side", mount = "top", unit = Vector3.new(2.5, 1.875, 0.8), color = Color3.fromRGB(220, 205, 170) },
+	{ id = "cool_immersion", category = "Cooling", name = "Immersion Tank", cost = 6000, tier = 3, coolingOutput = 200, modelFace = "back", mount = "floor", unit = Vector3.new(4, 4, 3.5), color = Color3.fromRGB(40, 60, 80) },
+	{ id = "cool_liquid", category = "Cooling", name = "Liquid Cooling", cost = 100000, tier = 4, coolingOutput = 4000, modelFace = "side", mount = "middle", unit = Vector3.new(3.6, 4.95, 0.675), color = Color3.fromRGB(0, 230, 255) },
+	{ id = "cool_thermo", category = "Cooling", name = "Thermonuclear Cooling", cost = 1500000, tier = 5, coolingOutput = 16000, modelFace = "back", mount = "floor", unit = Vector3.new(4.5, 4.5, 2.7), color = Color3.fromRGB(190, 90, 255) },
 
 	-- Tools (v0.3): buying one sets data.tool; never sold
 	{ id = "axe_hand", category = "Tool", name = "Hand Axe", cost = 0, damage = 1, cooldown = 0.4, color = Color3.fromRGB(140, 100, 60) },
@@ -270,6 +271,7 @@ for _, item in Config.Items do
 	elseif item.category == "Cooling" then
 		assert(item.tier and item.coolingOutput and item.unit, `{item.id}: cooler needs a tier, coolingOutput and a unit`)
 		assert(item.modelFace == "top" or item.modelFace == "side" or item.modelFace == "back", `{item.id}: unknown modelFace`)
+		assert(item.mount == "floor" or item.mount == "middle" or item.mount == "top", `{item.id}: unknown mount`)
 	elseif item.category == "Tool" then
 		assert(item.damage and item.cooldown, `{item.id}: tool needs damage and a cooldown`)
 	elseif item.category == "Wall" or item.category == "Roof" then
@@ -467,10 +469,12 @@ end
 
 export type CoolerSpot = { id: string, offset: Vector3, size: Vector3 }
 
--- Where each of a rack's coolers sits on its back, in the order given: rows across the back, tallest coolers packed
--- first, then the rows stacked from the floor up with the deepest (tanks, reactors) at the bottom. offset is from the
--- rack model's centre in its own frame (front -Z, back +Z) and size is the spot's box in that frame. nil when
--- one isn't a cooler or there's no room left on the back.
+-- Where each of a rack's coolers sits on its back, in the order given. Each keeps to its own place (mount):
+-- floor (tanks, reactors): one row standing on the floor, side by side, never stacked;
+-- top (fans, air conditioners): rows hung from the top edge down, the tallest (fans) highest;
+-- middle (loops): rows halfway between the two.
+-- offset is from the rack model's centre in its own frame (front -Z, back +Z) and size is the spot's box in that
+-- frame. nil when one isn't a cooler or there's no room left for it.
 function Config.CoolerLayout(rackId: string, coolers: { string }): { CoolerSpot }?
 	local rack = Config.ItemsById[rackId]
 	if not rack or rack.category ~= "Rack" then
@@ -489,42 +493,53 @@ function Config.CoolerLayout(rackId: string, coolers: { string }): { CoolerSpot 
 	table.sort(order, function(a, b)
 		return if units[a].Y ~= units[b].Y then units[a].Y > units[b].Y else a < b
 	end)
-	local rows: { { first: number, items: { number }, width: number, height: number, depth: number } } = {}
-	local stacked = 0
-	for n, i in order do
+	local places: { [string]: { rows: { { items: { number }, width: number, height: number } }, height: number } } =
+		{ floor = { rows = {}, height = 0 }, middle = { rows = {}, height = 0 }, top = { rows = {}, height = 0 } }
+	for _, i in order do
 		local u = units[i]
+		local mount = Config.ItemsById[coolers[i]].mount :: string
+		local place = places[mount]
 		local row
-		for _, candidate in rows do
+		for _, candidate in place.rows do
 			if candidate.width + u.X <= rackSize.X + 1e-6 then
 				row = candidate
 				break
 			end
 		end
 		if not row then
-			stacked += u.Y
-			if stacked > rackSize.Y + 1e-6 then
+			if mount == "floor" and #place.rows > 0 then
 				return nil
 			end
-			row = { first = n, items = {}, width = 0, height = u.Y, depth = 0 }
-			table.insert(rows, row)
+			row = { items = {}, width = 0, height = u.Y }
+			table.insert(place.rows, row)
+			place.height += u.Y
 		end
 		table.insert(row.items, i)
 		row.width += u.X
-		row.depth = math.max(row.depth, u.Z)
 	end
-	table.sort(rows, function(a, b)
-		return if a.depth ~= b.depth then a.depth > b.depth else a.first < b.first
-	end)
+	local spare = rackSize.Y - places.floor.height - places.middle.height - places.top.height
+	if spare < -1e-6 then
+		return nil
+	end
 	local spots: { CoolerSpot } = {}
-	local y = -rackSize.Y / 2
-	for _, row in rows do
-		local x = -row.width / 2
-		for _, i in row.items do
-			local u = units[i]
-			spots[i] = { id = coolers[i], offset = Vector3.new(x + u.X / 2, y + u.Y / 2, (rackSize.Z + u.Z) / 2), size = u }
-			x += u.X
+	local tops = { -- the top edge of each place, from the rack's centre
+		floor = places.floor.height - rackSize.Y / 2,
+		middle = rackSize.Y / 2 - places.top.height - spare / 2,
+		top = rackSize.Y / 2,
+	}
+	for mount, place in places do
+		local y = tops[mount]
+		for _, row in place.rows do
+			local x = -row.width / 2
+			for _, i in row.items do
+				local u = units[i]
+				-- shorter ones in a row hang level with the top, or stand on the floor
+				local centre = if mount == "floor" then y - row.height + u.Y / 2 else y - u.Y / 2
+				spots[i] = { id = coolers[i], offset = Vector3.new(x + u.X / 2, centre, (rackSize.Z + u.Z) / 2), size = u }
+				x += u.X
+			end
+			y -= row.height
 		end
-		y += row.height
 	end
 	return spots
 end

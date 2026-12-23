@@ -74,15 +74,20 @@ A server fits any rack of its tier or higher (see [[#Bays and slots]]). A server
 Coolers fit onto racks; they no longer sit along the plot's front wall. Design: `docs/superpowers/specs/2026-12-18-rack-cooling-design.md` (and its "Revision"). Plan: `docs/superpowers/plans/2026-12-18-multi-coolers.md`.
 
 - **Fitting:** buy a cooler in the Cooling tab and it goes to the inventory. Open a rack and fit it, or take it off again, in the panel's Cooling section: one row per kind of cooler you have, with "2 of 5 attached" (on this rack, out of those plus your spares). A rack takes **several coolers** while there's room (`Config.CoolerLayout`); otherwise you get "No room on this rack".
-- **On the back:** every cooler hangs on the rack's back, flush with it, in rows: tanks and reactors on the floor, loops, fans and air conditioners above. There's room while the rows fit the back's width and height. On its own, a kind fits this many:
+- **On the back:** every cooler sits on the rack's back, flush with it, and keeps to its own place (`mount` in Config):
+  - **Floor:** Immersion Tanks and Thermonuclear, side by side in one row, never stacked.
+  - **Middle:** Liquid Cooling, halfway between the floor row and the top rows.
+  - **Top:** Box Fans along the top edge, with Air Conditioners beside or under them.
+
+  There's room while the rows fit the back's width and height. On its own, a kind fits this many:
 
 | Rack | Box Fan | Air Conditioner | Immersion Tank | Liquid Cooling | Thermonuclear |
 | --- | --- | --- | --- | --- | --- |
-| 1×1 | 6 | 8 | 2 | 1 | 2 |
-| 1×2 | 8 | 10 | 2 | 2 | 2 |
-| 2×2 | 24 | 36 | 9 | 8 | 6 |
+| 1×1 | 6 | 8 | 1 | 1 | 1 |
+| 1×2 | 8 | 10 | 1 | 2 | 1 |
+| 2×2 | 24 | 36 | 3 | 8 | 3 |
 
-  A Quantum Rack still takes three Thermonuclear and four Liquid Cooling together. If a save has more on a rack than fits, repair keeps the strongest and returns the rest to the inventory. (This replaces the spec's top, side and back spots and some of its sizes.)
+  A Quantum Rack takes three Thermonuclear, four Liquid Cooling and six Box Fans together. If a save has more on a rack than fits, repair keeps the strongest and returns the rest to the inventory. (This replaces the spec's top, side and back spots and some of its sizes.)
 
   Each cooler is drawn from its voxel template, scaled to its spot, and the glowing ones get a light.
 - **Heat is checked per rack:** a rack's servers' heat against its own coolers' output. A cooler gives half as much cooling for each tier the rack is above it (`Config.CoolerOutput`). An under-cooled rack runs at cooling ÷ heat, never below `Config.MinEfficiency`, and its servers glow red. A rack with servers and no cooler runs at the minimum.
