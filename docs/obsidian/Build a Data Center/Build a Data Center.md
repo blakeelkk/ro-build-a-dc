@@ -1,7 +1,7 @@
 ---
 type: hub
-status: built, v0.4 not published
-updated: 2026-12-21
+status: built to v0.5, not published
+updated: 2026-12-24
 tags:
   - build-a-data-center
 aliases:
@@ -13,8 +13,9 @@ aliases:
 A Roblox tycoon. You spawn on a forest plot in a river valley, chop trees and sell the wood, buy racks and fill them with servers that earn money every second, then spend that money on generators and cooling so you can add more. Chopping also clears floor space for more racks.
 
 > [!info] Source of truth
-> The repo is the source of truth; this vault is a map of it, last updated 2026-12-21. If the two disagree, the repo wins. Paths are from the repo root.
-> - Design doc: `docs/designs/build-a-data-center-v0.4.md`
+> The repo is the source of truth; this vault is a map of it, last checked against the code on 2026-12-24. If the two disagree, the repo wins. Paths are from the repo root.
+> - Design doc: `docs/designs/build-a-data-center-v0.4.md` (v0.0–v0.4)
+> - Release history: `docs/CHANGELOG.md`
 > - Original game design doc: `docs/Build a Data Center Game Design Doc.pdf`
 > - Review: `consolidated_review_report.md`
 > - Latest handover for a new teammate (or their Claude): `docs/handovers/` (newest file)
@@ -45,8 +46,9 @@ graph LR
 | [[v0.2 Power and Heat]] | Generators, cooling, overheat slowdown, selling | Private testers |
 | [[v0.3 Forest]] | Tiles, trees, chopping, axes, wood stand, $0 start | Private testers |
 | [[v0.4 Tutorial and Shared Zone]] | Tutorial, 8-player server, leaderboard | **Public** (built, not published yet) |
+| [[v0.5 Building]] | Floors, walls and roofs, the new UI, the skyline and the town square | Built, not published yet |
 
-v0.0–v0.4 are built and merged into `dev`. So are manual rack placement, voxel models for racks, servers, coolers and trees, coolers fitted onto racks, a day and night cycle, and the river valley map. v0.5–v1.0 (leaks, prestige, skill tree, polish) are out of scope for now.
+Everything above is built and merged into `dev`; nothing has been published. The later ideas from the original plan (leaks, prestige, a skill tree) haven't been started.
 
 ## Systems
 
@@ -55,23 +57,23 @@ v0.0–v0.4 are built and merged into `dev`. So are manual rack placement, voxel
 - [[Economy]] and [[Offline Earnings]]
 - [[Forest and Wood]]
 - [[Plots and Slots]]
-- [[Map and Terrain]]: the river valley, bridges, one-way speed lanes, hills, waterfall, lake and wildlife
+- [[Map and Terrain]]: the river valley, bridges, one-way speed lanes, hills, waterfall, lake, wildlife, the town square, the skyline and the rich guy
 - [[Lighting and Sky]]
-- [[Settings and Sound]]: the gear by the chat button, volume sliders, forest ambience and animal calls
+- [[Settings and Sound]]: the gear by the chat button, volume sliders, UI sounds, forest ambience and animal calls
 - [[Building]]: floors, walls and roofs in three tiers (Wood, Stone, Industrial), the rack gates and the Build panel (v0.5)
 - [[Tutorial]]
 - [[Remotes and Security]]
 - [[Logging and Self-checks]]
-- [[UI and Style]]: one style for every screen, the shared `UIKit` and `Theme` modules, the hotbar and HUD, phone layouts, and the icons and sprites (v0.5). The full spec is the [UI style guide](../../ui-style-guide.md)
+- [[UI and Style]]: one style for every screen, the shared `UIKit` and `Theme` modules, the hotbar (screens and tools), the prompt card, the HUD, phone layouts, and the icons and sprites (v0.5). The full spec is the [UI style guide](../../ui-style-guide.md)
 
 ## Decisions and review
 
 - All decisions: ![[BuildADataCentre.base#Decisions]]
-- [[Design Review]]: 3 blockers, 26 majors, 9 nits; what's fixed and what's open
+- [[Design Review]]: the design's review from 2026-12-16. All three blockers are fixed
 - [[Open Questions]]
 
 ## How we got here
 
 - [[EGM Workflow]]: brainstorm → draft → review
 - [[Repo and Tooling]]: Argon, Wally, ProfileStore, branches, Studio MCP
-- [[Voxel Models]]: Blender → FBX → Roblox templates for racks, servers and trees
+- [[Voxel Models]]: Blender → FBX → Roblox templates for racks, servers, coolers, generators, trees, animals, tools and walls

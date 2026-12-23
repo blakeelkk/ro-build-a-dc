@@ -1,12 +1,13 @@
 {
 	"nodes":[
 		{"id":"879f5cef8b4828b4","type":"file","file":"Build a Data Center/Build a Data Center.md","x":760,"y":585,"width":320,"height":90,"color":"6"},
-		{"id":"2f07f83169a8dd9e","type":"group","label":"Versions (rollout)","x":20,"y":-40,"width":1800,"height":170,"color":"5"},
+		{"id":"2f07f83169a8dd9e","type":"group","label":"Versions (rollout)","x":20,"y":-40,"width":2150,"height":170,"color":"5"},
 		{"id":"d580b22893273214","type":"file","file":"Build a Data Center/Versions/v0.0 Foundations.md","x":60,"y":20,"width":300,"height":70},
 		{"id":"8dcb8e11dc1a95dd","type":"file","file":"Build a Data Center/Versions/v0.1 Core Loop.md","x":410,"y":20,"width":300,"height":70},
 		{"id":"8a04ca8f5bae4e43","type":"file","file":"Build a Data Center/Versions/v0.2 Power and Heat.md","x":760,"y":20,"width":300,"height":70},
 		{"id":"0cc718620e6576b1","type":"file","file":"Build a Data Center/Versions/v0.3 Forest.md","x":1110,"y":20,"width":300,"height":70},
 		{"id":"2ecf9451300ec918","type":"file","file":"Build a Data Center/Versions/v0.4 Tutorial and Shared Zone.md","x":1460,"y":20,"width":300,"height":70},
+		{"id":"5f05b1d1c0a7e2d4","type":"file","file":"Build a Data Center/Versions/v0.5 Building.md","x":1810,"y":20,"width":300,"height":70},
 		{"id":"fe2c6ce4c992ecf6","type":"group","label":"Systems","x":20,"y":250,"width":1800,"height":320,"color":"4"},
 		{"id":"6f0af98790f6ce17","type":"file","file":"Build a Data Center/Systems/Save System.md","x":60,"y":290,"width":300,"height":70},
 		{"id":"32d1e5d7ac0efbbb","type":"file","file":"Build a Data Center/Systems/Server Inventory.md","x":410,"y":290,"width":300,"height":70},
@@ -38,7 +39,7 @@
 		{"id":"9df598fe109ef708","type":"group","label":"Review","x":1180,"y":680,"width":640,"height":220,"color":"1"},
 		{"id":"6e720813fddaa49a","type":"file","file":"Build a Data Center/Review/Design Review.md","x":1220,"y":720,"width":280,"height":70,"color":"1"},
 		{"id":"57a74e4e159d7b71","type":"file","file":"Build a Data Center/Review/Open Questions.md","x":1520,"y":720,"width":260,"height":70,"color":"1"},
-		{"id":"95d04e9e1ed651a8","type":"text","x":1220,"y":810,"width":560,"height":70,"text":"**3 blockers** (C1–C3) · next decision: **C5**","color":"1"},
+		{"id":"95d04e9e1ed651a8","type":"text","x":1220,"y":810,"width":560,"height":70,"text":"**Blockers fixed** (C1–C3) · next: the release checks in **Open Questions**","color":"1"},
 		{"id":"5b6bafa303806969","type":"group","label":"How we got here","x":1180,"y":960,"width":640,"height":140,"color":"6"},
 		{"id":"3b9099b9de90c8fe","type":"file","file":"Build a Data Center/Workflow/EGM Workflow.md","x":1220,"y":1000,"width":260,"height":70},
 		{"id":"96097ec06dcc5cec","type":"file","file":"Build a Data Center/Workflow/Repo and Tooling.md","x":1520,"y":1000,"width":260,"height":70},
@@ -76,6 +77,7 @@
 		{"id":"309d0f386ad88097","fromNode":"33e791335fdacbd2","toNode":"42b384aebcc9abf0","toEnd":"arrow","color":"3","fromSide":"top","toSide":"bottom"},
 		{"id":"e5f4a7b6c8d9eafb","fromNode":"97d313650c4d2c66","fromSide":"bottom","toNode":"a1f0c3d2e4b5a6c7","toSide":"right","toEnd":"arrow"},
 		{"id":"f6a5b8c7d9eafb0c","fromNode":"c3d2e5f4a6b7c8e9","fromSide":"top","toNode":"a1f0c3d2e4b5a6c7","toSide":"bottom","toEnd":"arrow"},
-		{"id":"a7b6c9d8eafb0c1d","fromNode":"d4e3f6a5b7c8d9fa","fromSide":"top","toNode":"97d313650c4d2c66","toSide":"bottom","toEnd":"arrow"}
+		{"id":"a7b6c9d8eafb0c1d","fromNode":"d4e3f6a5b7c8d9fa","fromSide":"top","toNode":"97d313650c4d2c66","toSide":"bottom","toEnd":"arrow"},
+		{"id":"6a16c2e2d1b8f3e5","fromNode":"2ecf9451300ec918","toNode":"5f05b1d1c0a7e2d4","toEnd":"arrow","fromSide":"right","toSide":"left"}
 	]
 }

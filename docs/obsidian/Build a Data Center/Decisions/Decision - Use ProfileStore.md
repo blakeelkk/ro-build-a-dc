@@ -5,7 +5,7 @@ decided: 2026-12-15
 stage: brainstorm
 affects:
   - "[[Save System]]"
-updated: 2026-12-16
+updated: 2026-12-24
 tags:
   - build-a-data-center
   - decision
@@ -17,5 +17,5 @@ tags:
 
 **Rejected:** plain DataStoreService with our own locking, or DataStore2 (Alternative B).
 
-> [!warning] Unverified
-> The Wally package name and the function names (`StartSessionAsync`, `Reconcile`, `GetAsync`, …) come from memory. Check them first in [[v0.0 Foundations]].
+> [!success] Checked
+> The package is `lm-loleris/profilestore`, pinned to 1.0.3, and `DataService` runs on it.

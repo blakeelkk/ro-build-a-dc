@@ -36,7 +36,7 @@ Plus **1–2 filler trees** per uncleared tile: smaller trees that thicken the f
 
 ## Chopping
 
-Click or tap with the axe. The axe's `Activated` fires on the server, which picks the nearest standing tree on your own plot within range, so a client can't name a tree to cheat. Every hit plays the hit effect (review item C15, fixed). When a tile's last tree falls, the tile is cleared and a rack can go there.
+The tools you own are tiles in the hotbar ([[UI and Style#Screens]]). Click or tap with one in hand. The axe's `Activated` fires on the server, which picks the nearest standing tree on your own plot within range, so a client can't name a tree to cheat. Every hit plays the hit effect (review item C15, fixed). When a tile's last tree falls, the tile is cleared and a rack can go there.
 
 | Axe | Cost | Damage | Cooldown |
 | --- | --- | --- | --- |

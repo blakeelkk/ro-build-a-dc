@@ -2,7 +2,7 @@
 type: system
 status: built
 version: v0.5
-updated: 2026-12-23
+updated: 2026-12-24
 tags:
   - build-a-data-center
   - system
@@ -79,11 +79,13 @@ Checked with every panel open at 390 × 844, 844 × 390, 667 × 375, 1180 × 820
 - `tools/ui/sweep.luau`: open each screen and it lists buttons under 44 px, text under 12 px, overlaps and pieces off-screen.
 
 > [!warning] Studio testing gotchas
-> - The Device Simulator's touch phones never receive scripted clicks. Click through on custom **desktop-form** devices at phone sizes, then delete them.
+> - Scripted clicks on the Device Simulator's touch phones: click by `instance_path`, which worked on 2026-12-24. Clicking by x and y can miss, because the top bar shifts everything. If neither works, use a custom **desktop-form** device at the phone's size, then delete it.
 > - Inside the simulator, a band near the top swallows clicks; it isn't there at real desktop size.
 > - Argon left duplicate copies of some modules in Studio, and once a stale `BuildController` ran ahead of the synced one. Check the running script's `Source`, and delete stale duplicates before publishing ([[Repo and Tooling]]).
 
 ## Open
 
 - [ ] Check on a real phone (only the simulator so far).
+- [ ] The gamepad's L1 and R1 for the tools, and holding F to pick up a rack from the prompt card, haven't been tried.
+- [ ] The income icon has a new star-coin drawing that isn't uploaded; no screen uses it.
 - [ ] Layout is chosen at start, so rotating a phone mid-game doesn't re-lay it out (phones are landscape-only by default).
