@@ -57,8 +57,9 @@ function BuildingService.build(plot: Model, frame: CFrame, building: any)
 	end)
 	local pillars: { [string]: { at: Vector3, tier: string } } = {} -- one per corner, as tall as its tallest wall
 	for edge, wallId in storey.walls do
-		piece("wall", edge, wallId, function(b)
-			BuildingShapes.wall(b, edge, wallId)
+		local facing = Building.WallFacing(storey, edge)
+		piece("wall", edge, `{wallId} {facing}`, function(b)
+			BuildingShapes.wall(b, edge, wallId, facing)
 		end)
 		local tier = Config.ItemsById[wallId].buildTier :: string
 		local _, c0, c1 = BuildingShapes.edgeFrame(edge)

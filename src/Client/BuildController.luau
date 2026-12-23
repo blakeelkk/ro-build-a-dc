@@ -2,9 +2,9 @@
 -- BuildController (v0.5): laying floors, placing wall and roof pieces, picking them up, and the tier-up banner.
 -- Three modes, one at a time, each with a bar of buttons at the bottom left:
 --   floor:  click cleared tiles to lay a floor (or, switched to Remove, floored tiles to take it up)
---   piece:  a see-through silhouette of the piece itself follows the pointer, as a rack's does, snapping to the
---           nearest tile edge (walls, gables, eaves) or tile (roof pieces). An arrow points out of the building from an
---           edge piece, or toward a roof piece's low side. R turns a roof, Q / E lower and raise it.
+--   piece:  a see-through silhouette of the piece itself follows the pointer, as a rack's does, on the tile under it.
+--           R turns it on the spot: walls, gables and eaves go round the tile's four sides. An arrow points out from
+--           a wall's front, away from a gable's or eave's roof, or to a roof piece's low side. Q / E lower and raise a roof.
 --   pickup: click a placed wall, roof or edge piece to move it back to the inventory.
 -- Green when the shared Building checks would pass, red otherwise; the server decides either way.
 -- Inputs go through an InputContext, enabled only while a mode is on, as PlacementController does.
@@ -85,13 +85,13 @@ local function storey(): Building.Storey?
 	return if state and state.building then state.building.storeys["0"] else nil
 end
 
--- What the pointer is over: a tile ("x,y") and the nearest edge of it ("x,y,n" or "x,y,w"), or nil off the plot.
-local function pointAt(viewportPoint: Vector2): (string?, string?)
+-- The tile under the pointer, or nil off the plot.
+local function pointAt(viewportPoint: Vector2): string?
 	local plot = ownPlot()
 	local floor = plot and plot:FindFirstChild("Floor") :: BasePart?
 	local camera = Workspace.CurrentCamera
 	if not floor or not camera then
-		return nil, nil
+		return nil
 	end
 	local ray = camera:ViewportPointToRay(viewportPoint.X, viewportPoint.Y)
 	local params = RaycastParams.new()
@@ -99,18 +99,12 @@ local function pointAt(viewportPoint: Vector2): (string?, string?)
 	params.FilterDescendantsInstances = { floor }
 	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 600, params)
 	if not hit then
-		return nil, nil
+		return nil
 	end
 	local p = frameOf(floor):PointToObjectSpace(hit.Position)
 	local u, v = p.X / T + MID - 0.5, p.Z / T + MID - 0.5 -- tile 1 runs 0..1
 	local x, y = math.floor(u) + 1, math.floor(v) + 1
-	if x < 1 or y < 1 or x > Config.GridSize or y > Config.GridSize then
-		return nil, nil
-	end
-	local fx, fy = u - (x - 1), v - (y - 1)
-	local nearest = math.min(fy, 1 - fy, fx, 1 - fx)
-	local edge = if nearest == fy then `{x},{y},n` elseif nearest == 1 - fy then `{x},{y + 1},n` elseif nearest == fx then `{x},{y},w` else `{x + 1},{y},w`
-	return `{x},{y}`, edge
+	return if x < 1 or y < 1 or x > Config.GridSize or y > Config.GridSize then nil else `{x},{y}`
 end
 
 -- True if the server's checks would pass for the current mode and target (it decides either way).
@@ -177,7 +171,7 @@ local function buildGhost(frame: CFrame, key: string, s: Building.Storey): Model
 		slab.CFrame = frame * CFrame.new(((x :: number) - MID) * T, FLOOR_TOP + 0.3, ((y :: number) - MID) * T)
 		slab.Parent = model
 	elseif item.category == "Wall" then
-		BuildingShapes.wall(b, key, item.id)
+		BuildingShapes.wall(b, key, item.id, facing)
 	elseif isEdgePiece() then
 		BuildingShapes.edge(b, s, key, item.id)
 		if #model:GetChildren() == 0 then -- no sloped roof beside it to shape it: show it as it looks on a ridge
@@ -208,19 +202,21 @@ end
 
 -- The arrow's place and direction in plot space.
 local function arrowPose(key: string, s: Building.Storey): CFrame
-	local at: Vector3, out: Vector3
-	if isEdgePiece() then
+	local at: Vector3
+	local out = Vector3.new(math.sin(facing * math.pi / 2), 0, math.cos(facing * math.pi / 2))
+	if pieceItem().category == "Wall" then
+		at = BuildingShapes.edgeFrame(key).Position + out * 1.5
+	elseif isEdgePiece() then
 		local edge = BuildingShapes.edgeFrame(key)
 		local before, after = Building.EdgeTiles(key)
-		local wall = pieceItem().category == "Wall"
-		local inside: { [string]: any } = if wall then s.floors else s.roofs
-		-- away from the tile it belongs to; the edge's frame faces the second tile
-		out = edge.LookVector * (if after and inside[after] and not (before and inside[before]) then 1 else -1)
+		-- away from its roof; the edge's frame faces the second tile
+		if (before and s.roofs[before]) or (after and s.roofs[after]) then
+			out = edge.LookVector * (if before and s.roofs[before] then -1 else 1)
+		end
 		local roof = roofBeside(s, key)
-		at = edge.Position + out * 1.5 + Vector3.new(0, if wall then 0 elseif roof then roof.height else height, 0)
+		at = edge.Position + out * 1.5 + Vector3.new(0, if roof then roof.height else height, 0)
 	else
 		local x, y = Config.TileXY(key)
-		out = Vector3.new(math.sin(facing * math.pi / 2), 0, math.cos(facing * math.pi / 2))
 		at = Vector3.new(((x :: number) - MID) * T, height, ((y :: number) - MID) * T) + out * (T / 2 + 0.5)
 	end
 	at += Vector3.new(0, FLOOR_TOP + 0.2, 0)
@@ -267,8 +263,8 @@ local function aimAt(viewportPoint: Vector2)
 		highlight.Parent = if picked then Workspace.CurrentCamera else nil
 		return
 	end
-	local tile, edge = pointAt(viewportPoint)
-	target = if mode == "piece" and isEdgePiece() then edge else tile
+	local tile = pointAt(viewportPoint)
+	target = if tile and mode == "piece" and isEdgePiece() then Building.FacedEdge(tile, facing) else tile
 	local s = storey()
 	if not target or not floor or not s then
 		if ghost then
@@ -324,7 +320,7 @@ local function open(newMode: "floor" | "piece" | "pickup")
 	end
 	if newMode == "piece" then
 		local roof = not isEdgePiece()
-		buttons.Turn.Visible, buttons.Lower.Visible, buttons.Raise.Visible = roof, roof, roof
+		buttons.Lower.Visible, buttons.Raise.Visible = roof, roof
 	end
 	local removeLabel = buttons.Remove:FindFirstChildWhichIsA("TextLabel") :: TextLabel
 	removeLabel.Text = if removing then "Lay floors" else "Remove floors"
@@ -397,7 +393,7 @@ local function place()
 		end
 	end
 	if item.category == "Wall" then
-		UIController.request("placeWall", id, key, nil, after)
+		UIController.request("placeWall", id, key, facing, after)
 	elseif isEdgePiece() then
 		UIController.request("placeEdge", id, key, nil, after)
 	else

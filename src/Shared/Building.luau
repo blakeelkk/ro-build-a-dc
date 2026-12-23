@@ -13,6 +13,7 @@ export type Roof = { id: string, height: number, facing: number }
 export type Storey = {
 	floors: { [string]: boolean },
 	walls: { [string]: string }, -- edge -> wall item id
+	wallFacings: { [string]: number }?, -- edge -> where the wall's front points; older walls have none (see WallFacing)
 	edges: { [string]: string }, -- edge -> gable or eave item id
 	roofs: { [string]: Roof }, -- tile -> roof piece
 }
@@ -49,6 +50,29 @@ function Building.TileEdges(tileKey: string): { string }
 		return {}
 	end
 	return { `{x},{y},n`, `{x},{y + 1},n`, `{x},{y},w`, `{x + 1},{y},w` }
+end
+
+-- The edge on the side of a tile that a facing points to (Config.ValidFacing: 0 is +Z, 1 is +X).
+function Building.FacedEdge(tileKey: string, facing: number): string
+	local x, y = Config.TileXY(tileKey)
+	assert(x and y, "not a tile")
+	return if facing == 0 then `{x},{y + 1},n` elseif facing == 1 then `{x + 1},{y},w` elseif facing == 2 then `{x},{y},n` else `{x},{y},w`
+end
+
+-- True if a wall on this edge can face that way: across the edge, not along it.
+function Building.ValidWallFacing(edge: string, facing: any): boolean
+	return Config.ValidFacing(facing) and (facing % 2 == 0) == (string.sub(edge, -1) == "n")
+end
+
+-- Where a placed wall's front (its detailed side) points. Walls from before facings were saved point out of the building.
+function Building.WallFacing(storey: Storey, edge: string): number
+	local saved = storey.wallFacings and storey.wallFacings[edge]
+	if saved then
+		return saved
+	end
+	local a, b = Building.EdgeTiles(edge)
+	local toFirst = b ~= nil and storey.floors[b] and not (a ~= nil and storey.floors[a])
+	return (if string.sub(edge, -1) == "n" then 0 else 1) + (if toFirst then 2 else 0)
 end
 
 function Building.ValidRoofHeight(h: any): boolean

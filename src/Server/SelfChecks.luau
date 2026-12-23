@@ -654,6 +654,15 @@ function SelfChecks.run()
 		-- Walls and roofs
 		assert(Inventory.buy(data, "wall_stone_solid") and Construction.placeWall(data, "2,2,w", "wall_stone_solid"), "a stone wall")
 		expect("None in inventory", Construction.placeWall(data, "3,2,w", "wall_stone_solid"))
+		-- Turning: each facing picks a side of the tile; re-placing a wall turns it; it can't face along its edge
+		assert(Building.FacedEdge("2,2", 0) == "2,3,n" and Building.FacedEdge("2,2", 1) == "3,2,w" and Building.FacedEdge("2,2", 2) == "2,2,n" and Building.FacedEdge("2,2", 3) == "2,2,w", "a tile's sides")
+		assert(Construction.placeWall(data, "2,2,w", "wall_stone_solid", 3) and Building.WallFacing(storey, "2,2,w") == 3, "turned")
+		expect("Bad facing", Construction.placeWall(data, "2,2,w", "wall_stone_solid", 2))
+		expect("Bad facing", Construction.placeWall(data, "2,2,w", "wall_stone_solid", 5))
+		assert(Building.WallFacing(storey, "2,2,w") == 3, "a refusal doesn't turn it")
+		-- A wall with no saved facing points away from the floored side
+		local old: any = { floors = { ["5,5"] = true }, walls = {}, edges = {}, roofs = {} }
+		assert(Building.WallFacing(old, "5,5,n") == 2 and Building.WallFacing(old, "5,6,n") == 0 and Building.WallFacing(old, "5,5,w") == 3 and Building.WallFacing(old, "6,5,w") == 1, "old walls face out")
 		assert(Inventory.buy(data, "wall_stone_solid"), "a spare wall")
 		expect("Floor a tile beside it first", Construction.placeWall(data, "3,6,w", "wall_stone_solid"))
 		assert(Inventory.sell(data, "wall_stone_solid"), "sell the spare")

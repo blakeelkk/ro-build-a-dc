@@ -194,7 +194,7 @@ end
 --   Building (v0.5), each standing on your own plot:
 --   "floor" / "removeFloor", nil, tile: string
 --   "upgradeFloors"                                  (fires BuildingTierUp(tier, bannerText) on success)
---   "placeWall", wallId, edge: string
+--   "placeWall", wallId, edge: string, facing: number
 --   "placeRoof", roofId, tile: string, { height: number, facing: number }
 --   "placeEdge", roofId, edge: string
 --   "pickUpPiece", what: "wall" | "roof" | "edge", key: string
@@ -210,9 +210,13 @@ local function buildAction(data: any, action: string, itemId: any, a: any, b: an
 		return function()
 			return Construction.upgradeFloors(data)
 		end
-	elseif (action == "placeWall" or action == "placeEdge") and type(itemId) == "string" and type(a) == "string" and b == nil then
+	elseif action == "placeWall" and type(itemId) == "string" and type(a) == "string" and type(b) == "number" then
 		return function()
-			return (if action == "placeWall" then Construction.placeWall else Construction.placeEdge)(data, a, itemId)
+			return Construction.placeWall(data, a, itemId, b)
+		end
+	elseif action == "placeEdge" and type(itemId) == "string" and type(a) == "string" and b == nil then
+		return function()
+			return Construction.placeEdge(data, a, itemId)
 		end
 	elseif action == "placeRoof" and type(itemId) == "string" and type(a) == "string" and type(b) == "table" then
 		local height, facing = rawget(b, "height"), rawget(b, "facing")

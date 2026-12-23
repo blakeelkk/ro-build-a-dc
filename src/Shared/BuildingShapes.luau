@@ -170,10 +170,11 @@ local function wallBox(b: Build, at: CFrame, tier: string, a0: number, a1: numbe
 	style(p, tier, WALL_MATERIAL, WALL_VARIANT, if tier == "industrial" and y1 <= BAND and not narrow then BAND_COLOUR else nil)
 end
 
-local function drawWall(b: Build, edge: string, wallId: string)
+local function drawWall(b: Build, edge: string, wallId: string, facing: number)
 	local tier, kind = tierOf(wallId), kindOf(wallId)
 	local height = Config.WallHeight[tier]
-	local at = edgeFrame(edge)
+	-- the detailed side is local +Z, which an edge's frame points toward its second tile (facing 0 or 1)
+	local at = edgeFrame(edge) * CFrame.Angles(0, if facing >= 2 then math.pi else 0, 0)
 	local half = T / 2
 	if template(b, `wall_{tier}_{kind}`, at * CFrame.new(0, FLOOR_TOP, 0)) then
 		-- a voxel wall: one mesh with its window, door or shutter built in
