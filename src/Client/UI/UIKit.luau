@@ -555,16 +555,22 @@ end
 
 ----- 4.10 row -----
 
-function UIKit.row(title: string, subtitle: string?, parent: Instance, order: number): Frame
+function UIKit.row(title: string, subtitle: string?, parent: Instance, order: number, icon: string?, rarity: number?): Frame
+	local left = if icon then 64 else 12
+	local share = if icon then 0.72 else 0.55 -- icon rows have one button, so long names get its spare room on phones
 	local row = new("Frame", { Name = title, Size = UDim2.new(1, -8, 0, if subtitle then 60 else Theme.Tap + 12), BackgroundColor3 = C.NavyRow, LayoutOrder = order }, parent)
 	corner(row)
 	new("UIStroke", { Color = C.Line, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, row)
-	local t = UIKit.text(title, "Body", UDim2.new(0.55, -12, 0, 24), row)
-	t.Position = UDim2.fromOffset(12, if subtitle then 7 else 16)
+	if icon then
+		local card = UIKit.card(icon, rarity or 1, row)
+		card.Size, card.Position = UDim2.fromOffset(48, 48), UDim2.fromOffset(8, 6)
+	end
+	local t = UIKit.text(title, "Body", UDim2.new(share, -left, 0, 24), row)
+	t.Position = UDim2.fromOffset(left, if subtitle then 7 else 16)
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	if subtitle then
-		local s = UIKit.text(subtitle, "Small", UDim2.new(0.55, -12, 0, 22), row, C.Muted)
-		s.Position = UDim2.fromOffset(12, 31)
+		local s = UIKit.text(subtitle, "Small", UDim2.new(share, -left, 0, 22), row, C.Muted)
+		s.Position = UDim2.fromOffset(left, 31)
 		s.TextXAlignment = Enum.TextXAlignment.Left
 	end
 	local actions = new("Frame", { Name = "Actions", Size = UDim2.new(0.45, -10, 0, Theme.Tap), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.55, 0, 0.5, 0), BackgroundTransparency = 1 }, row)
