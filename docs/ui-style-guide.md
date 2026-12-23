@@ -45,6 +45,8 @@ Code: all UI is built from `src/Client/UI/Theme.luau` (the values below) and `sr
 | `Pink` | `#EC4FA3` | Prestige/rebirth (later) |
 | `Green` | `#6CC93E` | Daily, quests, success |
 | `Steel` | `#5C6787` | Menu, settings, neutral |
+| `Ice` | `#5CCBEF` | Cooling, on any screen (section 2.6) |
+| `Volt` | `#FFC91F` | Power, on any screen (section 2.6) |
 
 Every accent has a `Dark` partner, about 35% darker (for example `RedDark` `#A12E33`), used for its frame, the bevel under its buttons, and its stripes.
 
@@ -74,7 +76,20 @@ Tile backgrounds for item cards (section 4.6). The Wood, Stone and Industrial bu
 
 ### 2.5 Progress fills
 
-XP and level use `Blue`, quests and tasks `Green`, passes and tiers `Gold`, and resets `Pink`. Danger (power over cap, overheating) uses `Red`.
+XP and level use `Blue`, quests and tasks `Green`, passes and tiers `Gold`, and resets `Pink`. Power uses `Volt` and heat against cooling uses `Ice`. Danger (power over cap, overheating) uses `Red`.
+
+### 2.6 Skins: ice and electricity
+
+Cooling is icy and power is electric everywhere. A part given the colour `Ice` or `Volt` also gets that skin from `Theme.Skin`:
+
+| Skin | Pattern | Top edge | Where |
+| --- | --- | --- | --- |
+| `Ice` | snowflakes (`frost`) | hanging `icicles` | The Cooling tab, cooler cards and rows, every heat bar |
+| `Volt` | lightning bolts (`bolts`) | an electric `arc` | The Power tab, generator cards, the HUD's power bar (a flash runs along it every few seconds) |
+
+- **Tabs and bars** swap their stripes or dashes for the pattern and shade slightly towards the bottom. A bar's track is tinted too, so an empty bar still shows its skin.
+- **Cards** swap their studs for the pattern and keep their exact tier colour.
+- **Danger drops the skin:** a bar that turns `Red` is plain red until it recovers.
 
 ---
 
@@ -130,7 +145,7 @@ A square tile, 96 × 72, tinted in its own colour with stripes. Its icon is cent
 
 ### 4.5 Progress bar
 
-- **Track:** `NavyDeep`, 14–20 px tall, showing dashed segments where it isn't filled (the `Dashes` tile).
+- **Track:** `NavyDeep`, 14–22 px tall, showing dashed segments where it isn't filled (the `Dashes` tile).
 - **Fill:** a flat colour from section 2.5, with a lighter strip along its top third.
 - **Text:** centred in `Small` type, stroked ("620 / 1,000 XP").
 - **Changes** tween over 0.3 s.
@@ -232,7 +247,7 @@ All motion goes through `UIKit`, so a **Reduced motion** setting can switch it t
 
 ## 9. Assets
 
-Sprites, made by `tools/ui/make_sprites.py` and uploaded as Images on 2026-12-22. All are white, tinted with `ImageColor3`. The slanted ones 9-slice horizontally only (the `SliceCenter` below), so their slanted ends stay whole.
+Sprites, made by `tools/ui/make_sprites.py` and uploaded as Images on 2026-12-22 (the last four on 2026-12-23). All are white, tinted with `ImageColor3`. The slanted ones 9-slice horizontally only (the `SliceCenter` below), so their slanted ends stay whole.
 
 | Sprite | Asset ID | Size | SliceCenter |
 | --- | --- | --- | --- |
@@ -245,14 +260,18 @@ Sprites, made by `tools/ui/make_sprites.py` and uploaded as Images on 2026-12-22
 | studs (tile) | 106947325813018 | 64 × 64 | — |
 | dashes (tile) | 88778218668233 | 32 × 16 | — |
 | badge (red, not tinted) | 78061347409948 | 64 × 64 | — |
+| frost (tile) | 132156592160020 | 64 × 64 | — |
+| bolts (tile) | 98375370220761 | 64 × 64 | — |
+| icicles (tiles sideways) | 94088832213709 | 64 × 16 | — |
+| arc (tiles sideways) | 88090591855874 | 64 × 16 | — |
 
-Icons, made with the faceted stud skill (`tools/blender/models/icons/*.py`), rendered by `tools/ui/render_icons.py` as 512 px transparent PNGs (`assets/ui/icons/`), and uploaded as Images on 2026-12-22:
+Icons, made with the faceted stud skill (`tools/blender/models/icons/*.py`), rendered by `tools/ui/render_icons.py` as 512 px transparent PNGs (`assets/ui/icons/`), and uploaded as Images on 2026-12-22 (cash and wood redrawn 2026-12-23):
 
 | Icon | Asset ID | Icon | Asset ID |
 | --- | --- | --- | --- |
 | axe | 71757006410465 | income | 117725977851974 |
 | build | 115451003515220 | inventory | 115813741250920 |
-| cash | 120218418590315 | lock | 125985417930153 |
+| cash | 102195319028571 | lock | 125985417930153 |
 | check | 132716142895523 | power | 73482740081408 |
 | clock | 114044212308237 | rack | 134199708261069 |
 | cooler | 110917049368842 | roof | 132285407638387 |
@@ -260,7 +279,7 @@ Icons, made with the faceted stud skill (`tools/blender/models/icons/*.py`), ren
 | generator | 126263820681030 | settings | 110202510288532 |
 | gift | 131934805688329 | shop | 89183296926708 |
 | heat | 71687481203116 | upgrade | 130606792661145 |
-| wall | 95032315090753 | wood | 122899868141304 |
+| wall | 95032315090753 | wood | 119272046178782 |
 
 Item icons, by item id, rendered by `tools/ui/render_item_icons.py` (`assets/ui/icons/items/`) and uploaded as Images on 2026-12-22. `gen_diesel` has none and shows the generator icon:
 
