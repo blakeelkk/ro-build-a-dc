@@ -499,8 +499,18 @@ function ForestService.build(player: Player, data: any)
 	state.cleared = clearedSignature(data)
 	state.folder.Parent = model
 
-	-- The wood stand, just outside the plot's front edge. Selling goes through its prompt.
+	-- The wood stand, just outside the plot's front edge. Selling goes through its prompt. With a template
+	-- (ServerStorage.WoodStand, pivot at its base) the part is the stall's invisible collider.
 	local stand = makePart("WoodStand", Vector3.new(3, 3, 3), origin * CFrame.new(STAND_OFFSET), Color3.fromRGB(160, 110, 60), state.folder)
+	local template = ServerStorage:FindFirstChild("WoodStand")
+	if template and template:IsA("Model") then
+		local foot = origin * CFrame.new(STAND_OFFSET.X, FLOOR_TOP, STAND_OFFSET.Z)
+		stand.Size, stand.Transparency = template:GetExtentsSize(), 1
+		stand.CFrame = foot * CFrame.new(0, stand.Size.Y / 2, 0)
+		local stall = template:Clone()
+		stall:PivotTo(foot * CFrame.Angles(0, math.pi, 0)) -- its front to the path, where players arrive
+		stall.Parent = stand
+	end
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Sell wood"
 	prompt.ObjectText = "Wood stand"

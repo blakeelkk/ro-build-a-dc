@@ -36,6 +36,11 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
     `cool_immersion` 109226900407486, `cool_liquid` 139141743746320, `cool_thermo` 123604205027082), centred, glow meshes set to Neon,
     outer face +Y for the fan, +X for the air conditioner and liquid loop, +Z for the tank and reactor
     (`modelFace` in Config; PlotService turns that face out from the rack's back).
+  - Generators (`power.py`) take the shapes and colours of their shop icons, built with `merge=True`: Diesel 258 triangles,
+    Solar 538, Gas 866, Reactor 1,022. They stand 6.5 studs apart with racks in front, so keep each within 5.5 x 4 studs.
+    Templates: `ServerStorage.PowerModels` (`gen_diesel` 94146512582752, `gen_solar` 109089558505834, `gen_gas` 122299374270796,
+    `gen_nuclear` 74912415949361), pivot at the base, front -Z, box collision on `Body`; `Glow` is Neon and doesn't collide.
+    PlotService draws a plain block for a generator without one.
   - Animals (`animals.py`) follow the owner's voxel reference and the trees' rule (simple and smooth: one flat colour
     per region, no per-voxel speckle or single-voxel trim; big rounded bodies built from 2x2x2 blocks): chunky bodies, a lighter
     muzzle and belly, black eyes and noses. Front towards -y, feet at z = 0. Built headless
@@ -86,6 +91,10 @@ Look for references in the VoxelAI Studio community gallery, https://voxelai.stu
       restyled: pillars have no caps), truss_industrial 107773414326227,
       beam_timber 74032250620346. The importer turned each one by a random angle about the vertical axis: it was
       squared up in Studio.
+    - **Wood stand** (`building/wood_stand.py`, `Building_wood_stand.glb`, 95183754214104): a studded market stall, 1,696 triangles,
+      the same from both sides. Template `ServerStorage.WoodStand`, pivot at its base, no collision: ForestService puts it
+      inside the invisible `WoodStand` part, which is the collider and holds the sell prompt. Without it, a plain block.
+      The importer adds a Bone, an AnimationController and `InitialPoses`: delete them.
     - **Store models**: door_wood is *Rural Sliding Door* (8219872065, by bbsflare), scaled to 10 wide (the opening is
       as tall as the door), merged by material and colour from 31 parts to 3 (the original is kept at
       `ServerStorage.door_wood_original`). lamp_industrial is *Hanging Industrial Ceiling Light* (13407781492, by LeFishe22), merged into one
