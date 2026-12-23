@@ -534,6 +534,11 @@ function Config.RackCoolers(contents: any): { string }
 	return if type(contents.coolers) == "table" then contents.coolers else {}
 end
 
+-- How badly a rack overheats, from its efficiency: 0 when cool enough, 1 at MinEfficiency.
+function Config.HeatLevel(efficiency: number): number
+	return (1 - efficiency) / (1 - Config.MinEfficiency)
+end
+
 -- Income, power and heat from what is placed. Items in the inventory count for nothing.
 -- Each rack's heat is checked against its own coolers (CoolerOutput, added up): a hot rack earns at
 -- cooling / heat (never below MinEfficiency); a rack with servers and no cooler earns at MinEfficiency.
