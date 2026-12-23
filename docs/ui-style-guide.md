@@ -185,6 +185,7 @@ A `NavyRow` rectangle with a 1 px `Line` border and a 6 px corner. A 40–56 px 
 - **Toast:** a small panel (no ribbon) that slides up from the bottom centre, holds for 2.5 s, then fades. Refusals get a 4 px red left edge, and successes a green one.
 - **Popup** (offline earnings, a confirm): a panel (section 4.1) in `Gold`, 360 px wide, with one big number in `Heading` type at 1.6× size and one primary button.
 - **Banner** (tier-up, overheating): a slanted ribbon across the screen in the event's colour, with `Title` type and the icon breaking out. It slides in, holds, and slides out. Overheating stays while it lasts, in `Red`, pinned under the HUD. The tier-up uses the big size (`UIKit.banner(..., true)`): 120 px tall, a 150 px icon and `UIKit.sparkle` behind it; the icon and text shrink on screens under 700 px wide.
+- **Selling always asks first:** a red popup with what you get back, a gold warning when the item comes out of a rack or off the plot, and Keep it / Sell. The rest of the screen is shaded and can't be pressed.
 - **Strip:** a dark `NavyDeep` bar, 32 px tall, above a placement bar's buttons, saying what's in hand ("Open Frame Rack ×2").
 
 ---
@@ -230,6 +231,16 @@ A `NavyRow` rectangle with a 1 px `Line` border and a 6 px corner. A 40–56 px 
 | Badge appear or increase | Scale 0 → 1.2 → 1, 0.25 s |
 | Number change | Tween the shown value over 0.3 s |
 | Reward or tier-up | Banner slides in, 4 s hold, slides out; a sparkle burst behind the icon |
+
+### 7.1 Sounds
+
+`UIKit.play(name)` plays them in the Effects group, so the **Sound effects** slider covers them. Buttons, tabs, hotbar tiles, toggles and close buttons click by themselves.
+
+| Name | When | Sound | Asset ID |
+| --- | --- | --- | --- |
+| `click` | Any working button | Roblox_UI_Small_Click, by Roblox | 15675032796 |
+| `money` | Something was bought or sold | Cash Register 2, Pro Sound Effects | 9113728049 |
+| `refuse` | Any refusal toast | Roblox_UI_Whistle_Low, by Roblox | 15675062723 |
 
 All motion goes through `UIKit`, so a **Reduced motion** setting can switch it to fades only in one place once it's added to the Settings panel (later; it needs a saved setting).
 
