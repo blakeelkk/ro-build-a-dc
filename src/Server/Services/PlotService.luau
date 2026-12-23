@@ -6,6 +6,7 @@
 -- World layout (review C2): Workspace.Plots.Plot<n>, each with an OwnerUserId attribute
 -- (0 when free) and an Items folder holding one part per wall slot and one Model per rack.
 
+local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -266,8 +267,10 @@ end
 
 -- A rack Model named after its anchor: a body sized by footprint, dressed with its mesh template when
 -- ServerStorage.RackModels has one, else with placeholder panels. "Open rack" is handled by the
--- client; "Pick up" by the server, for the owner only.
-local function buildRack(owner: Player, anchor: string, contents: any, frame: CFrame, parent: Instance, overheated: boolean)
+-- client; "Pick up" by the server, for the owner only. heat (Config.HeatLevel) above 0 makes each client's
+-- HeatController flash it red or set it on fire.
+local function buildRack(owner: Player, anchor: string, contents: any, frame: CFrame, parent: Instance, heat: number)
+	local overheated = heat > 0
 	local rack = Config.ItemsById[contents.rack]
 	local centre, size = Config.RackModel(contents.rack, anchor, contents.facing)
 	if not rack or not centre or not size then
@@ -277,6 +280,11 @@ local function buildRack(owner: Player, anchor: string, contents: any, frame: CF
 	model.Name = anchor
 	model:SetAttribute("Anchor", anchor)
 	model:SetAttribute("RackId", contents.rack)
+	if overheated then
+		model:SetAttribute("Heat", heat)
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- the tag arrives with the parts it needs
+		CollectionService:AddTag(model, "HotRack")
+	end
 	local cframe = frame * CFrame.new(centre + Vector3.new(0, FLOOR_TOP, 0))
 	local body = makePart("Body", size, cframe, rack.color, model)
 	model.PrimaryPart = body
@@ -380,7 +388,7 @@ function PlotService.build(player: Player, data: any)
 	local stats = Config.ComputeStats(data.placements)
 	local hot = {}
 	for anchor, rack in stats.racks do
-		hot[anchor] = Config.PowerAndHeat and rack.efficiency < 1
+		hot[anchor] = if Config.PowerAndHeat then Config.HeatLevel(rack.efficiency) else 0
 	end
 	-- Rebuild the racks only when they'd look different, so buying a wall doesn't redraw (and flash) every rack.
 	local signature = HttpService:JSONEncode({ data.placements, hot })

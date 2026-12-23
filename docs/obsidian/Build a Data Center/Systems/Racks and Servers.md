@@ -85,7 +85,8 @@ Coolers fit onto racks; they no longer sit along the plot's front wall. Design: 
   A Quantum Rack still takes three Thermonuclear and four Liquid Cooling together. If a save has more on a rack than fits, repair keeps the strongest and returns the rest to the inventory. (This replaces the spec's top, side and back spots and some of its sizes.)
 
   Each cooler is drawn from its voxel template, scaled to its spot, and the glowing ones get a light.
-- **Heat is checked per rack:** a rack's servers' heat against its own coolers' output. A cooler gives half as much cooling for each tier the rack is above it (`Config.CoolerOutput`). An under-cooled rack runs at cooling ÷ heat, never below `Config.MinEfficiency`, and only its servers glow red. A rack with servers and no cooler runs at the minimum.
+- **Heat is checked per rack:** a rack's servers' heat against its own coolers' output. A cooler gives half as much cooling for each tier the rack is above it (`Config.CoolerOutput`). An under-cooled rack runs at cooling ÷ heat, never below `Config.MinEfficiency`, and its servers glow red. A rack with servers and no cooler runs at the minimum.
+- **Overheating looks:** a hot rack pulses red, faster and stronger the hotter it is (`Config.HeatLevel`, 0 to 1). From halfway (running at 60% or less) it also burns, with flames and smoke growing up to the minimum. Everyone sees it (`HeatController`).
 - **Cooler tiers:**
 
 | Cooler | Tier | Cost | Cooling |

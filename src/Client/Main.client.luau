@@ -8,6 +8,7 @@ local AudioController = require(script.Parent.AudioController)
 local BuildController = require(script.Parent.BuildController)
 local ToolHoldController = require(script.Parent.ToolHoldController)
 local DayCycleController = require(script.Parent.DayCycleController)
+local HeatController = require(script.Parent.HeatController)
 local PlacementController = require(script.Parent.PlacementController)
 local SettingsController = require(script.Parent.SettingsController)
 local SpeedPathController = require(script.Parent.SpeedPathController)
@@ -22,6 +23,7 @@ BuildController.start(remotes) -- floors, walls and roofs (v0.5), and the tier-u
 TutorialController.start(remotes)
 DayCycleController.start()
 SpeedPathController.start()
+HeatController.start() -- overheating racks pulse red, then burn
 WildlifeController.start()
 ToolHoldController.start() -- tools in hand: the axes on the shoulder and their swing, the chainsaw at the hip
 AudioController.start() -- volume groups from the saved settings, and the forest ambience

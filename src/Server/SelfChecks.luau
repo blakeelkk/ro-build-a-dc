@@ -65,6 +65,7 @@ function SelfChecks.run()
 		assert(stats.racks[T1].heat == 2 and stats.racks[T1].cooling == 5, "rack heat and cooling")
 		local empty = Config.ComputeStats({ [T1] = { rack = "rack_frame", servers = {} } })
 		assert(empty.racks[T1].efficiency == 1 and empty.efficiency == 1, "an empty rack with no cooler isn't hot")
+		assert(Config.HeatLevel(1) == 0 and near(Config.HeatLevel(0.6), 0.5) and near(Config.HeatLevel(Config.MinEfficiency), 1), "heat level")
 	end)
 
 	check("cooling: tier matching and spots on a rack", function()
